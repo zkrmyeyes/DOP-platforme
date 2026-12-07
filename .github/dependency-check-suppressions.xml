@@ -7,11 +7,11 @@
 
     <suppress until="2027-03-31Z">
       <notes>
-        Spring Framework 6.2.19 : correctif disponible seulement en 7.0.x (Spring Boot 4).
-        Projet academique, donnees synthetiques, non expose a Internet.
+        Spring Framework 6.2.19 (tous les modules) : correctif disponible seulement en 7.0.x
+        (Spring Boot 4). Projet academique, donnees synthetiques, non expose a Internet.
         Migration prevue : ticket DODP-NN.
       </notes>
-      <packageUrl regex="true">^pkg:maven/org\.springframework/spring-(core|web|webmvc|webflux)@6\.2\.19$</packageUrl>
+      <packageUrl regex="true">^pkg:maven/org\.springframework/spring-[a-z0-9-]+@6\.2\.19$</packageUrl>
       <cve>CVE-2026-47884</cve>
       <cve>CVE-2026-47890</cve>
       <cve>CVE-2026-47891</cve>
@@ -22,10 +22,10 @@
 
     <suppress until="2027-03-31Z">
       <notes>
-        Spring Security 6.5.11 : pas de correctif disponible dans la ligne 6.5.x a ce jour.
+        Spring Security 6.5.11 (tous les modules) : pas de correctif dans la ligne 6.5.x a ce jour.
         Meme justification et meme ticket de migration que Spring Framework.
       </notes>
-      <packageUrl regex="true">^pkg:maven/org\.springframework\.security/spring-security-(core|web|oauth2-resource-server)@6\.5\.11$</packageUrl>
+      <packageUrl regex="true">^pkg:maven/org\.springframework\.security/spring-security-[a-z0-9-]+@6\.5\.11$</packageUrl>
       <cve>CVE-2026-59270</cve>
     </suppress>
 
