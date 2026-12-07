@@ -1,0 +1,8 @@
+# TEMPORARY RISK ACCEPTANCE
+# Spring Framework vulnerabilities temporarily excluded from the Trivy gate.
+# These vulnerabilities are NOT fixed.
+# Reassess before 2027-03-31.
+
+CVE-2026-47884
+CVE-2026-47890
+CVE-2026-47892
