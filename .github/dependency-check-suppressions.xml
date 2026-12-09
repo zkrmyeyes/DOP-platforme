@@ -22,8 +22,13 @@
 
     <suppress until="2027-03-31Z">
       <notes>
-        Spring Security 6.5.11 (tous les modules) : pas de correctif dans la ligne 6.5.x a ce jour.
-        Meme justification et meme ticket de migration que Spring Framework.
+        Spring Security 6.5.11 (tous les modules) : CVE-2026-59270 (critique) ne touche que le
+        serveur LDAP embarque (UnboundIdContainer / spring.ldap.embedded.*). Le correctif 6.5.12
+        est reserve au support Enterprise ; en open source, seulement 7.0.7 / 7.1.1 (Spring Boot 4).
+        Non exploitable ici : ni spring-security-ldap ni UnboundID ni spring.ldap.embedded dans le
+        projet (verifie le 2026-12-09). Dependency-Check signale tous les jars spring-security-*
+        par correspondance de CPE (faux positif). Source : https://spring.io/security/cve-2026-59270
+        Meme ticket de migration que Spring Framework.
       </notes>
       <packageUrl regex="true">^pkg:maven/org\.springframework\.security/spring-security-[a-z0-9-]+@6\.5\.11$</packageUrl>
       <cve>CVE-2026-59270</cve>

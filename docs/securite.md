@@ -1,0 +1,49 @@
+# Securite : decisions, exceptions et procedures
+
+## Outils en place (DevSecOps)
+| Controle | Outil | Workflow |
+|---|---|---|
+| SAST / qualite | SonarCloud (org `zkrmyeyes`, cle `zkrmyeyes_DOP-Platform`) | sonar.yml |
+| SCA (dependances) | OWASP Dependency-Check 12.1.0 (echec CVSS >= 9) + Trivy filesystem | security-sca.yml |
+| Scan d'images | Trivy 0.71.0 (12 images, echec CRITICAL, `--ignore-unfixed`) | security-sca.yml |
+| Secrets | Gitleaks | secrets-scan.yml |
+| IaC / Docker | Trivy config | iac-scan.yml |
+| DAST + smoke test | Docker Compose + OWASP ZAP | dast.yml |
+| Policy as code | OPA / conftest | compliance.yml |
+
+## Corrections appliquees
+- Front : nginx 1.30.6-r1 -> 1.30.8-r2 et brotli-libs 1.2.0-r1 -> 1.2.1-r0 (modules nginx inutilises supprimes, nginx reinstalle sans version figee).
+- Java : Netty 4.1.141.Final, Tomcat 10.1.62, Spring Cloud 2025.0.3, BouncyCastle bcprov 1.85 (surcharges dans `pom.xml`, a retirer quand Spring Boot les embarquera).
+
+## Risques acceptes (temporaire, revue avant le 2027-03-31)
+Spring Framework 6.2.19 et Spring Security 6.5.11 : les correctifs n'existent que dans la ligne 7.0.x (Spring Boot 4) selon Trivy.
+Selon la politique de support de Spring, Boot 3.5 / Framework 6.2 ne recoivent plus de correctifs open source depuis juin 2026 (a verifier sur spring.io).
+Justification : demonstrateur academique, donnees synthetiques, non expose a Internet.
+
+| CVE | Composant | Outil | Fichier |
+|---|---|---|---|
+| CVE-2026-47884, 47890, 47892 | spring-webmvc / webflux 6.2.19 | Trivy | `.trivyignore` (`exp:2027-03-31`) |
+| CVE-2026-47884, 47890, 47891, 47892, 59313, 59283 | tous les modules `spring-*` 6.2.19 | Dependency-Check | `.github/dependency-check-suppressions.xml` (`until=2027-03-31Z`, packageUrl par famille) |
+| CVE-2026-59270 | tous les modules `spring-security-*` 6.5.11 | Dependency-Check | idem |
+
+**CVE-2026-59270 (verifie le 2026-12-09)** : selon l'avis officiel (https://spring.io/security/cve-2026-59270), le correctif 6.5.12 est
+reserve au support Enterprise ; en open source, seulement 7.0.7 / 7.1.1. Maven Central s'arrete a 6.5.11 : pas de montee de version possible.
+La faille ne concerne que le serveur LDAP embarque (`UnboundIdContainer`, `spring.ldap.embedded.*`) : **aucune utilisation de LDAP / UnboundID
+dans le projet** (recherche dans le code, les `pom.xml` et les `.yml`). Dependency-Check la signale sur tous les jars `spring-security-*`
+par correspondance de CPE : faux positif pour notre usage, exception conservee. A refaire si un module LDAP est ajoute.
+
+Les CVE de score < 9 (log4j, jackson, hibernate-validator...) ne bloquent pas : elles restent dans le rapport.
+
+**Ticket a creer** : « Migration Spring Boot 4 / Spring Framework 7 » (chantier : Spring Security, JPA, tests, Spring Cloud), a planifier apres les fonctionnalites.
+
+## Secrets et hygiene
+- Secrets GitHub (Actions **et** Dependabot) : `SONAR_TOKEN`, `NVD_API_KEY` ; a venir : `DOP_CRYPTO_KEY`.
+- Secrets d'execution locale dans `.env` (non versionne) : `JWT_SECRET`, `MFA_ENCRYPTION_KEY`, `DB_PASSWORD`, `DOP_ADMIN_*`, `FRONTEND_PORT`.
+- **Token SonarCloud a regenerer** (expose sur une capture). Generer les secrets avec `openssl rand -base64 32`.
+
+## Procedures
+- Scanner une image : `MSYS_NO_PATHCONV=1 docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.71.0 image --severity CRITICAL --ignore-unfixed dop/frontend`
+- Arbre de dependances d'un module : `... maven:3.9-eclipse-temurin-21 mvn -B -ntp -pl api-gateway dependency:tree -Dincludes=org.bouncycastle`
+- Quand Dependency-Check echoue : lire la liste des jars bloquants (avec CVSS), puis soit corriger la version, soit ajouter une suppression par **famille de paquet**
+  (regex sur le packageUrl, version exacte, liste de CVE precise, `until`, `notes`).
+- Ne jamais ajouter une exception sans justification ecrite et date de fin.
