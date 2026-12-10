@@ -1,10 +1,15 @@
 package ma.ensa.dop.assujettis.service;
 
+import ma.ensa.dop.assujettis.config.ParametresLegauxConfig;
+import ma.ensa.dop.commons.parametres.ParametresLegaux;
 import ma.ensa.dop.assujettis.dto.AssujettiRequest;
 import ma.ensa.dop.assujettis.dto.AssujettiResponse;
+import ma.ensa.dop.assujettis.dto.ConformiteResponse;
 import ma.ensa.dop.assujettis.dto.ImportResultResponse;
 import ma.ensa.dop.assujettis.entity.Assujetti;
 import ma.ensa.dop.assujettis.entity.Categorie;
+import ma.ensa.dop.assujettis.entity.Conformite;
+import ma.ensa.dop.assujettis.entity.DepotConstate;
 import ma.ensa.dop.assujettis.entity.ListeImport;
 import ma.ensa.dop.assujettis.entity.StatutListe;
 import ma.ensa.dop.assujettis.exception.AssujettiIntrouvableException;
@@ -22,6 +27,7 @@ import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 /** S11 (import + liste horodatée), S13 (échéances à notifier), S69 (catégories) et S70 (validation de la liste). */
@@ -30,11 +36,16 @@ public class AssujettiService {
     private final AssujettiRepository assujettis;
     private final ListeImportRepository imports;
     private final AssujettiCsvParser parser;
+    private final ParametresLegaux parametres;
     private final Clock clock;
+    private final ConformiteService conformite;
 
     public AssujettiService(AssujettiRepository assujettis, ListeImportRepository imports,
-                            AssujettiCsvParser parser, Clock clock) {
-        this.assujettis = assujettis; this.imports = imports; this.parser = parser; this.clock = clock;
+                            AssujettiCsvParser parser, ParametresLegaux parametres,
+                            ConformiteService conformite, Clock clock) {
+        this.assujettis = assujettis; this.conformite = conformite;
+        this.imports = imports; this.parser = parser; this.parametres = parametres;
+        this.clock = clock;
     }
 
     // ---------- S11 : import ----------
@@ -53,6 +64,7 @@ public class AssujettiService {
     /** Insère les nouveaux CIN, met à jour ceux qui existent déjà (upsert), et trace l'import. */
     private ImportResultResponse enregistrer(List<AssujettiRequest> lignes, String source, String par) {
         Instant maintenant = clock.instant();
+        int delaiDeclarationMois = parametres.valeur(ParametresLegauxConfig.DELAI_DECLARATION_INITIALE);   // S73
         ListeImport imp = imports.save(new ListeImport(source, maintenant, par, lignes.size()));
 
         int crees = 0, misAJour = 0;
@@ -60,7 +72,7 @@ public class AssujettiService {
             Assujetti a = assujettis.findByCin(l.cin()).orElse(null);
             if (a == null) { a = new Assujetti(l.cin()); crees++; } else { misAJour++; }
             a.remplir(l.nom(), l.prenom(), l.email(), l.fonction(), l.organisme(),
-                      l.dateEntreeFonction(), l.categorie(), l.ressort(),
+                      l.dateEntreeFonction(), l.categorie(), l.ressort(), delaiDeclarationMois,
                       maintenant, par, imp.getId());   // recalcule aussi les échéances (S13)
             assujettis.save(a);
         }
@@ -77,6 +89,16 @@ public class AssujettiService {
             ? assujettis.findAllByOrderByNomAscPrenomAsc()
             : assujettis.findByCategorieOrderByNomAscPrenomAsc(categorie);
         return reponses(trouves);
+    }
+
+    /** S47 : indicateur de conformité sur toute la liste. */
+    @Transactional(readOnly = true)
+    public ConformiteResponse conformite() {
+        Map<Conformite, Long> parSituation = lister(null).stream()
+            .collect(Collectors.groupingBy(AssujettiResponse::conformite, Collectors.counting()));
+        return ConformiteResponse.de(parSituation.getOrDefault(Conformite.DEPOSEE, 0L).intValue(),
+            parSituation.getOrDefault(Conformite.EN_ATTENTE, 0L).intValue(),
+            parSituation.getOrDefault(Conformite.EN_RETARD, 0L).intValue());
     }
 
     // ---------- S69 : catégorie modifiable ----------
@@ -104,8 +126,13 @@ public class AssujettiService {
         Map<Long, StatutListe> statuts = new HashMap<>();
         imports.findAllById(trouves.stream().map(Assujetti::getImportId).collect(Collectors.toSet()))
             .forEach(l -> statuts.put(l.getId(), l.getStatut()));
+        Map<String, DepotConstate> depots = conformite.derniersDepots(trouves.stream().map(Assujetti::getEmail).toList());
         return trouves.stream()
-            .map(a -> AssujettiResponse.from(a, today, statuts.getOrDefault(a.getImportId(), StatutListe.BROUILLON)))
+            .map(a -> {
+                Optional<DepotConstate> depot = conformite.depotDe(a, depots);
+                return AssujettiResponse.from(a, today, statuts.getOrDefault(a.getImportId(), StatutListe.BROUILLON),
+                    conformite.situation(a, depot), depot);
+            })
             .toList();
     }
 

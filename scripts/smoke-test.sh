@@ -117,7 +117,17 @@ if [ -n "${ADMIN_TOKEN:-}" ]; then
   fi
   rm -f "$RECU"
 
-  # 3f. Dossier de suivi (S25 a S30). Le depot annonce sur RabbitMQ ouvre un dossier dans workflow-service, affecte
+  # 3e bis. S38 : le depot annonce sur RabbitMQ cree une notification de confirmation (centre de notifications, S49)
+  notif=""
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    notif=$(curl -s "$BASE/notification/mes-notifications" -H "Authorization: Bearer $TOKEN" | python3 -c \
+      'import sys,json; print(next((n["type"] for n in json.load(sys.stdin) if n["type"]=="DEPOT_CONFIRME"), ""))' 2>/dev/null)
+    [ "$notif" = DEPOT_CONFIRME ] && break
+    sleep 1
+  done
+  [ "$notif" = DEPOT_CONFIRME ] && ok "notification de confirmation du depot (S38)" || ko "aucune notification de depot (S38)"
+
+  # 3f. Dossier de suivi (S25 a S30, S72). Le depot annonce sur RabbitMQ ouvre un dossier dans workflow-service, affecte
   #     a la juridiction de l'agent (CRC_RABAT). Un magistrat de ce ressort ouvre l'examen, lit la declaration, emet
   #     une observation a laquelle l'agent repond, puis clot le dossier ; un magistrat d'un autre ressort ne voit ni
   #     le dossier ni la declaration.
@@ -174,6 +184,24 @@ if [ -n "${ADMIN_TOKEN:-}" ]; then
   [ "$c" = 200 ] && ok "dossier cloture (S30)" || ko "cloture du dossier ($c)"
   c=$(code -X POST "$BASE/workflow/dossiers/$DOSSIER_ID/examen" -H "Authorization: Bearer $JUGE_TOKEN")
   [ "$c" = 409 ] && ok "dossier cloture non modifiable (409)" || ko "action sur un dossier cloture : attendu 409, recu $c"
+  # S72 : la transmission au parquet exige une mise en demeure sans regularisation (S29, apres 60 jours) : 409 ici.
+  c=$(code -X POST "$BASE/workflow/dossiers/$DOSSIER_ID/transmission-parquet" -H "Authorization: Bearer $JUGE_TOKEN" \
+    -H 'Content-Type: application/json' -d '{"motif":"Defaut de regularisation (test de fumee)"}')
+  [ "$c" = 409 ] && ok "transmission au parquet refusee sans mise en demeure (409)" \
+    || ko "transmission au parquet d'un dossier cloture : attendu 409, recu $c"
+
+  # 3g. Parametres legaux (S73) : lus par tout utilisateur connecte, modifiables par l'administrateur seul.
+  for p in assujettis declarations workflow; do
+    c=$(code "$BASE/$p/parametres-legaux" -H "Authorization: Bearer $TOKEN")
+    [ "$c" = 200 ] && ok "delais legaux lisibles ($p)" || ko "lecture des delais legaux de $p ($c)"
+  done
+  c=$(code -X PUT "$BASE/workflow/parametres-legaux/DELAI_REPONSE_OBSERVATION" -H "Authorization: Bearer $TOKEN" \
+    -H 'Content-Type: application/json' -d '{"valeur":1}')
+  [ "$c" = 403 ] && ok "un declarant ne modifie pas un delai legal (403)" || ko "modification d'un delai par un declarant : $c"
+  # Valeur inchangee (60 jours) : verifie l'ecriture par l'administrateur sans modifier le comportement.
+  c=$(code -X PUT "$BASE/workflow/parametres-legaux/DELAI_REPONSE_OBSERVATION" -H "Authorization: Bearer $ADMIN_TOKEN" \
+    -H 'Content-Type: application/json' -d '{"valeur":60}')
+  [ "$c" = 200 ] && ok "delai legal enregistre par l'administrateur (S73)" || ko "modification d'un delai par l'administrateur ($c)"
 else
   echo "INFO - compte administrateur absent : liste validee, depot, recepisse et dossier de suivi non verifies"
 fi

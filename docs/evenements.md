@@ -20,7 +20,10 @@ services ──(table d'envoi + relais)──▶ échange topic "dop.evenements"
                                          ├─ "audit.#"             ──▶ file "dop.audit"               ──▶ audit-service
                                          ├─ "declaration.soumise" ──▶ file "dop.document.recepisses" ──▶ document-service (S24)
                                          ├─ "declaration.soumise" ──▶ file "dop.workflow.dossiers"   ──▶ workflow-service (S25)
-                                         └─ (S38, S71 : file de notification à venir)
+                                         ├─ "declaration.soumise" ──▶ file "dop.assujettis.depots"   ──▶ assujettis-service (S47)
+                                         ├─ "declaration.soumise" ──▶ file "dop.notification.depots"          ──▶ notification-service (S38)
+                                         ├─ "dossier.observation.emise" ──▶ file "dop.notification.observations" ──▶ notification-service (S71)
+                                         └─ "dossier.mise-en-demeure" ──▶ file "dop.notification.mises-en-demeure" ──▶ notification-service (S71)
 messages refusés ──▶ échange "dop.evenements.dlx" ──▶ files "<file>.dlq" (à examiner)
 ```
 
@@ -31,6 +34,10 @@ messages refusés ──▶ échange "dop.evenements.dlx" ──▶ files "<file
 | `audit.<service>` | services avec journal des accès | `dop.audit` (`dop.audit.dlq`) | audit-service |
 | `declaration.soumise` | declaration-service, au dépôt (S19) | `dop.document.recepisses` (`.dlq`) | document-service : récépissé signé (S24) |
 | `declaration.soumise` | declaration-service, au dépôt (S19) | `dop.workflow.dossiers` (`.dlq`) | workflow-service : dossier de suivi affecté au ressort (S25) |
+| `declaration.soumise` | declaration-service, au dépôt (S19) | `dop.assujettis.depots` (`.dlq`) | assujettis-service : indicateur de conformité de l'autorité de tutelle (S47) ; seules les références du dépôt sont gardées |
+| `declaration.soumise` | declaration-service, au dépôt (S19) | `dop.notification.depots` (`.dlq`) | notification-service : confirmation immédiate au déclarant (S38) |
+| `dossier.observation.emise` | workflow-service, à l'observation (S27) | `dop.notification.observations` (`.dlq`) | notification-service : notification et courriel au déclarant, avec le délai de réponse (S71) |
+| `dossier.mise-en-demeure` | workflow-service, contrôle quotidien des délais (S29) | `dop.notification.mises-en-demeure` (`.dlq`) | notification-service : notification et courriel au déclarant, avec le délai de régularisation (S71) |
 - Le broker n'est joignable que sur le réseau interne `dop-net` : aucun port n'est publié. Ses identifiants viennent de `.env` (`RABBITMQ_USER`, `RABBITMQ_PASSWORD`), et la CI en tire de nouveaux au hasard à chaque exécution.
 
 ## Envoi fiable : table d'envoi (outbox) et relais
@@ -51,13 +58,13 @@ Dans chaque service métier, le filtre `JournalAccesFilter` de `dop-commons` enr
 | Champ | Exemple | Sens |
 |---|---|---|
 | `actor`, `actorRole` | `sara@test.ma`, `DECLARANT` | qui (lu dans le JWT, jamais dans la requête) |
-| `action` | `CONSULTATION`, `CREATION`, `MODIFICATION`, `SUPPRESSION`, `SOUMISSION` | quoi |
+| `action` | `CONSULTATION`, `CREATION`, `MODIFICATION`, `SUPPRESSION`, `SOUMISSION`, `PARAMETRE_LEGAL`... | quoi |
 | `resource`, `details` | `/declarations/42`, `GET /declarations/{id}` | sur quoi (identifiants techniques uniquement) |
 | `occurredAt` | `2026-12-10T09:15:30.123Z` | quand |
 | `sourceIp` | `203.0.113.7` | d'où |
 | `outcome` | `200`, `403` | résultat (code HTTP) |
 
-**Aucun contenu métier** n'est transmis : ni corps de requête, ni réponse, ni paramètres. L'administrateur consulte le journal via `GET /audit/events` (filtres `actor` et `action`). Chaque entrée, contexte compris, est scellée dans la chaîne de hachages (`GET /audit/events/verify`).
+**Aucun contenu métier** n'est transmis : ni corps de requête, ni réponse, ni paramètres. Un contrôleur peut compléter `details` avec des valeurs non personnelles (attribut de requête `JournalAccesFilter.ATTRIBUT_DETAILS`) : c'est le cas d'un délai légal modifié (S73), journalisé avec l'ancienne et la nouvelle valeur. L'administrateur consulte le journal via `GET /audit/events` (filtres `actor` et `action`). Chaque entrée, contexte compris, est scellée dans la chaîne de hachages (`GET /audit/events/verify`).
 
 ### Adresse IP d'origine
 
@@ -90,9 +97,46 @@ Les consommateurs lisent les annonces avec `LecteurAnnonces` (dop-commons) : JSO
 
 Propriétés AMQP : `messageId` (UUID, dédoublonnage), `appId` (service émetteur), `content_type=application/json`, livraison persistante.
 
+Une action menée par le service lui-même, sans requête HTTP, est journalisée avec `MessageAudit.systeme(...)` : acteur `systeme`, sans rôle ni IP, résultat `SUCCES`. Exemple, la mise en demeure automatique (S29) :
+
+```json
+{"service":"workflow-service","actor":"systeme","actorRole":null,"action":"MISE_EN_DEMEURE",
+ "resource":"/dossiers/7","outcome":"SUCCES","sourceIp":null,
+ "occurredAt":"2027-02-09T01:00:00Z","details":"observation=3"}
+```
+
+## Contrat JSON d'une mise en demeure (clé `dossier.mise-en-demeure`)
+
+```json
+{"dossierId": 7, "declarationId": 43, "numeroDepot": "DOP-2026-000043", "declarantEmail": "sara@test.ma",
+ "observationId": 3, "echeanceObservation": "2027-02-08", "miseEnDemeureLe": "2027-02-09T01:00:00Z",
+ "echeanceRegularisation": "2027-04-10"}
+```
+
+Écrit dans la table d'envoi dans la transaction de la mise en demeure. Comme `dossier.observation.emise`, il ne contient ni le texte de l'observation ni l'identité du magistrat : le déclarant les lit dans son espace.
+
 ## Ajouter le journal à un autre service
 
 1. Dépendance Maven `ma.ensa.dop:dop-commons`.
 2. `dop.journal.chemins: /mon-chemin/**` dans `application.yml`.
 3. Dans `docker-compose.yml`, ajouter `<<: *rabbitmq-client` aux variables d'environnement du service.
 4. Dans les tests sans broker, ajouter `dop.evenements.relais.actif=false` : les tests vérifient la table d'envoi.
+
+## Notifications (S38, S71, S49)
+
+notification-service crée une notification par annonce, dans le **centre de notifications** du destinataire, et la
+double d'un courriel. Une annonce reçue deux fois ne crée qu'une notification (clé métier : `depot:<id>`,
+`observation:<id>`, `mise-en-demeure:<id>`).
+
+| Annonce | Notification | Contenu |
+|---|---|---|
+| `declaration.soumise` | Déclaration déposée (S38) | numéro de dépôt, date et heure ; lien vers la déclaration |
+| `dossier.observation.emise` | Observation sur votre déclaration (S71) | délai de réponse en jours et échéance ; jamais le texte de l'observation |
+| `dossier.mise-en-demeure` | Mise en demeure (S71) | échéance manquée, délai de régularisation en jours (60 par défaut) et nouvelle échéance |
+
+- API (via la gateway, préfixe `/notification`) : `GET /mes-notifications?limite=50`, `GET /mes-notifications/non-lues`,
+  `POST /mes-notifications/{id}/lue`, `POST /mes-notifications/lues`. Le destinataire est lu dans le JWT ; la
+  notification d'un autre utilisateur répond 404.
+- Courriels : **désactivés par défaut** dans le démonstrateur, l'envoi est seulement journalisé avec une adresse masquée
+  (`s***@test.ma`). Pour les envoyer vers un serveur SMTP de test : `SMTP_ACTIF=true` et `SMTP_HOST` dans `.env`. Un
+  échec SMTP n'empêche jamais la notification dans l'application.
