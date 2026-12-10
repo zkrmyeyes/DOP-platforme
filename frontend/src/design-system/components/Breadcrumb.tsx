@@ -1,3 +1,4 @@
+import { useT } from '../../i18n'
 export interface Crumb {
   label: string
   /** Absent pour la page courante (dernier élément). */
@@ -6,8 +7,9 @@ export interface Crumb {
 
 // Fil d'Ariane, très courant sur les portails de l'administration.
 export function Breadcrumb({ items }: { items: Crumb[] }) {
+  const t = useT()
   return (
-    <nav className="ds-breadcrumb" aria-label="Fil d'Ariane">
+    <nav className="ds-breadcrumb" aria-label={t('filAriane.filDAriane')}>
       <ol className="ds-breadcrumb__list">
         {items.map((item, index) => (
           <li key={item.label}>

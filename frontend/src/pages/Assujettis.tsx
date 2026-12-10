@@ -8,22 +8,24 @@ import { formatDate } from '../format'
 import { CONFORMITE_LABELS, CONFORMITE_TONES, LISTE_LABELS, STATUT_LABELS, STATUT_TONES } from './libelles'
 import { HistoriqueListes } from './tutelle/HistoriqueListes'
 import { ImportListe } from './tutelle/ImportListe'
+import { useT } from '../i18n'
 
 // Espace de l'autorité de tutelle (S43, S47) : indicateur de conformité, import CSV, validation des listes (S70),
 // liste des assujettis avec leur échéance et leur situation.
 function Assujettis() {
+  const t = useT()
   const [version, setVersion] = useState(0)
   const recharger = () => setVersion((v) => v + 1)
   const assujettis = useApi(listerAssujettis, [version])
   const conformite = useApi(indicateurConformite, [version])
   return (
     <>
-      <Breadcrumb items={[{ label: 'Accueil', href: '#/' }, { label: 'Assujettis' }]} />
-      <Banner title="Liste des assujettis" subtitle="Conformité, import des listes et suivi des échéances" />
+      <Breadcrumb items={[{ label: t('navigation.accueil'), href: '#/' }, { label: t('assujettis.assujettis') }]} />
+      <Banner title={t('assujettis.listeDesAssujettis')} subtitle={t('assujettis.conformiteImportDesListesEtSuivi')} />
       <main className="ds-container dop-stack">
         <section aria-labelledby="titre-conformite">
-          <h2 id="titre-conformite">Conformité</h2>
-          <Chargement etat={conformite} recharger={conformite.recharger} libelle="Calcul de l'indicateur…">
+          <h2 id="titre-conformite">{t('assujettis.conformite')}</h2>
+          <Chargement etat={conformite} recharger={conformite.recharger} libelle={t('assujettis.calculDeLIndicateur')}>
             {(c) => <Indicateur c={c} />}
           </Chargement>
         </section>
@@ -31,13 +33,13 @@ function Assujettis() {
         <ImportListe onImporte={recharger} />
 
         <section aria-labelledby="titre-listes">
-          <h2 id="titre-listes">Listes importées</h2>
+          <h2 id="titre-listes">{t('assujettis.listesImportees')}</h2>
           <HistoriqueListes version={version} onValidee={recharger} />
         </section>
 
         <section aria-labelledby="titre-assujettis">
-          <h2 id="titre-assujettis">Assujettis</h2>
-          <Chargement etat={assujettis} recharger={assujettis.recharger} libelle="Chargement des assujettis…">
+          <h2 id="titre-assujettis">{t('assujettis.assujettis')}</h2>
+          <Chargement etat={assujettis} recharger={assujettis.recharger} libelle={t('assujettis.chargementDesAssujettis')}>
             {(liste) => <ListeAssujettis liste={liste} />}
           </Chargement>
         </section>
@@ -47,17 +49,19 @@ function Assujettis() {
 }
 
 function Indicateur({ c }: { c: ConformiteResponse }) {
+  const t = useT()
   return (
     <StatGrid>
-      <Stat value={`${c.tauxDepot} %`} label={`Taux de dépôt (${c.deposees} sur ${c.total})`} />
-      <Stat value={String(c.deposees)} label="Déclarations déposées" />
-      <Stat value={String(c.enAttente)} label="En attente, dans le délai" />
-      <Stat value={String(c.enRetard)} label="En retard" />
+      <Stat value={`${c.tauxDepot} %`} label={t('assujettis.tauxDeDepotSur', { deposees: c.deposees, total: c.total })} />
+      <Stat value={String(c.deposees)} label={t('assujettis.declarationsDeposees')} />
+      <Stat value={String(c.enAttente)} label={t('assujettis.enAttenteDansLeDelai')} />
+      <Stat value={String(c.enRetard)} label={t('assujettis.enRetard')} />
     </StatGrid>
   )
 }
 
 function ListeAssujettis({ liste }: { liste: AssujettiResponse[] }) {
+  const t = useT()
   const [search, setSearch] = useState('')
   const [statut, setStatut] = useState<'' | StatutEcheance>('')
   const [conformite, setConformite] = useState<'' | Conformite>('')
@@ -71,38 +75,38 @@ function ListeAssujettis({ liste }: { liste: AssujettiResponse[] }) {
   return (
     <>
       <div className="dop-filters">
-        <Field label="Rechercher">
-          <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Nom, prénom, CIN ou organisme" />
+        <Field label={t('assujettis.rechercher')}>
+          <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('assujettis.nomPrenomCinOuOrganisme')} />
         </Field>
-        <Field label="Statut de l'échéance">
+        <Field label={t('assujettis.statutDeLEcheance')}>
           <Select value={statut} onChange={(e) => setStatut(e.target.value as '' | StatutEcheance)}>
-            <option value="">Tous</option>
-            <option value="A_VENIR">À venir</option>
-            <option value="PROCHE">Échéance proche</option>
-            <option value="DEPASSEE">Échéance dépassée</option>
+            <option value="">{t('assujettis.tous')}</option>
+            <option value="A_VENIR">{t('assujettis.aVenir')}</option>
+            <option value="PROCHE">{t('assujettis.echeanceProche')}</option>
+            <option value="DEPASSEE">{t('assujettis.echeanceDepassee')}</option>
           </Select>
         </Field>
-        <Field label="Situation">
+        <Field label={t('assujettis.situation')}>
           <Select value={conformite} onChange={(e) => setConformite(e.target.value as '' | Conformite)}>
-            <option value="">Toutes</option>
-            <option value="DEPOSEE">Déclaration déposée</option>
-            <option value="EN_ATTENTE">En attente</option>
-            <option value="EN_RETARD">En retard</option>
+            <option value="">{t('assujettis.toutes')}</option>
+            <option value="DEPOSEE">{t('assujettis.declarationDeposee')}</option>
+            <option value="EN_ATTENTE">{t('assujettis.enAttente')}</option>
+            <option value="EN_RETARD">{t('assujettis.enRetard')}</option>
           </Select>
         </Field>
       </div>
 
-      <Table caption={`${rows.length} assujetti(s) affiché(s)`}>
+      <Table caption={t('assujettis.assujettiSAfficheS', { nombre: rows.length })}>
         <thead>
           <tr>
-            <th scope="col">Nom</th>
-            <th scope="col">Organisme</th>
-            <th scope="col">Catégorie</th>
-            <th scope="col">Date limite</th>
-            <th scope="col">Jours restants</th>
-            <th scope="col">Échéance</th>
-            <th scope="col">Situation</th>
-            <th scope="col">Liste</th>
+            <th scope="col">{t('assujettis.nom')}</th>
+            <th scope="col">{t('assujettis.organisme')}</th>
+            <th scope="col">{t('assujettis.categorie')}</th>
+            <th scope="col">{t('assujettis.dateLimite')}</th>
+            <th scope="col">{t('assujettis.joursRestants')}</th>
+            <th scope="col">{t('assujettis.echeance')}</th>
+            <th scope="col">{t('assujettis.situation')}</th>
+            <th scope="col">{t('assujettis.liste')}</th>
           </tr>
         </thead>
         <tbody>
@@ -116,25 +120,25 @@ function ListeAssujettis({ liste }: { liste: AssujettiResponse[] }) {
               <td>{formatDate(a.echeanceDeclaration)}</td>
               <td>{a.joursRestants}</td>
               <td>
-                <StatusBadge tone={STATUT_TONES[a.statutEcheance]}>{STATUT_LABELS[a.statutEcheance]}</StatusBadge>
+                <StatusBadge tone={STATUT_TONES[a.statutEcheance]}>{t(STATUT_LABELS[a.statutEcheance])}</StatusBadge>
               </td>
               <td>
-                <StatusBadge tone={CONFORMITE_TONES[a.conformite]}>{CONFORMITE_LABELS[a.conformite]}</StatusBadge>
+                <StatusBadge tone={CONFORMITE_TONES[a.conformite]}>{t(CONFORMITE_LABELS[a.conformite])}</StatusBadge>
                 {a.dernierNumeroDepot && (
                   <div className="dop-muted">
-                    n° {a.dernierNumeroDepot}, le {formatDate(a.dernierDepotLe)}
+                    {t('assujettis.nLe', { dernierNumeroDepot: a.dernierNumeroDepot, dernierDepotLe: formatDate(a.dernierDepotLe) })}
                   </div>
                 )}
               </td>
-              <td>{LISTE_LABELS[a.statutListe]}</td>
+              <td>{t(LISTE_LABELS[a.statutListe])}</td>
             </tr>
           ))}
           {rows.length === 0 && (
             <tr>
               <td colSpan={8}>
                 {liste.length === 0
-                  ? 'Aucun assujetti pour le moment : importez une liste.'
-                  : 'Aucun assujetti ne correspond à votre recherche. Modifiez le texte ou les filtres.'}
+                  ? t('assujettis.aucunAssujettiPourLeMomentImportez')
+                  : t('assujettis.aucunAssujettiNeCorrespondAVotre')}
               </td>
             </tr>
           )}

@@ -14,9 +14,9 @@ describe('Saisie des montants', () => {
 
   it('signale les champs obligatoires, les montants nuls et les dates futures', () => {
     const champs = [
-      { nom: 'valeur', libelle: 'Valeur', type: 'montant' as const },
-      { nom: 'date', libelle: 'Date', type: 'date-passee' as const },
-      { nom: 'nom', libelle: 'Nom', type: 'texte' as const, max: 3 },
+      { nom: 'valeur', libelle: 'sectionsDeclaration.colonneValeur' as const, type: 'montant' as const },
+      { nom: 'date', libelle: 'sectionsDeclaration.dateDeNaissance' as const, type: 'date-passee' as const },
+      { nom: 'nom', libelle: 'sectionsDeclaration.nom' as const, type: 'texte' as const, max: 3 },
     ]
     expect(valider(champs, {})).toEqual({
       valeur: 'Ce champ est obligatoire.',

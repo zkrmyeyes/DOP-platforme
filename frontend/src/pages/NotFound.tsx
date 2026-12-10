@@ -1,12 +1,14 @@
 import { Banner, ButtonLink } from '../design-system'
+import { useT } from '../i18n'
 
 function NotFound() {
+  const t = useT()
   return (
     <>
-      <Banner title="Page introuvable" subtitle="L'adresse demandée n'existe pas ou a été déplacée." />
+      <Banner title={t('pageIntrouvable.pageIntrouvable')} subtitle={t('pageIntrouvable.lAdresseDemandeeNExistePas')} />
       <main className="ds-container">
-        <p>Vérifiez l'adresse saisie, ou revenez à l'accueil pour retrouver votre chemin.</p>
-        <ButtonLink href="#/">Retour à l'accueil</ButtonLink>
+        <p>{t('pageIntrouvable.verifiezLAdresseSaisieOuRevenez')}</p>
+        <ButtonLink href="#/">{t('pageIntrouvable.retourALAccueil')}</ButtonLink>
       </main>
     </>
   )

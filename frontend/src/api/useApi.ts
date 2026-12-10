@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError } from './errors'
+import { texte } from '../i18n'
 
 export type EtatApi<T> =
   | { statut: 'chargement' }
@@ -29,7 +30,7 @@ export function useApi<T>(charger: () => Promise<T>, cles: readonly unknown[] = 
         if (actif) setReponse({ cles: pour, etat: { statut: 'ok', donnees } })
       })
       .catch((error: unknown) => {
-        const message = error instanceof ApiError ? error.message : 'Erreur inattendue.'
+        const message = error instanceof ApiError ? error.message : texte('erreursApi.inattendue')
         if (actif) setReponse({ cles: pour, etat: { statut: 'erreur', message } })
       })
     return () => {

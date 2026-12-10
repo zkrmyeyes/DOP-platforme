@@ -7,22 +7,24 @@ import { Banner, Breadcrumb, Button, Field, Select, StatusBadge, Table } from '.
 import { formatDate } from '../../format'
 import { TYPE_LABELS } from '../declaration/libelles'
 import { STATUT_DOSSIER_LABELS, STATUT_DOSSIER_TONES } from './libelles'
+import { useT } from '../../i18n'
 
 const TAILLE = 20
 const STATUTS = Object.keys(STATUT_DOSSIER_LABELS) as StatutDossier[]
 
 // S46 : dossiers de suivi du ressort du magistrat (le serveur ne renvoie que ceux-là), filtrables par statut.
 function Dossiers() {
+  const t = useT()
   const [statut, setStatut] = useState<StatutDossier | ''>('')
   const [page, setPage] = useState(0)
   const liste = useApi(() => listerDossiers({ statut: statut || undefined, page, taille: TAILLE }), [statut, page])
   return (
     <>
-      <Breadcrumb items={[{ label: 'Accueil', href: '#/' }, { label: 'Dossiers à examiner' }]} />
-      <Banner title="Dossiers de mon ressort" subtitle="Déclarations déposées à examiner et leur suivi" />
+      <Breadcrumb items={[{ label: t('navigation.accueil'), href: '#/' }, { label: t('dossiers.dossiersAExaminer') }]} />
+      <Banner title={t('dossiers.dossiersDeMonRessort')} subtitle={t('dossiers.declarationsDeposeesAExaminerEtLeur')} />
       <main className="ds-container">
         <div className="dop-filters">
-          <Field label="Statut du dossier">
+          <Field label={t('dossiers.statutDuDossier')}>
             <Select
               value={statut}
               onChange={(e) => {
@@ -30,16 +32,16 @@ function Dossiers() {
                 setPage(0)
               }}
             >
-              <option value="">Tous les statuts</option>
+              <option value="">{t('dossiers.tousLesStatuts')}</option>
               {STATUTS.map((s) => (
                 <option key={s} value={s}>
-                  {STATUT_DOSSIER_LABELS[s]}
+                  {t(STATUT_DOSSIER_LABELS[s])}
                 </option>
               ))}
             </Select>
           </Field>
         </div>
-        <Chargement etat={liste} recharger={liste.recharger} libelle="Chargement des dossiers…">
+        <Chargement etat={liste} recharger={liste.recharger} libelle={t('dossiers.chargementDesDossiers')}>
           {(resultat) => <ListeDossiers resultat={resultat} page={page} setPage={setPage} />}
         </Chargement>
       </main>
@@ -48,20 +50,21 @@ function Dossiers() {
 }
 
 function ListeDossiers({ resultat, page, setPage }: { resultat: PageDossiers; page: number; setPage: (p: number) => void }) {
-  if (resultat.total === 0) return <p>Aucun dossier pour ce filtre.</p>
+  const t = useT()
+  if (resultat.total === 0) return <p>{t('dossiers.aucunDossierPourCeFiltre')}</p>
   const pages = Math.max(1, Math.ceil(resultat.total / TAILLE))
   return (
     <>
-      <Table caption={`${resultat.total} dossier(s), page ${page + 1} sur ${pages}`}>
+      <Table caption={t('dossiers.dossierSPageSur', { total: resultat.total, valeur: page + 1, pages })}>
         <thead>
           <tr>
-            <th scope="col">N° de dépôt</th>
-            <th scope="col">Déclarant</th>
-            <th scope="col">Type</th>
-            <th scope="col">Déposée le</th>
-            <th scope="col">Statut</th>
+            <th scope="col">{t('dossiers.nDeDepot')}</th>
+            <th scope="col">{t('dossiers.declarant')}</th>
+            <th scope="col">{t('dossiers.type')}</th>
+            <th scope="col">{t('dossiers.deposeeLe')}</th>
+            <th scope="col">{t('dossiers.statut')}</th>
             <th scope="col">
-              <span className="ds-visually-hidden">Action</span>
+              <span className="ds-visually-hidden">{t('dossiers.action')}</span>
             </th>
           </tr>
         </thead>
@@ -71,15 +74,15 @@ function ListeDossiers({ resultat, page, setPage }: { resultat: PageDossiers; pa
               <td>{d.numeroDepot ?? '—'}</td>
               <td>{d.declarantEmail}</td>
               <td>
-                {TYPE_LABELS[d.typeDeclaration] ?? d.typeDeclaration}
+                {TYPE_LABELS[d.typeDeclaration] ? t(TYPE_LABELS[d.typeDeclaration]) : d.typeDeclaration}
                 {d.anneeReference ? ` ${d.anneeReference}` : ''}
               </td>
               <td>{formatDate(d.soumiseLe ?? d.ouvertLe)}</td>
               <td>
-                <StatusBadge tone={STATUT_DOSSIER_TONES[d.statut]}>{STATUT_DOSSIER_LABELS[d.statut]}</StatusBadge>
+                <StatusBadge tone={STATUT_DOSSIER_TONES[d.statut]}>{t(STATUT_DOSSIER_LABELS[d.statut])}</StatusBadge>
               </td>
               <td>
-                <a href={`#/dossiers/${d.id}`}>Ouvrir</a>
+                <a href={`#/dossiers/${d.id}`}>{t('dossiers.ouvrir')}</a>
               </td>
             </tr>
           ))}
@@ -88,10 +91,10 @@ function ListeDossiers({ resultat, page, setPage }: { resultat: PageDossiers; pa
       {pages > 1 && (
         <div className="ds-actions">
           <Button variant="secondary" disabled={page === 0} onClick={() => setPage(page - 1)}>
-            Page précédente
+            {t('dossiers.pagePrecedente')}
           </Button>
           <Button variant="secondary" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>
-            Page suivante
+            {t('dossiers.pageSuivante')}
           </Button>
         </div>
       )}

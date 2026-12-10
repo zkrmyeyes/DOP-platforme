@@ -3,9 +3,11 @@ import type { FormEvent } from 'react'
 import { demanderReinitialisation } from '../api/endpoints'
 import { ApiError } from '../api/errors'
 import { Alert, Banner, Breadcrumb, Button, Card, Field, Input } from '../design-system'
+import { useT } from '../i18n'
 
 // S68 : demande d'un lien de réinitialisation. Le message est le même que le compte existe ou non.
 function MotDePasseOublie() {
+  const t = useT()
   const [erreur, setErreur] = useState<string | undefined>()
   const [refus, setRefus] = useState<string | null>(null)
   const [envoye, setEnvoye] = useState(false)
@@ -15,7 +17,7 @@ function MotDePasseOublie() {
     event.preventDefault()
     const email = String(new FormData(event.currentTarget).get('email') ?? '').trim()
     if (!/^\S+@\S+\.\S+$/.test(email)) {
-      setErreur('Saisissez une adresse e-mail valide.')
+      setErreur(t('motDePasseOublie.saisissezUneAdresseEMailValide'))
       return
     }
     setErreur(undefined)
@@ -25,7 +27,7 @@ function MotDePasseOublie() {
       await demanderReinitialisation(email)
       setEnvoye(true)
     } catch (error) {
-      setRefus(error instanceof ApiError ? error.message : 'Demande impossible pour le moment. Réessayez.')
+      setRefus(error instanceof ApiError ? error.message : t('motDePasseOublie.demandeImpossiblePourLeMomentReessayez'))
     } finally {
       setEnvoi(false)
     }
@@ -33,35 +35,33 @@ function MotDePasseOublie() {
 
   return (
     <>
-      <Breadcrumb items={[{ label: 'Accueil', href: '#/' }, { label: 'Connexion', href: '#/connexion' }, { label: 'Mot de passe oublié' }]} />
-      <Banner title="Mot de passe oublié" subtitle="Recevez un lien pour choisir un nouveau mot de passe" />
+      <Breadcrumb items={[{ label: t('navigation.accueil'), href: '#/' }, { label: t('motDePasseOublie.connexion'), href: '#/connexion' }, { label: t('motDePasseOublie.motDePasseOublie') }]} />
+      <Banner title={t('motDePasseOublie.motDePasseOublie')} subtitle={t('motDePasseOublie.recevezUnLienPourChoisirUn')} />
       <main className="ds-container" style={{ maxWidth: '34rem' }}>
         <Card>
           {envoye ? (
-            <Alert tone="success" title="Demande enregistrée">
+            <Alert tone="success" title={t('motDePasseOublie.demandeEnregistree')}>
               <p>
-                Si un compte actif correspond à cette adresse, un courriel vient de lui être envoyé. Le lien est valable
-                30 minutes et ne sert qu'une fois.
+                {t('motDePasseOublie.siUnCompteActifCorrespondA')}
               </p>
               <p>
-                Rien reçu ? Vérifiez vos courriers indésirables, ou demandez à l'administrateur de réinitialiser votre mot
-                de passe.
+                {t('motDePasseOublie.rienRecuVerifiezVosCourriersIndesirables')}
               </p>
             </Alert>
           ) : (
             <form onSubmit={(e) => void soumettre(e)} noValidate>
-              <p>Saisissez l'adresse e-mail de votre compte.</p>
+              <p>{t('motDePasseOublie.saisissezLAdresseEMailDe')}</p>
               {refus && <Alert tone="danger">{refus}</Alert>}
-              <Field label="Adresse e-mail" error={erreur}>
+              <Field label={t('motDePasseOublie.adresseEMail')} error={erreur}>
                 <Input name="email" type="email" autoComplete="username" />
               </Field>
               <Button type="submit" disabled={envoi}>
-                {envoi ? 'Envoi…' : 'Recevoir un lien'}
+                {envoi ? t('motDePasseOublie.envoi') : t('motDePasseOublie.recevoirUnLien')}
               </Button>
             </form>
           )}
           <p style={{ marginBottom: 0 }}>
-            <a href="#/connexion">Retour à la connexion</a>
+            <a href="#/connexion">{t('motDePasseOublie.retourALaConnexion')}</a>
           </p>
         </Card>
       </main>

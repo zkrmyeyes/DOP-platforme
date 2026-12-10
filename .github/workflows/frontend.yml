@@ -21,7 +21,7 @@ jobs:
   build:
     name: Lint, tests, build, audit (Node 22)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
 
     defaults:
       run:
@@ -64,6 +64,30 @@ jobs:
             fi
           done
           echo "Aucune maquette d'API dans le build, avec ou sans VITE_USE_MOCKS=true"
+
+      # S85 : accessibilité de chaque page (publiques, quelques-unes en arabe, espaces des quatre rôles) dans Chrome,
+      # contre le serveur de développement avec les maquettes d'API (S83) : score Lighthouse >= 90 à 1440 et 360 px,
+      # aucun débordement horizontal de 360 à 1440 px, focus visible sur chaque élément atteint au clavier.
+      - name: Accessibilité (Lighthouse >= 90, clavier, 360 à 1440 px) (S85)
+        env:
+          VITE_USE_MOCKS: 'true'
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          npx vite --port 5173 --strictPort > "$RUNNER_TEMP/vite.log" 2>&1 &
+          for _ in $(seq 1 30); do
+            curl -fsS -o /dev/null http://localhost:5173/ && break
+            sleep 1
+          done
+          npm run accessibilite -- --url http://localhost:5173 --rapport "$RUNNER_TEMP/accessibilite-lighthouse.html"
+
+      - name: Rapport Lighthouse (S85)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: accessibilite-lighthouse
+          path: ${{ runner.temp }}/accessibilite-lighthouse.html
+          if-no-files-found: ignore
+          retention-days: 14
 
       # S84 : la CI échoue si une dépendance (production ou développement) a une vulnérabilité HIGH ou CRITICAL.
       - name: Audit des dépendances (npm audit, HIGH et CRITICAL bloquants)

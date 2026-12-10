@@ -24,6 +24,7 @@ import { SECTION_FAMILLE, SECTION_IMMOBILIERS, SECTION_MOBILIERS, SECTION_REVENU
 import type { ConfigSection } from '../declaration/SectionElements'
 import { STATUT_DOSSIER_LABELS, STATUT_DOSSIER_TONES } from './libelles'
 import { TexteAction } from './TexteAction'
+import { riche, useT } from '../../i18n'
 
 const TEXTE_MAX = 4000
 const MOTIF_MAX = 1000
@@ -31,12 +32,13 @@ const MOTIF_MAX = 1000
 // S46 : vue détaillée d'un dossier du ressort (déclaration, pièces, observations, historique) et actions du
 // magistrat selon le statut. Le serveur reste juge de chaque transition (S26 à S30, S72).
 function DossierDetail() {
+  const t = useT()
   const id = Number(useParams().id)
   const chargement = useApi(() => lireDossier(id), [id])
   return (
     <>
-      <Breadcrumb items={[{ label: 'Accueil', href: '#/' }, { label: 'Dossiers', href: '#/dossiers' }, { label: 'Dossier' }]} />
-      <Chargement etat={chargement} recharger={chargement.recharger} libelle="Chargement du dossier…">
+      <Breadcrumb items={[{ label: t('navigation.accueil'), href: '#/' }, { label: t('dossierDetail.dossiers'), href: '#/dossiers' }, { label: t('dossierDetail.dossier') }]} />
+      <Chargement etat={chargement} recharger={chargement.recharger} libelle={t('dossierDetail.chargementDuDossier')}>
         {(dossier) => <Dossier initial={dossier} />}
       </Chargement>
     </>
@@ -44,6 +46,7 @@ function DossierDetail() {
 }
 
 function Dossier({ initial }: { initial: DossierResponse }) {
+  const t = useT()
   const [dossier, setDossier] = useState(initial)
   const [versionHistorique, setVersionHistorique] = useState(0)
   const mettreAJour = (d: DossierResponse) => {
@@ -53,31 +56,31 @@ function Dossier({ initial }: { initial: DossierResponse }) {
   return (
     <>
       <Banner
-        title={`Dossier ${dossier.numeroDepot ?? `n° ${dossier.id}`}`}
-        subtitle={`${TYPE_LABELS[dossier.typeDeclaration] ?? dossier.typeDeclaration}${dossier.anneeReference ? ` ${dossier.anneeReference}` : ''} · ${dossier.declarantEmail}`}
+        title={t('dossierDetail.dossier2', { valeur: dossier.numeroDepot ?? t('dossierDetail.numeroInterne', { id: dossier.id }) })}
+        subtitle={`${TYPE_LABELS[dossier.typeDeclaration] ? t(TYPE_LABELS[dossier.typeDeclaration]) : dossier.typeDeclaration}${dossier.anneeReference ? ` ${dossier.anneeReference}` : ''} · ${dossier.declarantEmail}`}
       />
       <main className="ds-container dop-stack">
         <Card>
           <dl className="dop-dl">
-            <dt>Statut</dt>
+            <dt>{t('dossierDetail.statut')}</dt>
             <dd>
-              <StatusBadge tone={STATUT_DOSSIER_TONES[dossier.statut]}>{STATUT_DOSSIER_LABELS[dossier.statut]}</StatusBadge>
+              <StatusBadge tone={STATUT_DOSSIER_TONES[dossier.statut]}>{t(STATUT_DOSSIER_LABELS[dossier.statut])}</StatusBadge>
             </dd>
-            <dt>Ressort</dt>
+            <dt>{t('dossierDetail.ressort')}</dt>
             <dd>{dossier.libelleRessort}</dd>
-            <dt>Déposée le</dt>
+            <dt>{t('dossierDetail.deposeeLe')}</dt>
             <dd>{formatDateHeure(dossier.soumiseLe)}</dd>
             {dossier.categorieAssujetti && (
               <>
-                <dt>Catégorie</dt>
+                <dt>{t('dossierDetail.categorie')}</dt>
                 <dd>{dossier.categorieAssujetti}</dd>
               </>
             )}
             {dossier.examinateur && (
               <>
-                <dt>Examen ouvert par</dt>
+                <dt>{t('dossierDetail.examenOuvertPar')}</dt>
                 <dd>
-                  {dossier.examinateur}, le {formatDate(dossier.examenDebuteLe)}
+                  {t('dossierDetail.le', { examinateur: dossier.examinateur, examenDebuteLe: formatDate(dossier.examenDebuteLe) })}
                 </dd>
               </>
             )}
@@ -86,16 +89,16 @@ function Dossier({ initial }: { initial: DossierResponse }) {
 
         <Actions dossier={dossier} onFait={mettreAJour} />
 
-        <h2>Observations</h2>
+        <h2>{t('dossierDetail.observations')}</h2>
         <Observations observations={dossier.observations} />
 
-        <h2>Déclaration</h2>
+        <h2>{t('dossierDetail.declaration')}</h2>
         <Declaration declarationId={dossier.declarationId} />
 
-        <h2>Pièces justificatives</h2>
+        <h2>{t('dossierDetail.piecesJustificatives')}</h2>
         <Pieces declarationId={dossier.declarationId} />
 
-        <h2>Historique</h2>
+        <h2>{t('dossierDetail.historique')}</h2>
         <Historique id={dossier.id} version={versionHistorique} />
       </main>
     </>
@@ -103,6 +106,7 @@ function Dossier({ initial }: { initial: DossierResponse }) {
 }
 
 function Actions({ dossier, onFait }: { dossier: DossierResponse; onFait: (d: DossierResponse) => void }) {
+  const t = useT()
   const [erreur, setErreur] = useState<string | null>(null)
   const [envoi, setEnvoi] = useState(false)
 
@@ -112,7 +116,7 @@ function Actions({ dossier, onFait }: { dossier: DossierResponse; onFait: (d: Do
     try {
       onFait(await ouvrirExamen(dossier.id))
     } catch (error) {
-      setErreur(error instanceof ApiError ? error.message : "Ouverture de l'examen impossible. Réessayez.")
+      setErreur(error instanceof ApiError ? error.message : t('dossierDetail.ouvertureDeLExamenImpossibleReessayez'))
     } finally {
       setEnvoi(false)
     }
@@ -122,10 +126,10 @@ function Actions({ dossier, onFait }: { dossier: DossierResponse; onFait: (d: Do
     case 'OUVERT':
       return (
         <Card>
-          <p style={{ marginTop: 0 }}>Ce dossier n'est pas encore examiné. Ouvrir l'examen vous le rattache et en informe le suivi.</p>
+          <p style={{ marginTop: 0 }}>{t('dossierDetail.ceDossierNEstPasEncore')}</p>
           {erreur && <Alert tone="danger">{erreur}</Alert>}
           <Button onClick={() => void commencer()} disabled={envoi}>
-            {envoi ? 'Ouverture…' : "Ouvrir l'examen"}
+            {envoi ? t('dossierDetail.ouverture') : t('dossierDetail.ouvrirLExamen')}
           </Button>
         </Card>
       )
@@ -134,42 +138,41 @@ function Actions({ dossier, onFait }: { dossier: DossierResponse; onFait: (d: Do
       return (
         <Card>
           <TexteAction
-            titre="Émettre une observation"
-            libelle="Observation adressée au déclarant"
-            aide={`Le déclarant est prévenu et dispose d'un délai pour répondre. ${TEXTE_MAX} caractères au plus.`}
+            titre={t('dossierDetail.emettreUneObservation')}
+            libelle={t('dossierDetail.observationAdresseeAuDeclarant')}
+            aide={t('dossierDetail.leDeclarantEstPrevenuEtDispose', { TEXTE_MAX })}
             max={TEXTE_MAX}
-            bouton="Envoyer l'observation"
+            bouton={t('dossierDetail.envoyerLObservation')}
             executer={(texte) => emettreObservation(dossier.id, texte)}
             onFait={onFait}
           />
           <TexteAction
-            titre="Clôturer le dossier"
-            libelle="Conclusion de l'examen"
-            aide={`Après la clôture, le dossier ne peut plus être modifié. ${MOTIF_MAX} caractères au plus.`}
+            titre={t('dossierDetail.cloturerLeDossier')}
+            libelle={t('dossierDetail.conclusionDeLExamen')}
+            aide={t('dossierDetail.apresLaClotureLeDossierNe', { MOTIF_MAX })}
             max={MOTIF_MAX}
-            bouton="Clôturer"
-            confirmation="Le dossier sera clôturé définitivement. Confirmez-vous la clôture ?"
+            bouton={t('dossierDetail.cloturer')}
+            confirmation={t('dossierDetail.leDossierSeraClotureDefinitivement')}
             executer={(motif) => cloturerDossier(dossier.id, motif)}
             onFait={onFait}
           />
         </Card>
       )
     case 'OBSERVATION_EMISE':
-      return <Alert tone="info">Une observation attend la réponse du déclarant. Les autres actions reprennent après sa réponse.</Alert>
+      return <Alert tone="info">{t('dossierDetail.uneObservationAttendLaReponseDu')}</Alert>
     case 'MISE_EN_DEMEURE':
       return (
         <Card>
           <Alert tone="warning">
-            Le déclarant a été mis en demeure. Il peut régulariser jusqu'au{' '}
-            {formatDate(dossier.observations.find((o) => o.enAttente)?.echeanceRegularisation ?? null)}.
+            {t('dossierDetail.leDeclarantAEteMisEn', { formatDate: formatDate(dossier.observations.find((o) => o.enAttente)?.echeanceRegularisation ?? null) })}
           </Alert>
           <TexteAction
-            titre="Transmettre au parquet"
-            libelle="Motif de la transmission"
-            aide={`Possible une fois le délai de régularisation écoulé. Statut définitif. ${MOTIF_MAX} caractères au plus.`}
+            titre={t('dossierDetail.transmettreAuParquet')}
+            libelle={t('dossierDetail.motifDeLaTransmission')}
+            aide={t('dossierDetail.possibleUneFoisLeDelaiDe', { MOTIF_MAX })}
             max={MOTIF_MAX}
-            bouton="Transmettre au parquet"
-            confirmation="Le dossier sera transmis au parquet et ne pourra plus être modifié. Confirmez-vous la transmission ?"
+            bouton={t('dossierDetail.transmettreAuParquet')}
+            confirmation={t('dossierDetail.leDossierSeraTransmisAuParquet')}
             executer={(motif) => transmettreAuParquet(dossier.id, motif)}
             onFait={onFait}
           />
@@ -177,45 +180,46 @@ function Actions({ dossier, onFait }: { dossier: DossierResponse; onFait: (d: Do
       )
     case 'CLOTURE':
       return (
-        <Alert tone="success" title="Dossier clôturé">
-          Clôturé le {formatDate(dossier.clotureLe)} par {dossier.cloturePar} : {dossier.motifCloture}
+        <Alert tone="success" title={t('dossierDetail.dossierCloture')}>
+          {t('dossierDetail.clotureLePar', { clotureLe: formatDate(dossier.clotureLe) })} {dossier.cloturePar} : {dossier.motifCloture}
         </Alert>
       )
     case 'TRANSMIS_PARQUET':
       return (
-        <Alert tone="danger" title="Dossier transmis au parquet">
-          Transmis le {formatDate(dossier.transmisLe)} par {dossier.transmisPar} : {dossier.motifTransmission}
+        <Alert tone="danger" title={t('dossierDetail.dossierTransmisAuParquet')}>
+          {t('dossierDetail.transmisLePar', { transmisLe: formatDate(dossier.transmisLe) })} {dossier.transmisPar} : {dossier.motifTransmission}
         </Alert>
       )
   }
 }
 
 function Observations({ observations }: { observations: ObservationDossier[] }) {
-  if (observations.length === 0) return <p>Aucune observation émise.</p>
+  const t = useT()
+  if (observations.length === 0) return <p>{t('dossierDetail.aucuneObservationEmise')}</p>
   return (
     <div className="dop-stack">
       {observations.map((o) => (
         <Card key={o.id}>
           <p style={{ marginTop: 0 }}>
-            <strong>Le {formatDate(o.emiseLe)}</strong>, par {o.auteur} (réponse attendue avant le {formatDate(o.echeance)})
+            {riche(t('dossierDetail.leParReponseAttendueAvantLe', { emiseLe: formatDate(o.emiseLe), auteur: o.auteur, echeance: formatDate(o.echeance) }), [(c) => <strong>{c}</strong>])}
           </p>
           <p className="dop-pre">{o.texte}</p>
           {o.miseEnDemeureLe && (
             <Alert tone="warning">
-              Mise en demeure le {formatDate(o.miseEnDemeureLe)}, régularisation possible jusqu'au {formatDate(o.echeanceRegularisation)}.
+              {t('dossierDetail.miseEnDemeureLeRegularisationPossible', { miseEnDemeureLe: formatDate(o.miseEnDemeureLe), echeanceRegularisation: formatDate(o.echeanceRegularisation) })}
             </Alert>
           )}
           {o.reponse ? (
             <>
               <p>
-                <strong>Réponse du déclarant</strong>, le {formatDate(o.repondueLe)}
-                {o.horsDelai ? ' (hors délai)' : ''} :
+                {riche(t('dossierDetail.reponseDuDeclarantLe', { repondueLe: formatDate(o.repondueLe) }), [(c) => <strong>{c}</strong>])}
+                {o.horsDelai ? t('dossierDetail.horsDelai') : ''} :
               </p>
               <p className="dop-pre">{o.reponse}</p>
             </>
           ) : (
             <p>
-              <StatusBadge tone="warning">En attente de réponse</StatusBadge>
+              <StatusBadge tone="warning">{t('dossierDetail.enAttenteDeReponse')}</StatusBadge>
             </p>
           )}
         </Card>
@@ -225,28 +229,30 @@ function Observations({ observations }: { observations: ObservationDossier[] }) 
 }
 
 function Declaration({ declarationId }: { declarationId: number }) {
+  const t = useT()
   const examen = useApi(() => lireDeclarationEnExamen(declarationId), [declarationId])
   return (
-    <Chargement etat={examen} recharger={examen.recharger} libelle="Chargement de la déclaration…">
+    <Chargement etat={examen} recharger={examen.recharger} libelle={t('dossierDetail.chargementDeLaDeclaration')}>
       {(d) => <ContenuDeclaration examen={d} />}
     </Chargement>
   )
 }
 
 function ContenuDeclaration({ examen }: { examen: DeclarationExamen }) {
+  const t = useT()
   const { declaration } = examen
   return (
     <div className="dop-stack">
       {declaration.observations && (
         <Card>
-          <h3 style={{ marginTop: 0 }}>Observations du déclarant</h3>
+          <h3 style={{ marginTop: 0 }}>{t('dossierDetail.observationsDuDeclarant')}</h3>
           <p className="dop-pre">{declaration.observations}</p>
         </Card>
       )}
-      <Section titre="Biens immobiliers" config={SECTION_IMMOBILIERS} elements={examen.biensImmobiliers} />
-      <Section titre="Biens mobiliers" config={SECTION_MOBILIERS} elements={examen.biensMobiliers.biens} total={examen.biensMobiliers.total} />
-      <Section titre="Revenus" config={SECTION_REVENUS} elements={examen.revenus.revenus} total={examen.revenus.total} />
-      <Section titre="Conjoint et enfants mineurs" config={SECTION_FAMILLE} elements={examen.beneficiaires} />
+      <Section titre={t('dossierDetail.biensImmobiliers')} config={SECTION_IMMOBILIERS} elements={examen.biensImmobiliers} />
+      <Section titre={t('dossierDetail.biensMobiliers')} config={SECTION_MOBILIERS} elements={examen.biensMobiliers.biens} total={examen.biensMobiliers.total} />
+      <Section titre={t('dossierDetail.revenus')} config={SECTION_REVENUS} elements={examen.revenus.revenus} total={examen.revenus.total} />
+      <Section titre={t('dossierDetail.conjointEtEnfantsMineurs')} config={SECTION_FAMILLE} elements={examen.beneficiaires} />
     </div>
   )
 }
@@ -262,18 +268,19 @@ function Section<T extends { id: number }, D>({
   elements: T[]
   total?: number
 }) {
+  const t = useT()
   return (
     <section>
       <h3>{titre}</h3>
       {elements.length === 0 ? (
-        <p>{config.aucun}.</p>
+        <p>{t(config.aucun)}.</p>
       ) : (
-        <Table caption={`${titre} : ${elements.length} élément(s)`}>
+        <Table caption={t('dossierDetail.elementS', { titre, nombre: elements.length })}>
           <thead>
             <tr>
               {config.colonnes.map((c) => (
                 <th key={c.titre} scope="col">
-                  {c.titre}
+                  {t(c.titre)}
                 </th>
               ))}
             </tr>
@@ -282,7 +289,7 @@ function Section<T extends { id: number }, D>({
             {elements.map((e) => (
               <tr key={e.id}>
                 {config.colonnes.map((c) => (
-                  <td key={c.titre}>{c.valeur(e) as ReactNode}</td>
+                  <td key={c.titre}>{c.valeur(e, t) as ReactNode}</td>
                 ))}
               </tr>
             ))}
@@ -291,7 +298,7 @@ function Section<T extends { id: number }, D>({
       )}
       {total !== undefined && elements.length > 0 && (
         <p>
-          <strong>Total :</strong> {montant(total)}
+          <strong>{t('dossierDetail.total')}</strong> {montant(total)}
         </p>
       )}
     </section>
@@ -299,6 +306,7 @@ function Section<T extends { id: number }, D>({
 }
 
 function Pieces({ declarationId }: { declarationId: number }) {
+  const t = useT()
   const pieces = useApi(() => listerPiecesEnExamen(declarationId), [declarationId])
   const [erreur, setErreur] = useState<string | null>(null)
 
@@ -308,26 +316,26 @@ function Pieces({ declarationId }: { declarationId: number }) {
       const { blob, filename } = await telechargerPieceEnExamen(declarationId, pieceId)
       enregistrerFichier(blob, filename ?? nom)
     } catch (error) {
-      setErreur(error instanceof ApiError ? error.message : 'Téléchargement impossible. Réessayez.')
+      setErreur(error instanceof ApiError ? error.message : t('dossierDetail.telechargementImpossibleReessayez'))
     }
   }
 
   return (
-    <Chargement etat={pieces} recharger={pieces.recharger} libelle="Chargement des pièces…">
+    <Chargement etat={pieces} recharger={pieces.recharger} libelle={t('dossierDetail.chargementDesPieces')}>
       {(liste) =>
         liste.length === 0 ? (
-          <p>Aucune pièce jointe à cette déclaration.</p>
+          <p>{t('dossierDetail.aucunePieceJointeACetteDeclaration')}</p>
         ) : (
           <>
             {erreur && <Alert tone="danger">{erreur}</Alert>}
-            <Table caption={`${liste.length} pièce(s) justificative(s)`}>
+            <Table caption={t('dossierDetail.pieceSJustificativeS', { nombre: liste.length })}>
               <thead>
                 <tr>
-                  <th scope="col">Fichier</th>
-                  <th scope="col">Taille</th>
-                  <th scope="col">Déposée le</th>
+                  <th scope="col">{t('dossierDetail.fichier')}</th>
+                  <th scope="col">{t('dossierDetail.taille')}</th>
+                  <th scope="col">{t('dossierDetail.deposeeLe')}</th>
                   <th scope="col">
-                    <span className="ds-visually-hidden">Action</span>
+                    <span className="ds-visually-hidden">{t('dossierDetail.action')}</span>
                   </th>
                 </tr>
               </thead>
@@ -339,7 +347,7 @@ function Pieces({ declarationId }: { declarationId: number }) {
                     <td>{formatDateHeure(p.deposeeLe)}</td>
                     <td>
                       <Button variant="secondary" onClick={() => void telecharger(p.id, p.nomFichier)}>
-                        Télécharger
+                        {t('dossierDetail.telecharger')}
                       </Button>
                     </td>
                   </tr>
@@ -354,9 +362,10 @@ function Pieces({ declarationId }: { declarationId: number }) {
 }
 
 function Historique({ id, version }: { id: number; version: number }) {
+  const t = useT()
   const etapes = useApi(() => historiqueDossier(id), [id, version])
   return (
-    <Chargement etat={etapes} recharger={etapes.recharger} libelle="Chargement de l'historique…">
+    <Chargement etat={etapes} recharger={etapes.recharger} libelle={t('dossierDetail.chargementDeLHistorique')}>
       {(liste) => (
         <ol className="dop-historique">
           {liste.map((e, i) => (

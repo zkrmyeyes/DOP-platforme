@@ -6,9 +6,11 @@ import { useApi } from '../../api/useApi'
 import { Chargement } from '../../components/Chargement'
 import { Alert, Button, Modal, StatusBadge, Table } from '../../design-system'
 import { formatDateHeure } from '../../format'
+import { useT } from '../../i18n'
 
 // S70 : listes importées (brouillon ou validée) ; la validation est définitive et demande une confirmation.
 export function HistoriqueListes({ version, onValidee }: { version: number; onValidee: () => void }) {
+  const t = useT()
   const imports = useApi(historiqueImports, [version])
   const [aValider, setAValider] = useState<ImportResultResponse | null>(null)
   const [erreur, setErreur] = useState<string | null>(null)
@@ -22,7 +24,7 @@ export function HistoriqueListes({ version, onValidee }: { version: number; onVa
       await validerListe(aValider.importId)
       onValidee()
     } catch (error) {
-      setErreur(error instanceof ApiError ? error.message : 'Validation impossible. Réessayez.')
+      setErreur(error instanceof ApiError ? error.message : t('historiqueListes.validationImpossibleReessayez'))
     } finally {
       setEnvoi(false)
       setAValider(null)
@@ -32,20 +34,20 @@ export function HistoriqueListes({ version, onValidee }: { version: number; onVa
   return (
     <>
       {erreur && <Alert tone="danger">{erreur}</Alert>}
-      <Chargement etat={imports} recharger={imports.recharger} libelle="Chargement des listes…">
+      <Chargement etat={imports} recharger={imports.recharger} libelle={t('historiqueListes.chargementDesListes')}>
         {(liste) =>
           liste.length === 0 ? (
-            <p>Aucune liste importée pour le moment.</p>
+            <p>{t('historiqueListes.aucuneListeImporteePourLeMoment')}</p>
           ) : (
-            <Table caption={`${liste.length} liste(s) importée(s)`}>
+            <Table caption={t('historiqueListes.listeSImporteeS', { nombre: liste.length })}>
               <thead>
                 <tr>
-                  <th scope="col">Importée le</th>
-                  <th scope="col">Source</th>
-                  <th scope="col">Lignes</th>
-                  <th scope="col">Statut</th>
+                  <th scope="col">{t('historiqueListes.importeeLe')}</th>
+                  <th scope="col">{t('historiqueListes.source')}</th>
+                  <th scope="col">{t('historiqueListes.lignes')}</th>
+                  <th scope="col">{t('historiqueListes.statut')}</th>
                   <th scope="col">
-                    <span className="ds-visually-hidden">Action</span>
+                    <span className="ds-visually-hidden">{t('historiqueListes.action')}</span>
                   </th>
                 </tr>
               </thead>
@@ -58,24 +60,24 @@ export function HistoriqueListes({ version, onValidee }: { version: number; onVa
                     </td>
                     <td>{l.source.replace(/^CSV:/, '')}</td>
                     <td>
-                      {l.totalLignes} ({l.crees} ajout(s), {l.misAJour} mise(s) à jour)
+                      {t('historiqueListes.ajoutSMiseSAJour', { totalLignes: l.totalLignes, crees: l.crees, misAJour: l.misAJour })}
                     </td>
                     <td>
                       {l.statut === 'VALIDEE' ? (
                         <>
-                          <StatusBadge tone="success">Validée</StatusBadge>
+                          <StatusBadge tone="success">{t('historiqueListes.validee')}</StatusBadge>
                           <div className="dop-muted">
-                            le {formatDateHeure(l.valideeLe)} par {l.valideePar}
+                            {t('historiqueListes.lePar', { valideeLe: formatDateHeure(l.valideeLe) })} {l.valideePar}
                           </div>
                         </>
                       ) : (
-                        <StatusBadge tone="warning">Brouillon</StatusBadge>
+                        <StatusBadge tone="warning">{t('historiqueListes.brouillon')}</StatusBadge>
                       )}
                     </td>
                     <td>
                       {l.statut === 'BROUILLON' && (
                         <Button variant="secondary" onClick={() => setAValider(l)}>
-                          Valider
+                          {t('historiqueListes.valider')}
                         </Button>
                       )}
                     </td>
@@ -89,21 +91,20 @@ export function HistoriqueListes({ version, onValidee }: { version: number; onVa
       <Modal
         open={aValider !== null}
         onClose={() => setAValider(null)}
-        title="Valider la liste"
+        title={t('historiqueListes.validerLaListe')}
         footer={
           <>
             <Button variant="secondary" onClick={() => setAValider(null)} disabled={envoi}>
-              Annuler
+              {t('historiqueListes.annuler')}
             </Button>
             <Button onClick={() => void valider()} disabled={envoi}>
-              {envoi ? 'Validation…' : 'Confirmer la validation'}
+              {envoi ? t('historiqueListes.validation') : t('historiqueListes.confirmerLaValidation')}
             </Button>
           </>
         }
       >
         <p>
-          La validation est définitive : les assujettis de cette liste pourront déposer leur déclaration, et la liste ne
-          reviendra plus en brouillon.
+          {t('historiqueListes.laValidationEstDefinitiveLesAssujettis')}
         </p>
       </Modal>
     </>
