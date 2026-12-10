@@ -117,6 +117,16 @@ if [ -n "${ADMIN_TOKEN:-}" ]; then
   fi
   rm -f "$RECU"
 
+  # 3e bis. S38 : le depot annonce sur RabbitMQ cree une notification de confirmation (centre de notifications, S49)
+  notif=""
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    notif=$(curl -s "$BASE/notification/mes-notifications" -H "Authorization: Bearer $TOKEN" | python3 -c \
+      'import sys,json; print(next((n["type"] for n in json.load(sys.stdin) if n["type"]=="DEPOT_CONFIRME"), ""))' 2>/dev/null)
+    [ "$notif" = DEPOT_CONFIRME ] && break
+    sleep 1
+  done
+  [ "$notif" = DEPOT_CONFIRME ] && ok "notification de confirmation du depot (S38)" || ko "aucune notification de depot (S38)"
+
   # 3f. Dossier de suivi (S25 a S30, S72). Le depot annonce sur RabbitMQ ouvre un dossier dans workflow-service, affecte
   #     a la juridiction de l'agent (CRC_RABAT). Un magistrat de ce ressort ouvre l'examen, lit la declaration, emet
   #     une observation a laquelle l'agent repond, puis clot le dossier ; un magistrat d'un autre ressort ne voit ni
