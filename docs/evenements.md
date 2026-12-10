@@ -17,12 +17,18 @@ Plusieurs services doivent réagir à ce qui se passe ailleurs sans s'appeler di
 
 ```
 services ──(table d'envoi + relais)──▶ échange topic "dop.evenements"
-                                         ├─ "audit.#"  ──▶ file "dop.audit" ──▶ audit-service
+                                         ├─ "audit.#"             ──▶ file "dop.audit"               ──▶ audit-service
+                                         ├─ "declaration.soumise" ──▶ file "dop.document.recepisses" ──▶ document-service (S24)
                                          └─ (S25, S38 : files de workflow et notification à venir)
-messages refusés ──▶ échange "dop.evenements.dlx" ──▶ file "dop.audit.dlq" (à examiner)
+messages refusés ──▶ échange "dop.evenements.dlx" ──▶ files "<file>.dlq" (à examiner)
 ```
 
-- Les noms sont définis dans `dop-commons` (`TopologieAmqp`) et dans `audit-service` (`TopologieAudit`). Les deux déclarent la file d'audit avec **les mêmes arguments**, pour qu'aucune entrée ne se perde si audit-service démarre après les émetteurs.
+- Les noms sont définis dans `dop-commons` (`TopologieAmqp`) et dans `audit-service` (`TopologieAudit`). **Chaque service qui dépend de `dop-commons` déclare toutes les files** (émetteurs compris), avec les mêmes arguments : aucun message ne se perd si son consommateur démarre après l'émetteur.
+
+| Clé de routage | Émetteur | File (DLQ) | Consommateur |
+|---|---|---|---|
+| `audit.<service>` | services avec journal des accès | `dop.audit` (`dop.audit.dlq`) | audit-service |
+| `declaration.soumise` | declaration-service, au dépôt (S19) | `dop.document.recepisses` (`.dlq`) | document-service : récépissé signé (S24) |
 - Le broker n'est joignable que sur le réseau interne `dop-net` : aucun port n'est publié. Ses identifiants viennent de `.env` (`RABBITMQ_USER`, `RABBITMQ_PASSWORD`), et la CI en tire de nouveaux au hasard à chaque exécution.
 
 ## Envoi fiable : table d'envoi (outbox) et relais
@@ -30,11 +36,11 @@ messages refusés ──▶ échange "dop.evenements.dlx" ──▶ file "dop.au
 1. Un service n'envoie jamais directement au broker. `PublicateurEvenements.publier(clé, contenu)` écrit l'événement dans sa table `evenements_sortants`. Dans une transaction métier, l'événement est validé ou annulé avec elle.
 2. `RelaisEvenements` lit cette table chaque seconde. Il publie dans l'ordre et attend l'**accusé de réception** du broker (publisher confirms) avant de supprimer la ligne.
 3. Si le broker est arrêté, l'envoi s'interrompt et reprend au passage suivant, **sans perte**. Le service reste `UP` : la santé RabbitMQ n'entre pas dans `/actuator/health`.
-4. Un message peut partir deux fois, par exemple si un accusé est perdu. Chaque message porte un identifiant unique (`messageId`) et audit-service écarte les doublons.
+4. Un message peut partir deux fois, par exemple si un accusé est perdu. Chaque message porte un identifiant unique (`messageId`) ; audit-service écarte les doublons et document-service ne crée qu'un récépissé par dépôt.
 
 Côté consommateur, un message illisible ou invalide est refusé sans remise en file et part en **DLQ**. Une erreur passagère est réessayée 3 fois, avec une attente de 1 s puis 2 s, avant la DLQ.
 
-Pour examiner la DLQ en local : `docker exec dop-rabbitmq rabbitmqctl list_queues name messages`.
+Pour examiner les files et leurs DLQ en local : `docker exec dop-rabbitmq rabbitmqctl list_queues name messages consumers`. La CI (DAST) vérifie que chaque file a son consommateur et que toutes les DLQ sont vides.
 
 ## Journal des accès (S67, S39)
 
@@ -57,6 +63,17 @@ Dans chaque service métier, le filtre `JournalAccesFilter` de `dop-commons` enr
 - La gateway calcule l'IP du client (`ClientIpFilter`) et la transmet dans `X-Real-IP`, en **remplaçant** toute valeur envoyée par le client. Elle ne croit l'en-tête de nginx que si la connexion vient d'un proxy de confiance : `dop.gateway.proxies-de-confiance`, par défaut les réseaux privés, donc le réseau Docker. Le rate limiting compte désormais par navigateur, et non plus par conteneur nginx.
 - Les services appliquent la même règle (`dop.journal.proxies-de-confiance`).
 - Limite du démonstrateur : un client sur la machine hôte passe par l'adresse privée du pont Docker et pourrait donc annoncer une autre IP. En production, il faut n'exposer qu'un seul point d'entrée et restreindre ces propriétés à l'adresse du reverse proxy.
+
+## Contrat JSON d'un dépôt (clé `declaration.soumise`)
+
+Écrit dans la table d'envoi **dans la transaction du dépôt** : un dépôt refusé n'est jamais annoncé.
+
+```json
+{"declarationId": 43, "numeroDepot": "DOP-2026-000043", "declarantEmail": "sara@test.ma",
+ "type": "RENOUVELLEMENT", "anneeReference": 2026, "soumiseLe": "2026-12-10T09:59:58Z"}
+```
+
+Aucun contenu métier (biens, revenus, bénéficiaires) : seulement les références du dépôt. Un message invalide part en DLQ ; un message reçu deux fois est sans effet (un seul récépissé par dépôt).
 
 ## Contrat JSON d'une entrée de journal (clé `audit.<service>`)
 

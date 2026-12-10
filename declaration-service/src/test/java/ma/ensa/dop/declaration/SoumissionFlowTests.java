@@ -1,6 +1,10 @@
 package ma.ensa.dop.declaration;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jayway.jsonpath.JsonPath;
+import ma.ensa.dop.commons.evenements.EvenementSortant;
+import ma.ensa.dop.commons.evenements.EvenementSortantRepository;
 import ma.ensa.dop.declaration.event.DeclarationSoumiseEvent;
 import ma.ensa.dop.declaration.repository.DeclarationRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,8 +47,10 @@ class SoumissionFlowTests {
     @Autowired MockMvc mvc;
     @Autowired DeclarationRepository declarations;
     @Autowired ApplicationEvents evenements;
+    @Autowired EvenementSortantRepository sortants;
+    @Autowired ObjectMapper json;
 
-    @BeforeEach void clean() { declarations.deleteAll(); }
+    @BeforeEach void clean() { declarations.deleteAll(); sortants.deleteAll(); }
 
     private static RequestPostProcessor as(String role, String email) {
         return jwt().jwt(j -> j.subject(email)).authorities(new SimpleGrantedAuthority("ROLE_" + role));
@@ -118,6 +124,30 @@ class SoumissionFlowTests {
         assertThat(publies.get(0).declarationId()).isEqualTo(id);
         assertThat(publies.get(0).declarantEmail()).isEqualTo("sara@test.ma");
         assertThat(publies.get(0).numeroDepot()).startsWith("DOP-");
+    }
+
+    @Test void the_deposit_is_announced_to_other_services_through_the_outbox() throws Exception {
+        long id = creerComplete("INITIALE");
+        mvc.perform(post(soumission(id)).with(sara()).contentType(JSON).content(ATTESTATION)).andExpect(status().isOk());
+        List<EvenementSortant> annonces = sortants.findAll().stream()
+            .filter(e -> e.getCleRoutage().equals("declaration.soumise")).toList();
+        assertThat(annonces).hasSize(1);
+        JsonNode m = json.readTree(annonces.get(0).getContenu());
+        assertThat(m.get("declarationId").asLong()).isEqualTo(id);
+        assertThat(m.get("numeroDepot").asText()).isEqualTo("DOP-%d-%06d".formatted(ANNEE, id));
+        assertThat(m.get("declarantEmail").asText()).isEqualTo("sara@test.ma");
+        assertThat(m.get("type").asText()).isEqualTo("INITIALE");
+        assertThat(m.get("anneeReference").asInt()).isEqualTo(ANNEE);
+        assertThat(m.get("soumiseLe").asText()).isNotBlank();
+        // Aucun contenu métier (revenus, biens...) ne quitte declaration-service.
+        assertThat(annonces.get(0).getContenu()).doesNotContain("180000").doesNotContain("Ministère");
+    }
+
+    @Test void a_refused_deposit_announces_nothing() throws Exception {
+        long id = creer("INITIALE");                                  // incomplet : refusé
+        mvc.perform(post(soumission(id)).with(sara()).contentType(JSON).content(ATTESTATION))
+            .andExpect(status().isUnprocessableEntity());
+        assertThat(sortants.findAll()).noneMatch(e -> e.getCleRoutage().equals("declaration.soumise"));
     }
 
     // ================= S20 : verrouillage =================

@@ -69,6 +69,25 @@ else
 fi
 rm -f "$PIECE"
 
+# 3e. Recepisse signe (S24) : le depot est annonce sur RabbitMQ ("declaration.soumise") et document-service
+#     genere le recepisse PDF signe (PAdES) ; l'agent qui a depose le telecharge.
+ANNEE=$(date +%Y)
+curl -s -o /dev/null -X PATCH "$BASE/declarations/$DECL_ID/brouillon" -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -d "{\"anneeReference\":$ANNEE}"
+curl -s -o /dev/null -X POST "$BASE/declarations/$DECL_ID/revenus" -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -d '{"categorie":"TRAITEMENT_SALAIRE","source":"Test de fumee","montantAnnuel":1000}'
+c=$(code -X POST "$BASE/declarations/$DECL_ID/soumission" -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -d '{"attestationSurLHonneur":true}')
+[ "$c" = 200 ] && ok "declaration deposee (soumission 200)" || ko "soumission de la declaration $DECL_ID ($c)"
+RECU=$(mktemp)
+c=$(curl -s -o "$RECU" -w '%{http_code}' "$BASE/document/declarations/$DECL_ID/recepisse" -H "Authorization: Bearer $TOKEN")
+if [ "$c" = 200 ] && [ "$(head -c 5 "$RECU")" = "%PDF-" ] && grep -aq '/ETSI.CAdES.detached' "$RECU"; then
+  ok "recepisse PDF signe (PAdES) telecharge"
+else
+  ko "recepisse de la declaration $DECL_ID ($c)"
+fi
+rm -f "$RECU"
+
 # 4. Seule la gateway est exposee : les services internes ne repondent pas depuis l'hote
 for port in 8081 8082 8083; do
   c=$(code -m 2 "http://localhost:$port/actuator/health" || true)

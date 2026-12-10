@@ -3,6 +3,7 @@ package ma.ensa.dop.commons.evenements;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.amqp.core.Binding;
 import org.springframework.amqp.core.BindingBuilder;
+import org.springframework.amqp.core.Declarables;
 import org.springframework.amqp.core.ExchangeBuilder;
 import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.core.QueueBuilder;
@@ -73,5 +74,24 @@ public class EvenementsAutoConfiguration {
     @Bean
     Binding dopLiaisonAuditDlq() {
         return BindingBuilder.bind(dopFileAuditDlq()).to(dopEvenementsLettresMortes()).with(TopologieAmqp.FILE_AUDIT_DLQ);
+    }
+
+    /** S24 - Récépissés : chaque déclaration déposée, avec sa file de lettres mortes. */
+    @Bean
+    Declarables dopFileRecepisses() {
+        return fileAvecLettresMortes(TopologieAmqp.FILE_RECEPISSES, TopologieAmqp.FILE_RECEPISSES_DLQ,
+            TopologieAmqp.CLE_DECLARATION_SOUMISE);
+    }
+
+    /** Une file durable liée à l'échange commun, et sa DLQ liée à l'échange des lettres mortes. */
+    static Declarables fileAvecLettresMortes(String file, String dlq, String cleRoutage) {
+        Queue principale = QueueBuilder.durable(file)
+            .deadLetterExchange(TopologieAmqp.ECHANGE_LETTRES_MORTES)
+            .deadLetterRoutingKey(dlq)
+            .build();
+        Queue lettresMortes = QueueBuilder.durable(dlq).build();
+        return new Declarables(principale, lettresMortes,
+            new Binding(file, Binding.DestinationType.QUEUE, TopologieAmqp.ECHANGE, cleRoutage, null),
+            new Binding(dlq, Binding.DestinationType.QUEUE, TopologieAmqp.ECHANGE_LETTRES_MORTES, dlq, null));
     }
 }

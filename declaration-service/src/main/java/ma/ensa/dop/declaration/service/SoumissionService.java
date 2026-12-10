@@ -58,7 +58,8 @@ public class SoumissionService {
         d.soumettre(clock.instant());
         Declaration enregistree = declarations.saveAndFlush(d);
         evenements.publishEvent(new DeclarationSoumiseEvent(enregistree.getId(), enregistree.getNumeroDepot(),
-            enregistree.getDeclarantEmail(), enregistree.getType().name(), enregistree.getSoumiseLe()));
+            enregistree.getDeclarantEmail(), enregistree.getType().name(), enregistree.getAnneeReference(),
+            enregistree.getSoumiseLe()));
         return DeclarationResponse.from(enregistree);
     }
 
