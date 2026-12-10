@@ -2,6 +2,8 @@ import { download, request, upload } from './client'
 import { ApiError } from './errors'
 import type {
   AssujettiResponse,
+  ConformiteResponse,
+  ImportResultResponse,
   Beneficiaire,
   BienImmobilier,
   BienMobilier,
@@ -62,6 +64,27 @@ export function listerAssujettis(): Promise<AssujettiResponse[]> {
 }
 
 // Réservé au rôle DECLARANT (sinon 403).
+/** S47 : indicateur de conformité (déposées, en attente, en retard). */
+export function indicateurConformite(): Promise<ConformiteResponse> {
+  return request<ConformiteResponse>('/assujettis/conformite')
+}
+
+/** S11 : import d'une liste CSV (champ multipart "file") ; 422 avec le détail des lignes en erreur. */
+export function importerListe(fichier: File): Promise<ImportResultResponse> {
+  const form = new FormData()
+  form.append('file', fichier)
+  return upload<ImportResultResponse>('/assujettis/import', form)
+}
+
+export function historiqueImports(): Promise<ImportResultResponse[]> {
+  return request<ImportResultResponse[]>('/assujettis/imports')
+}
+
+/** S70 : validation définitive d'une liste importée (les dépôts de ses assujettis deviennent possibles). */
+export function validerListe(importId: number): Promise<ImportResultResponse> {
+  return request<ImportResultResponse>(`/assujettis/imports/${importId}/validation`, { method: 'POST' })
+}
+
 export function verifierMonStatut(): Promise<VerificationResponse> {
   return request<VerificationResponse>('/assujettis/me/verification')
 }
