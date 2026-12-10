@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import type { MutableRefObject } from 'react'
 import { sauvegarderBrouillon } from '../../api/endpoints'
 import { ApiError } from '../../api/errors'
@@ -81,7 +81,9 @@ export function SectionGenerale({
       setEnvoi(false)
     }
   }
-  useEffect(() => {
+  // Branchée pendant le commit (useLayoutEffect), pas après : un clic sur « Étape suivante »
+  // juste après l'affichage doit déjà passer par cette vérification.
+  useLayoutEffect(() => {
     gardeRef.current = enregistrer
   })
 

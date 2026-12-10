@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { useEffect } from 'react'
+import { useLayoutEffect } from 'react'
 import { createMemoryRouter, Outlet, RouterProvider } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import type { Role } from '../api/types'
@@ -12,7 +12,8 @@ import { RequireAuth } from './RequireAuth'
 let auth: ReturnType<typeof useAuth>
 function Sonde() {
   const valeur = useAuth()
-  useEffect(() => {
+  // pendant le commit : la valeur lue par le test est celle de l'écran affiché
+  useLayoutEffect(() => {
     auth = valeur
   })
   return null
