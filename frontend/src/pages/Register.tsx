@@ -1,6 +1,10 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
+import { useNavigate } from 'react-router'
+import { register } from '../api/endpoints'
+import { ApiError } from '../api/errors'
 import { Alert, Banner, Breadcrumb, Button, Card, CheckboxField, Field, Input } from '../design-system'
+import type { LoginState } from './Login'
 
 interface FormErrors {
   email?: string
@@ -10,14 +14,15 @@ interface FormErrors {
   terms?: string
 }
 
-// Maquette : la validation montre les états d'erreur du design system ; l'envoi à l'API viendra avec DODP-56.
-// Données demandées : uniquement l'e-mail et le mot de passe (minimisation). Aucune date de naissance :
-// l'âge s'atteste par une case à cocher.
+// Inscription (S42) : POST /auth/register puis page de connexion. Données demandées : uniquement l'e-mail et le
+// mot de passe (minimisation). Aucune date de naissance : l'âge s'atteste par une case à cocher.
 function Register() {
+  const navigate = useNavigate()
   const [errors, setErrors] = useState<FormErrors>({})
-  const [valid, setValid] = useState(false)
+  const [serverError, setServerError] = useState<string | null>(null)
+  const [sending, setSending] = useState(false)
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     const email = String(form.get('email') ?? '')
@@ -30,7 +35,17 @@ function Register() {
     if (form.get('age') !== 'on') next.age = 'Ce service est réservé aux personnes de 18 ans ou plus.'
     if (form.get('terms') !== 'on') next.terms = 'Vous devez accepter les conditions et la politique de confidentialité pour créer un compte.'
     setErrors(next)
-    setValid(Object.keys(next).length === 0)
+    if (Object.keys(next).length > 0) return
+    setSending(true)
+    setServerError(null)
+    try {
+      await register({ email: email.trim(), password })
+      const state: LoginState = { inscrit: email.trim().toLowerCase() }
+      navigate('/connexion', { state })
+    } catch (error) {
+      setServerError(error instanceof ApiError ? error.message : "Inscription impossible pour le moment. Réessayez.")
+      setSending(false)
+    }
   }
 
   return (
@@ -71,21 +86,19 @@ function Register() {
             />
             <CheckboxField name="emails" label="Je souhaite recevoir des rappels d'échéance par e-mail (facultatif, désabonnement possible à tout moment)." />
 
-            <Button type="submit">Créer mon compte</Button>
+            <Button type="submit" disabled={sending}>
+              {sending ? 'Création du compte…' : 'Créer mon compte'}
+            </Button>
           </form>
           <p style={{ marginTop: 'var(--space-4)', marginBottom: 0 }}>
             Déjà inscrit ? <a href="#/connexion">Se connecter</a>
           </p>
         </Card>
-        <div style={{ marginTop: 'var(--space-4)' }}>
-          {valid ? (
-            <Alert tone="success" title="Formulaire valide">
-              Maquette : aucun compte n'est créé tant que l'API n'est pas reliée (ticket DODP-56).
-            </Alert>
-          ) : (
-            <Alert tone="info">Maquette : l'inscription sera reliée à l'API avec le ticket DODP-56.</Alert>
-          )}
-        </div>
+        {serverError && (
+          <div style={{ marginTop: 'var(--space-4)' }}>
+            <Alert tone="danger">{serverError}</Alert>
+          </div>
+        )}
       </main>
     </>
   )

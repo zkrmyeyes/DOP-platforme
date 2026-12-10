@@ -5,6 +5,7 @@ import type {
   HealthResponse,
   LoginRequest,
   LoginResponse,
+  MfaSetupResponse,
   RegisterRequest,
   UserResponse,
   VerificationResponse,
@@ -18,6 +19,28 @@ export function register(data: RegisterRequest): Promise<UserResponse> {
 
 export function login(data: LoginRequest): Promise<LoginResponse> {
   return request<LoginResponse>('/auth/login', { method: 'POST', body: data, authenticated: false })
+}
+
+// Étapes de connexion avec second facteur (S86, S64). Le corps porte la preuve (jeton intermédiaire + code) :
+// authenticated: false, un 401 y signifie « code ou jeton intermédiaire refusé », pas « session expirée ».
+
+/** Défi MFA : jeton intermédiaire (mfaRequired) + code à 6 chiffres contre le jeton d'accès. */
+export function verifierCodeMfa(mfaToken: string, code: string): Promise<LoginResponse> {
+  return request<LoginResponse>('/auth/mfa/verify', { method: 'POST', body: { mfaToken, code }, authenticated: false })
+}
+
+/** Enrôlement forcé (magistrat, administrateur) : secret et URI du QR code. */
+export function demarrerEnrolementMfa(mfaToken: string): Promise<MfaSetupResponse> {
+  return request<MfaSetupResponse>('/auth/mfa/enrolement', { method: 'POST', body: { mfaToken }, authenticated: false })
+}
+
+/** Premier code de l'application : active le MFA et termine la connexion (jeton d'accès). */
+export function activerEnrolementMfa(mfaToken: string, code: string): Promise<LoginResponse> {
+  return request<LoginResponse>('/auth/mfa/enrolement/activation', {
+    method: 'POST',
+    body: { mfaToken, code },
+    authenticated: false,
+  })
 }
 
 // Réservé au rôle AUTORITE_TUTELLE (sinon 403). S65 : l'administrateur n'a aucun accès au contenu métier.

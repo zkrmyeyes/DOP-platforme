@@ -1,58 +1,80 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ComponentType } from 'react'
+import { createHashRouter, Outlet, RouterProvider, useLocation, useNavigate, useNavigation } from 'react-router'
 import { useAccessibility } from './accessibility'
+import { AuthProvider, useAuth } from './auth/AuthContext'
+import { ROLE_LABELS } from './auth/roles'
 import { ConsentProvider, useConsent } from './consent'
-import { AccessibilityMenu, AppFooter, AppHeader, CookieBanner, LanguageSwitch, SkipLink } from './design-system'
+import {
+  AccessibilityMenu,
+  Alert,
+  AppFooter,
+  AppHeader,
+  Button,
+  CookieBanner,
+  LanguageSwitch,
+  SkipLink,
+  Spinner,
+} from './design-system'
 import type { FooterColumn, NavLink } from './design-system'
-import { LangContext, useT } from './i18n'
+import { LangContext, useLang, useT } from './i18n'
 import type { Lang } from './i18n'
-import Aide from './pages/Aide'
-import Assujettis from './pages/Assujettis'
-import Conditions from './pages/Conditions'
-import Confidentialite from './pages/Confidentialite'
-import Cookies from './pages/Cookies'
-import Declarant from './pages/Declarant'
-import Desabonnement from './pages/Desabonnement'
-import Home from './pages/Home'
-import Licences from './pages/Licences'
-import Login from './pages/Login'
-import Mentions from './pages/Mentions'
-import NotFound from './pages/NotFound'
-import Register from './pages/Register'
-import SuppressionDonnees from './pages/SuppressionDonnees'
+import ErrorPage from './pages/ErrorPage'
 
-// Navigation provisoire par adresse "#/..." : le vrai routage (React Router) arrive avec DODP-95.
-const ROUTES: Record<string, ComponentType> = {
-  '/': Home,
-  '/espace-declarant': Declarant,
-  '/assujettis': Assujettis,
-  '/connexion': Login,
-  '/inscription': Register,
-  '/aide': Aide,
-  '/mentions-legales': Mentions,
-  '/confidentialite': Confidentialite,
-  '/conditions': Conditions,
-  '/cookies': Cookies,
-  '/licences': Licences,
-  '/desabonnement': Desabonnement,
-  '/suppression-donnees': SuppressionDonnees,
-}
+// Routage (S81 / DODP-95) : React Router, en mode « hash » (#/connexion). Changer de page ne recharge jamais le
+// document : le jeton d'accès, gardé en mémoire et jamais dans le stockage du navigateur (S42), survit à la
+// navigation, et les liens <a href="#/..."> du design system restent valables sans dépendre du routeur.
+// Chaque page est chargée à la demande (lazy) : un fichier JavaScript par page.
+type PageModule = { default: ComponentType }
+const page = (load: () => Promise<PageModule>) => async () => ({ Component: (await load()).default })
 
-function currentPath(): string {
-  return window.location.hash.replace(/^#/, '') || '/'
-}
+const routes = [
+  {
+    element: <Shell />,
+    errorElement: <ErrorPage />,          // panne de l'enveloppe elle-même : page d'erreur seule
+    children: [
+      {
+        errorElement: <ErrorPage />,      // panne d'une page : en-tête et pied de page restent affichés
+        children: [
+          { index: true, lazy: page(() => import('./pages/Home')) },
+          { path: 'espace-declarant', lazy: page(() => import('./pages/Declarant')) },
+          { path: 'assujettis', lazy: page(() => import('./pages/Assujettis')) },
+          { path: 'connexion', lazy: page(() => import('./pages/Login')) },
+          { path: 'inscription', lazy: page(() => import('./pages/Register')) },
+          { path: 'aide', lazy: page(() => import('./pages/Aide')) },
+          { path: 'mentions-legales', lazy: page(() => import('./pages/Mentions')) },
+          { path: 'confidentialite', lazy: page(() => import('./pages/Confidentialite')) },
+          { path: 'conditions', lazy: page(() => import('./pages/Conditions')) },
+          { path: 'cookies', lazy: page(() => import('./pages/Cookies')) },
+          { path: 'licences', lazy: page(() => import('./pages/Licences')) },
+          { path: 'desabonnement', lazy: page(() => import('./pages/Desabonnement')) },
+          { path: 'suppression-donnees', lazy: page(() => import('./pages/SuppressionDonnees')) },
+          { path: '*', lazy: page(() => import('./pages/NotFound')) },
+        ],
+      },
+    ],
+  },
+]
 
-function Shell({ path, lang, onLangChange }: { path: string; lang: Lang; onLangChange: (lang: Lang) => void }) {
+const router = createHashRouter(routes)
+
+function Shell() {
   const t = useT()
+  const { lang, setLang } = useLang()
+  const { pathname: path } = useLocation()
+  const navigation = useNavigation()
+  const navigate = useNavigate()
+  const { session, notice, signOut, clearNotice } = useAuth()
   const consent = useConsent()
   const a11y = useAccessibility(consent.choice === 'accepted')
   const contentRef = useRef<HTMLDivElement>(null)
   const previousPath = useRef(path)
 
-  // Après un changement de page, le focus passe au contenu : les utilisateurs du clavier et des lecteurs d'écran
-  // ne restent pas bloqués dans le menu.
+  // Après un changement de page, retour en haut et focus sur le contenu : les utilisateurs du clavier et des
+  // lecteurs d'écran ne restent pas bloqués dans le menu.
   useEffect(() => {
     if (previousPath.current !== path) {
+      window.scrollTo(0, 0)
       contentRef.current?.focus({ preventScroll: true })
       previousPath.current = path
     }
@@ -62,8 +84,25 @@ function Shell({ path, lang, onLangChange }: { path: string; lang: Lang; onLangC
     { href: '#/', label: t('navHome') },
     { href: '#/espace-declarant', label: t('navDeclarant') },
     { href: '#/assujettis', label: t('navAssujettis') },
-    { href: '#/connexion', label: t('navLogin') },
+    ...(session ? [] : [{ href: '#/connexion', label: t('navLogin') }]),
   ]
+
+  function seDeconnecter() {
+    signOut('logout')
+    navigate('/', { replace: true })
+  }
+
+  const account = session && (
+    <>
+      <span className="ds-header__user">
+        <span className="ds-header__email">{session.email}</span>
+        <span className="ds-header__role">{ROLE_LABELS[session.role]}</span>
+      </span>
+      <Button variant="secondary" onClick={seDeconnecter}>
+        {t('logout')}
+      </Button>
+    </>
+  )
   const columns: FooterColumn[] = [
     { title: t('footerUseful'), items: links.slice(0, 3) },
     {
@@ -86,8 +125,6 @@ function Shell({ path, lang, onLangChange }: { path: string; lang: Lang; onLangC
       ],
     },
   ]
-
-  const Page = ROUTES[path] ?? NotFound
 
   return (
     <>
@@ -113,10 +150,23 @@ function Shell({ path, lang, onLangChange }: { path: string; lang: Lang; onLangC
         current={`#${path}`}
         utilityMessage={t('utility')}
         tagline={t('tagline')}
-        languageSwitch={<LanguageSwitch lang={lang} onChange={onLangChange} />}
+        languageSwitch={<LanguageSwitch lang={lang} onChange={setLang} />}
+        account={account}
       />
+      {notice && path !== '/connexion' && (
+        <div className="ds-container ds-notice">
+          <Alert tone="warning">
+            {notice} <a href="#/connexion" onClick={clearNotice}>{t('navLogin')}</a>
+          </Alert>
+        </div>
+      )}
+      {navigation.state === 'loading' && (
+        <div className="ds-route-loading">
+          <Spinner label={t('loading')} />
+        </div>
+      )}
       <div id="contenu" ref={contentRef} tabIndex={-1} className="ds-content">
-        <Page />
+        <Outlet />
       </div>
       <AppFooter about={t('footerAbout')} columns={columns} note={t('footerNote')} />
       <AccessibilityMenu
@@ -140,17 +190,7 @@ function Shell({ path, lang, onLangChange }: { path: string; lang: Lang; onLangC
 }
 
 function App() {
-  const [path, setPath] = useState(currentPath)
   const [lang, setLang] = useState<Lang>('fr')
-
-  useEffect(() => {
-    const onChange = () => {
-      setPath(currentPath())
-      window.scrollTo(0, 0)
-    }
-    window.addEventListener('hashchange', onChange)
-    return () => window.removeEventListener('hashchange', onChange)
-  }, [])
 
   // L'arabe s'écrit de droite à gauche : on met à jour la langue et le sens de lecture du document.
   useEffect(() => {
@@ -163,7 +203,9 @@ function App() {
   return (
     <ConsentProvider>
       <LangContext.Provider value={value}>
-        <Shell path={path} lang={lang} onLangChange={setLang} />
+        <AuthProvider>
+          <RouterProvider router={router} />
+        </AuthProvider>
       </LangContext.Provider>
     </ConsentProvider>
   )
