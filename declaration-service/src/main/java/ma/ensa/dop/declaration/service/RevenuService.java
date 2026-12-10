@@ -51,7 +51,11 @@ public class RevenuService {
     /** Lecture autorisée même après soumission : détail + total, pour l'affichage et le récapitulatif. */
     @Transactional(readOnly = true)
     public RevenusResponse lister(String email, Long declarationId) {
-        Declaration d = declarationDeLAgent(email, declarationId);
+        return section(declarationDeLAgent(email, declarationId));
+    }
+
+    /** Section "revenus" d'une déclaration dont l'accès a déjà été contrôlé (déclarant ou magistrat, S26). */
+    RevenusResponse section(Declaration d) {
         List<RevenuResponse> liste = revenus.findByDeclarationIdOrderByIdAsc(d.getId()).stream()
             .map(RevenuResponse::from).toList();
         BigDecimal total = liste.stream().map(RevenuResponse::montantAnnuel).reduce(BigDecimal.ZERO, BigDecimal::add);

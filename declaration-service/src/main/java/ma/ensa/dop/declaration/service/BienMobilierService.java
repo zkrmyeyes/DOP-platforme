@@ -45,7 +45,11 @@ public class BienMobilierService {
     /** Lecture autorisée même après soumission : détail + total. */
     @Transactional(readOnly = true)
     public BiensMobiliersResponse lister(String email, Long declarationId) {
-        Declaration d = declarationDeLAgent(email, declarationId);
+        return section(declarationDeLAgent(email, declarationId));
+    }
+
+    /** Section "biens mobiliers" d'une déclaration dont l'accès a déjà été contrôlé (déclarant ou magistrat, S26). */
+    BiensMobiliersResponse section(Declaration d) {
         List<BienMobilierResponse> liste = biens.findByDeclarationIdOrderByIdAsc(d.getId()).stream()
             .map(BienMobilierResponse::from).toList();
         BigDecimal total = liste.stream().map(BienMobilierResponse::valeurEstimee).reduce(BigDecimal.ZERO, BigDecimal::add);
