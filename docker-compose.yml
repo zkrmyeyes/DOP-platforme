@@ -73,6 +73,10 @@ services:
     container_name: dop-document
     environment:
       SERVER_PORT: 8084
+      JWT_SECRET: "${JWT_SECRET:?JWT_SECRET manquant, copier .env.example vers .env}"
+      DOCUMENT_ENCRYPTION_KEY: "${DOCUMENT_ENCRYPTION_KEY:?DOCUMENT_ENCRYPTION_KEY manquante (32 octets Base64), copier .env.example vers .env}"
+      DECLARATION_URL: http://declaration-service:8083
+      <<: *rabbitmq-client
 
   workflow-service:
     <<: *java-service

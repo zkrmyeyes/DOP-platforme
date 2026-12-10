@@ -37,6 +37,7 @@ jobs:
           sed -i "s|^JWT_SECRET=.*|JWT_SECRET=$(openssl rand -hex 32)|" .env
           sed -i "s|^MFA_ENCRYPTION_KEY=.*|MFA_ENCRYPTION_KEY=$(openssl rand -base64 32)|" .env
           sed -i "s|^DECLARATION_ENCRYPTION_KEY=.*|DECLARATION_ENCRYPTION_KEY=$(openssl rand -base64 32)|" .env
+          sed -i "s|^DOCUMENT_ENCRYPTION_KEY=.*|DOCUMENT_ENCRYPTION_KEY=$(openssl rand -base64 32)|" .env
           sed -i "s|^RABBITMQ_PASSWORD=.*|RABBITMQ_PASSWORD=$(openssl rand -hex 24)|" .env
 
       - name: Demarrer la stack (build des images + attente des healthchecks)
