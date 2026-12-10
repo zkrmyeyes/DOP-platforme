@@ -34,7 +34,16 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: maven
+
+      # Cache Maven avec restauration partielle : quand un pom.xml change, on repart du cache le plus récent au lieu
+      # de tout retélécharger depuis Maven Central (qui limite les runners GitHub : erreurs HTTP 429).
+      - name: Cache Maven
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
+          restore-keys: |
+            maven-${{ runner.os }}-
 
       - name: Cache Sonar packages
         uses: actions/cache@v4
