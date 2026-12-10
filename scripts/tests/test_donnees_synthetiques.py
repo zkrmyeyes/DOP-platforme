@@ -311,7 +311,10 @@ class Plateforme:
         return 200, self.publique(d)
 
     def revenus(self, id_, entetes, **_):
-        return 200, self.a_moi(id_, entetes)["sections"]["revenus"]
+        # Même forme que RevenusResponse : l'année (celle de la déclaration - 1), le détail et le total
+        liste = self.a_moi(id_, entetes)["sections"]["revenus"]
+        return 200, {"annee": date.today().year - 1, "revenus": liste,
+                     "total": sum(r["montantAnnuel"] for r in liste)}
 
     def section(self, id_, nom, corps, entetes, **_):
         d = self.modifiable(id_, entetes)
@@ -330,11 +333,15 @@ class Plateforme:
 
     def soumission(self, id_, corps, entetes, **_):
         d = self.modifiable(id_, entetes, corps.get("version"))
-        if corps.get("attestationSurLHonneur") is not True or d["anneeReference"] is None or not d["sections"]["revenus"]:
-            raise Refus(400, {"error": "déclaration incomplète"})
+        if corps.get("attestationSurLHonneur") is not True:
+            raise Refus(400, {"error": "attestation sur l'honneur requise"})
+        manquants = [c for c, vide in (("anneeReference", d["anneeReference"] is None),
+                                       ("revenus", not d["sections"]["revenus"])) if vide]
+        if manquants:     # comme SoumissionService : 422 avec la liste des éléments manquants
+            raise Refus(422, {"error": "Déclaration incomplète", "details": [{"champ": c} for c in manquants]})
         agent = next((a for a in self.assujettis.values() if a["email"] == d["declarant"]), None)
         if agent is None or self.listes[agent["liste"]]["statut"] != "VALIDEE":
-            raise Refus(403, {"error": "hors liste validée"})
+            raise Refus(409, {"error": "hors liste validée"})
         d.update(statut="SOUMISE", numeroDepot=f"DOP-2026-{d['id']:06d}")
         dossier = {"id": next(self.ids), "declarationId": d["id"], "numeroDepot": d["numeroDepot"],
                    "ressort": agent["ressort"], "statut": "OUVERT", "declarantEmail": d["declarant"],

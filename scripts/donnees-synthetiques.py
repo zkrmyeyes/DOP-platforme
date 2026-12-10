@@ -396,8 +396,8 @@ def declarer(api: Api, comptes: Comptes, rng: random.Random, agent: Agent, mdp: 
             _, d = api.appel("PATCH", f"/declarations/{d['id']}/brouillon",
                              {"anneeReference": agent.entree.year, "version": d["version"],
                               "observations": "Déclaration de démonstration (données synthétiques)."}, jeton=jeton)
-        _, revenus = api.appel("GET", f"/declarations/{d['id']}/revenus", jeton=jeton)
-        if not revenus:
+        _, section = api.appel("GET", f"/declarations/{d['id']}/revenus", jeton=jeton)   # {annee, revenus, total}
+        if not section["revenus"]:
             remplir(api, rng, agent, jeton, aujourdhui)
         if agent.scenario == "depot":
             _, d = api.appel("GET", f"/declarations/{d['id']}", jeton=jeton)    # version après les sections
