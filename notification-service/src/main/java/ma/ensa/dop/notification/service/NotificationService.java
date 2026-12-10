@@ -35,10 +35,15 @@ public class NotificationService {
     private final EnvoiCourriel courriel;
     private final Clock clock;
 
-    public NotificationService(NotificationRepository depot, EnvoiCourriel courriel, Clock clock) {
+    private final String urlFrontend;
+
+    public NotificationService(NotificationRepository depot, EnvoiCourriel courriel, Clock clock,
+                               @org.springframework.beans.factory.annotation.Value("${dop.notification.url-frontend:http://localhost:3000}")
+                               String urlFrontend) {
         this.depot = depot;
         this.courriel = courriel;
         this.clock = clock;
+        this.urlFrontend = urlFrontend.replaceAll("/+$", "");
     }
 
     // ---------- réception des annonces ----------
@@ -75,6 +80,19 @@ public class NotificationService {
                 .formatted(m.numeroDepot(), DATE.format(m.echeanceObservation()), delai,
                     DATE.format(m.echeanceRegularisation())),
             "/espace-declarant");
+    }
+
+    /**
+     * S68 - Lien « mot de passe oublié » : courriel seulement (l'utilisateur ne peut pas se connecter pour lire une
+     * notification). Le jeton est placé après « # » : il n'est jamais envoyé au serveur ni écrit dans ses journaux.
+     */
+    public void lienReinitialisation(ma.ensa.dop.notification.amqp.LienReinitialisation l) {
+        String lien = urlFrontend + "/#/reinitialisation?jeton=" + l.jeton();
+        courriel.envoyer(l.email().trim().toLowerCase(Locale.ROOT), "Réinitialisation de votre mot de passe",
+            ("Vous avez demandé à changer votre mot de passe. Ouvrez ce lien avant le %s pour en choisir un nouveau "
+                + "(il ne sert qu'une fois) :%n%s%n%nSi vous n'êtes pas à l'origine de cette demande, ignorez ce "
+                + "message : votre mot de passe actuel reste valable.")
+                .formatted(DATE_HEURE.format(l.expireLe().atZone(clock.getZone())), lien));
     }
 
     private void creer(String cle, String destinataire, TypeNotification type, String titre, String message, String lien) {

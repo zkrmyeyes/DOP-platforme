@@ -38,3 +38,4 @@ dop:
     smtp:
       actif: ${SMTP_ACTIF:false}
       expediteur: no-reply@dop.local
+    url-frontend: ${DOP_URL_FRONTEND:http://localhost:3000}   # S68 : lien de réinitialisation du mot de passe
