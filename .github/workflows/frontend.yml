@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build (Node 22)
+    name: Lint, tests, build, audit (Node 22)
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -41,8 +41,16 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Tests (Vitest)
+      # S84 : règles JavaScript et TypeScript, hooks React, accessibilité du JSX ; aucun avertissement toléré.
+      - name: Lint (ESLint)
+        run: npm run lint
+
+      - name: Tests (Vitest + Testing Library)
         run: npm test
 
-      - name: Build
+      - name: Build (vérification des types par TypeScript 7, puis Vite)
         run: npm run build
+
+      # S84 : la CI échoue si une dépendance (production ou développement) a une vulnérabilité HIGH ou CRITICAL.
+      - name: Audit des dépendances (npm audit, HIGH et CRITICAL bloquants)
+        run: npm audit --audit-level=high

@@ -6,23 +6,31 @@ export type EtatApi<T> =
   | { statut: 'ok'; donnees: T }
   | { statut: 'erreur'; message: string }
 
+/** Mêmes clés, comparées comme les dépendances d'un effet React. */
+function memesCles(a: readonly unknown[], b: readonly unknown[]): boolean {
+  return a.length === b.length && a.every((v, i) => Object.is(v, b[i]))
+}
+
 /**
  * Charge des données de l'API pour un écran : état de chargement, données ou message d'erreur, et recharger().
- * `charger` est rappelé quand une valeur de `cles` change.
+ * `charger` est rappelé quand une valeur de `cles` change. La réponse garde les clés de sa requête : tant que les
+ * clés actuelles n'ont pas reçu la leur, l'état est "chargement" (jamais les données d'une requête précédente).
  */
 export function useApi<T>(charger: () => Promise<T>, cles: readonly unknown[] = []): EtatApi<T> & { recharger: () => void } {
-  const [etat, setEtat] = useState<EtatApi<T>>({ statut: 'chargement' })
+  const [reponse, setReponse] = useState<{ cles: readonly unknown[]; etat: EtatApi<T> } | null>(null)
   const [version, setVersion] = useState(0)
+  const requete = [version, ...cles]
 
   useEffect(() => {
     let actif = true
-    setEtat({ statut: 'chargement' })
+    const pour = [version, ...cles]
     charger()
       .then((donnees) => {
-        if (actif) setEtat({ statut: 'ok', donnees })
+        if (actif) setReponse({ cles: pour, etat: { statut: 'ok', donnees } })
       })
       .catch((error: unknown) => {
-        if (actif) setEtat({ statut: 'erreur', message: error instanceof ApiError ? error.message : 'Erreur inattendue.' })
+        const message = error instanceof ApiError ? error.message : 'Erreur inattendue.'
+        if (actif) setReponse({ cles: pour, etat: { statut: 'erreur', message } })
       })
     return () => {
       actif = false
@@ -31,5 +39,6 @@ export function useApi<T>(charger: () => Promise<T>, cles: readonly unknown[] = 
   }, [version, ...cles])
 
   const recharger = useCallback(() => setVersion((v) => v + 1), [])
+  const etat: EtatApi<T> = reponse && memesCles(reponse.cles, requete) ? reponse.etat : { statut: 'chargement' }
   return { ...etat, recharger }
 }

@@ -1,3 +1,5 @@
+// Assertions sur le DOM (toHaveAttribute, toBeChecked, toHaveAccessibleDescription…), S84.
+import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
 import { afterEach, vi } from 'vitest'
 

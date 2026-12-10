@@ -65,15 +65,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [signOut])
 
-  // Déconnexion automatique à l'expiration du jeton (15 min).
+  // Déconnexion automatique à l'expiration du jeton (15 min) ; un jeton déjà expiré (onglet resté en veille) est
+  // retiré tout de suite, au tour suivant de la boucle d'événements.
   useEffect(() => {
     if (!session) return undefined
-    const delay = session.expiresAt - Date.now()
-    if (delay <= 0) {
-      signOut('expired')
-      return undefined
-    }
-    const timer = window.setTimeout(() => signOut('expired'), delay)
+    const timer = window.setTimeout(() => signOut('expired'), Math.max(0, session.expiresAt - Date.now()))
     return () => window.clearTimeout(timer)
   }, [session, signOut])
 

@@ -16,6 +16,10 @@ interface ButtonLinkProps extends AnchorHTMLAttributes<HTMLAnchorElement> {
 }
 
 // Un lien qui a l'apparence d'un bouton (navigation, pas action).
-export function ButtonLink({ variant = 'primary', className = '', ...rest }: ButtonLinkProps) {
-  return <a className={`ds-btn ds-btn--${variant} ${className}`.trim()} {...rest} />
+export function ButtonLink({ variant = 'primary', className = '', children, ...rest }: ButtonLinkProps) {
+  return (
+    <a className={`ds-btn ds-btn--${variant} ${className}`.trim()} {...rest}>
+      {children}
+    </a>
+  )
 }
