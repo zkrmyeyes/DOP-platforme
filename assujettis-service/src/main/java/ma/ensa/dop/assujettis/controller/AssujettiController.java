@@ -8,13 +8,17 @@ import ma.ensa.dop.assujettis.dto.AssujettiResponse;
 import ma.ensa.dop.assujettis.dto.ConformiteResponse;
 import ma.ensa.dop.assujettis.dto.CategorieRequest;
 import ma.ensa.dop.assujettis.dto.ImportResultResponse;
+import ma.ensa.dop.assujettis.dto.TableauDeBordResponse;
 import ma.ensa.dop.assujettis.entity.Categorie;
 import ma.ensa.dop.assujettis.entity.Ressort;
+import ma.ensa.dop.assujettis.exception.RessortManquantException;
 import ma.ensa.dop.assujettis.service.AssujettiService;
+import ma.ensa.dop.assujettis.service.TableauDeBordService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -29,26 +33,23 @@ import java.util.Map;
 @Validated
 public class AssujettiController {
     private final AssujettiService service;
+    private final TableauDeBordService tableau;
 
-    private final ma.ensa.dop.assujettis.service.TableauDeBordService tableau;
-
-    public AssujettiController(AssujettiService service, ma.ensa.dop.assujettis.service.TableauDeBordService tableau) {
+    public AssujettiController(AssujettiService service, TableauDeBordService tableau) {
         this.service = service;
         this.tableau = tableau;
     }
 
     /**
      * S74 - Tableau de bord de conformité (nombres seulement). Autorité de tutelle : toute la liste ; magistrat :
-     * sa juridiction (ABAC), lue dans son jeton ; un magistrat sans ressort est refusé (403).
+     * sa juridiction (ABAC), lue dans son jeton ; un magistrat sans ressort est refusé avec une explication (403).
      */
     @GetMapping("/tableau-de-bord")
     @PreAuthorize("hasAnyRole('AUTORITE_TUTELLE','MAGISTRAT')")
-    public ma.ensa.dop.assujettis.dto.TableauDeBordResponse tableauDeBord(Authentication auth) {
-        java.util.List<String> droits = auth.getAuthorities().stream()
-            .map(org.springframework.security.core.GrantedAuthority::getAuthority).toList();
+    public TableauDeBordResponse tableauDeBord(Authentication auth) {
+        List<String> droits = auth.getAuthorities().stream().map(GrantedAuthority::getAuthority).toList();
         if (droits.contains("ROLE_AUTORITE_TUTELLE")) return tableau.calculer(null);
-        return tableau.calculer(ma.ensa.dop.assujettis.service.TableauDeBordService.ressortDe(droits)
-            .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("Ressort manquant")));
+        return tableau.calculer(TableauDeBordService.ressortDe(droits).orElseThrow(RessortManquantException::new));
     }
 
     // ----- S11 : import CSV -----

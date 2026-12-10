@@ -24,6 +24,7 @@ import java.time.LocalDate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
@@ -115,7 +116,8 @@ class TableauDeBordFlowTests {
             .andExpect(jsonPath("$.global.misesEnDemeure").value(0));
         mvc.perform(get("/assujettis/tableau-de-bord")
                 .with(jwt().jwt(j -> j.subject("juge@test.ma")).authorities(new SimpleGrantedAuthority("ROLE_MAGISTRAT"))))
-            .andExpect(status().isForbidden());
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.error").value(containsString("Aucun ressort")));
     }
 
     @Test void others_are_refused() throws Exception {

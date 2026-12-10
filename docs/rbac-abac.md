@@ -62,8 +62,8 @@ tests de bout en bout :
 | Un déclarant ne voit que ses dossiers de suivi | `ObservationsFlowTests.the_declarant_sees_only_his_cases_and_never_the_magistrate` |
 | Chacun ne lit que ses notifications | `NotificationsFlowTests.each_user_reads_and_marks_only_their_own_notifications` |
 | Un agent ne vérifie que sa propre inscription | `ConfidentialiteTests.a_declarant_only_reaches_his_own_verification` (assujettis-service) |
-| Magistrat d'un autre ressort : 404 | `ExamenFlowTests.another_jurisdiction_gets_404_and_learns_nothing`, `ExamenPiecesTests.outside_the_jurisdiction_or_for_a_draft_nothing_is_revealed`, `DossiersFlowTests.another_jurisdictions_case_answers_404_everywhere`, `MiseEnDemeureFlowTests.only_a_case_on_notice_of_the_magistrates_jurisdiction_can_be_transmitted` |
-| Magistrat sans ressort : 403 expliqué | `ExamenFlowTests.a_magistrate_without_jurisdiction_is_refused_with_an_explanation`, `ExamenPiecesTests.a_magistrate_without_jurisdiction_is_told_why_before_any_call_to_declaration_service`, `DossiersFlowTests.a_magistrate_without_jurisdiction_is_told_why` |
+| Magistrat d'un autre ressort : 404 | `ExamenFlowTests.another_jurisdiction_gets_404_and_learns_nothing`, `ExamenPiecesTests.outside_the_jurisdiction_or_for_a_draft_nothing_is_revealed`, `DossiersFlowTests.another_jurisdictions_case_answers_404_everywhere`, `MiseEnDemeureFlowTests.only_a_case_on_notice_of_the_magistrates_jurisdiction_can_be_transmitted`, `TableauDeBordFlowTests` (le tableau de bord du magistrat ne compte que son ressort) |
+| Magistrat sans ressort : 403 expliqué | `ExamenFlowTests.a_magistrate_without_jurisdiction_is_refused_with_an_explanation`, `ExamenPiecesTests.a_magistrate_without_jurisdiction_is_told_why_before_any_call_to_declaration_service`, `DossiersFlowTests.a_magistrate_without_jurisdiction_is_told_why`, `TableauDeBordFlowTests` |
 | L'administrateur n'a aucun accès au contenu métier (S65) | `ConfidentialiteTests.the_administrator_has_no_access_to_any_declaration_content`, `the_administrator_has_no_access_to_business_lists` |
 | L'administrateur n'agit pas sur son propre compte | `ComptesAdminTests`, `RoleManagementTest.adminNePeutPasModifierSonPropreRole`, `ReinitialisationTests.the_admin_cannot_reset_their_own_password_and_others_cannot_reset_at_all` |
 
@@ -87,7 +87,7 @@ Chemins internes des services. Via la gateway, document, workflow, notification 
 (`/document/...`, `/workflow/...`, `/notification/...`, `/audit/...`). « ✓ son ressort » : réservé au magistrat
 de la juridiction, 403 sans ressort, 404 pour une autre juridiction. La matrice à jour est celle du résumé de la CI.
 
-### assujettis-service (12 points d'entrée)
+### assujettis-service (13 points d'entrée)
 
 | Point d'entrée | DECLARANT | AUTORITE_TUTELLE | MAGISTRAT | ADMIN |
 |---|---|---|---|---|
@@ -100,6 +100,7 @@ de la juridiction, 403 sans ressort, 404 pour une autre juridiction. La matrice 
 | `POST /assujettis/imports/{id}/validation` | 403 | ✓ | 403 | 403 |
 | `GET /assujettis/referentiels` | 403 | ✓ | 403 | 403 |
 | `GET /assujettis/echeances` | 403 | ✓ | 403 | 403 |
+| `GET /assujettis/tableau-de-bord` | 403 | ✓ | ✓ son ressort | 403 |
 | `GET /assujettis/me/verification` | ✓ | 403 | 403 | 403 |
 | `GET /assujettis/parametres-legaux` | ✓ | ✓ | ✓ | ✓ |
 | `PUT /assujettis/parametres-legaux/{code}` | 403 | 403 | 403 | ✓ |

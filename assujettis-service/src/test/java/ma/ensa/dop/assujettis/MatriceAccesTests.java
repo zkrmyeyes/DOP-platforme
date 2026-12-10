@@ -14,6 +14,7 @@ import java.util.stream.Stream;
 import static ma.ensa.dop.commons.test.MatriceAcces.Role.ADMIN;
 import static ma.ensa.dop.commons.test.MatriceAcces.Role.AUTORITE_TUTELLE;
 import static ma.ensa.dop.commons.test.MatriceAcces.Role.DECLARANT;
+import static ma.ensa.dop.commons.test.MatriceAcces.Role.MAGISTRAT;
 
 /**
  * S54 / NF-03 - Matrice des accès de assujettis-service, éprouvée pour chaque rôle avec de vrais jetons signés
@@ -45,6 +46,8 @@ class MatriceAccesTests {
         m.reserve("POST /assujettis/imports/{id}/validation", AUTORITE_TUTELLE);
         m.reserve("GET /assujettis/referentiels", AUTORITE_TUTELLE);
         m.reserve("GET /assujettis/echeances", AUTORITE_TUTELLE);
+        // S74 : tableau de bord ; le magistrat n'y voit que son ressort (TableauDeBordFlowTests)
+        m.reserve("GET /assujettis/tableau-de-bord", AUTORITE_TUTELLE, MAGISTRAT).ressortExige();
         // l'agent vérifie sa propre inscription (identité du jeton, jamais de la requête)
         m.reserve("GET /assujettis/me/verification", DECLARANT);
         // paramètres légaux (S73) : lus par tous, modifiés par l'administrateur
