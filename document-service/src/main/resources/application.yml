@@ -9,6 +9,15 @@ spring:
     hibernate:
       ddl-auto: create-drop      # démonstrateur : base H2 en mémoire (PostgreSQL prévu au ticket S59)
     open-in-view: false
+  rabbitmq:
+    listener:
+      simple:
+        default-requeue-rejected: false   # annonce refusée = lettre morte (dop.document.recepisses.dlq)
+        retry:
+          enabled: true                   # 3 essais espacés avant la DLQ
+          max-attempts: 3
+          initial-interval: 1s
+          multiplier: 2
   servlet:
     multipart:
       max-file-size: 5MB         # S22 : taille maximale d'une pièce (même valeur que dop.document.taille-max)
@@ -28,7 +37,12 @@ dop:
     encryption-key: ${DOCUMENT_ENCRYPTION_KEY:}   # S23 : AES-256, 32 octets en Base64 (jamais dans le dépôt)
     taille-max: 5MB              # S22 : contrôlée à chaque dépôt (413 au-delà)
     pieces-max: 20
+  recepisse:
+    # S24 : keystore PKCS#12 (Base64) du certificat qui signe les récépissés ; vide = certificat auto-signé
+    # éphémère généré au démarrage (démonstrateur). Voir scripts/generer-certificat-recepisse.sh.
+    keystore: ${RECEPISSE_KEYSTORE_BASE64:}
+    keystore-password: ${RECEPISSE_KEYSTORE_PASSWORD:}
   services:
     declaration-url: ${DECLARATION_URL:http://localhost:8083}
   journal:
-    chemins: /declarations/**    # S67/S39 : dépôts, téléchargements et suppressions journalisés
+    chemins: /declarations/**    # S67/S39 : dépôts, téléchargements (pièces, récépissés) et suppressions journalisés

@@ -1,6 +1,7 @@
 package ma.ensa.dop.document.controller;
 
 import ma.ensa.dop.document.exception.DeclarationIntrouvableException;
+import ma.ensa.dop.document.exception.DeclarationNonDeposeeException;
 import ma.ensa.dop.document.exception.DeclarationVerrouilleeException;
 import ma.ensa.dop.document.exception.FichierAltereException;
 import ma.ensa.dop.document.exception.FichierRefuseException;
@@ -37,8 +38,8 @@ public class ApiExceptionHandler {
     @ExceptionHandler({DeclarationIntrouvableException.class, PieceIntrouvableException.class})
     ResponseEntity<Map<String, Object>> introuvable(RuntimeException e) { return erreur(HttpStatus.NOT_FOUND, e.getMessage()); }
 
-    @ExceptionHandler(DeclarationVerrouilleeException.class)
-    ResponseEntity<Map<String, Object>> verrouillee(DeclarationVerrouilleeException e) { return erreur(HttpStatus.CONFLICT, e.getMessage()); }
+    @ExceptionHandler({DeclarationVerrouilleeException.class, DeclarationNonDeposeeException.class})
+    ResponseEntity<Map<String, Object>> conflit(RuntimeException e) { return erreur(HttpStatus.CONFLICT, e.getMessage()); }
 
     @ExceptionHandler(FichierRefuseException.class)
     ResponseEntity<Map<String, Object>> refuse(FichierRefuseException e) {

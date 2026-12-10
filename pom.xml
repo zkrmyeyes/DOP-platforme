@@ -35,6 +35,8 @@
         <spring-cloud.version>2025.0.3</spring-cloud.version>
         <netty.version>4.1.141.Final</netty.version>
         <tomcat.version>10.1.62</tomcat.version>
+        <bouncycastle.version>1.87</bouncycastle.version>
+        <pdfbox.version>3.0.8</pdfbox.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 
         <!-- SonarCloud (S5 / DODP-15) -->
@@ -63,11 +65,28 @@
             <version>${project.version}</version>
         </dependency>
 
-        <!-- Override Bouncy Castle -->
+        <!-- Override Bouncy Castle : même version pour toutes les briques (signature des récépissés, S24) -->
         <dependency>
             <groupId>org.bouncycastle</groupId>
             <artifactId>bcprov-jdk18on</artifactId>
-            <version>1.85</version>
+            <version>${bouncycastle.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.bouncycastle</groupId>
+            <artifactId>bcpkix-jdk18on</artifactId>
+            <version>${bouncycastle.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.bouncycastle</groupId>
+            <artifactId>bcutil-jdk18on</artifactId>
+            <version>${bouncycastle.version}</version>
+        </dependency>
+
+        <!-- Génération des récépissés PDF (S24) -->
+        <dependency>
+            <groupId>org.apache.pdfbox</groupId>
+            <artifactId>pdfbox</artifactId>
+            <version>${pdfbox.version}</version>
         </dependency>
 
     </dependencies>

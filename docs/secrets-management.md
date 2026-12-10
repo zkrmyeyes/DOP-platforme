@@ -27,6 +27,7 @@ Le dépôt ne contient que des **noms** de variables (`.env.example`, `applicati
 | `DECLARATION_ENCRYPTION_KEY` | Chiffrement AES-256-GCM des données sensibles des déclarations (S53) | `.env` local / env prod | Zakaria |
 | `DOCUMENT_ENCRYPTION_KEY` | Chiffrement AES-256-GCM des pièces justificatives et des récépissés (S23), clé propre à document-service | `.env` local / env prod ; aléatoire en CI | |
 | `RABBITMQ_USER` / `RABBITMQ_PASSWORD` | Compte du broker RabbitMQ, utilisé par les services pour le journal d'audit et les événements (S62) | `.env` local / env prod ; aléatoire en CI | |
+| `RECEPISSE_KEYSTORE_BASE64` / `RECEPISSE_KEYSTORE_PASSWORD` | Optionnel : certificat et clé privée qui signent les récépissés PDF (S24), keystore PKCS#12 en Base64. Vides : certificat éphémère | `.env` local (`scripts/generer-certificat-recepisse.sh`) / env prod | |
 
 ## 3. Comment les utiliser dans le code
 
