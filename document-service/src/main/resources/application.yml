@@ -45,4 +45,4 @@ dop:
   services:
     declaration-url: ${DECLARATION_URL:http://localhost:8083}
   journal:
-    chemins: /declarations/**    # S67/S39 : dépôts, téléchargements (pièces, récépissés) et suppressions journalisés
+    chemins: /declarations/**,/examen/**    # S67/S39 : dépôts, téléchargements (pièces, récépissés), suppressions et consultations des magistrats (S46) journalisés

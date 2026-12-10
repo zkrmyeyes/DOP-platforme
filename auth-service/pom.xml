@@ -60,6 +60,11 @@
             <artifactId>spring-security-test</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- S68 : journal d'audit des actions sur les comptes, annonce du lien de réinitialisation (table d'envoi) -->
+        <dependency>
+            <groupId>ma.ensa.dop</groupId>
+            <artifactId>dop-commons</artifactId>
+        </dependency>
     </dependencies>
 
     <build>

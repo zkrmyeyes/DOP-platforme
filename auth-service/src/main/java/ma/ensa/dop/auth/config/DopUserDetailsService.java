@@ -2,6 +2,7 @@ package ma.ensa.dop.auth.config;
 
 import ma.ensa.dop.auth.repository.MfaCredentialRepository;
 import ma.ensa.dop.auth.repository.UserRepository;
+import ma.ensa.dop.auth.security.MfaPolicy;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -18,10 +19,12 @@ public class DopUserDetailsService implements UserDetailsService {
 
     private final UserRepository users;
     private final MfaCredentialRepository mfaCredentials;
+    private final MfaPolicy mfaPolicy;
 
-    public DopUserDetailsService(UserRepository users, MfaCredentialRepository mfaCredentials) {
+    public DopUserDetailsService(UserRepository users, MfaCredentialRepository mfaCredentials, MfaPolicy mfaPolicy) {
         this.users = users;
         this.mfaCredentials = mfaCredentials;
+        this.mfaPolicy = mfaPolicy;
     }
 
     @Override
@@ -35,13 +38,15 @@ public class DopUserDetailsService implements UserDetailsService {
 
                 // Un compte protégé par MFA ne doit jamais s'authentifier avec le seul mot de passe :
                 // il doit passer par /auth/login + /auth/mfa/verify puis utiliser le jeton Bearer.
-                boolean mfaEnabled = mfaCredentials.existsByUserIdAndEnabledTrue(u.getId());
+                // S64 : un rôle à MFA obligatoire non encore enrôlé non plus (enrôlement forcé via /auth/login).
+                boolean motDePasseSeulInterdit = mfaPolicy.obligatoirePour(u.getRole())
+                    || mfaCredentials.existsByUserIdAndEnabledTrue(u.getId());
 
                 return org.springframework.security.core.userdetails.User
                     .withUsername(u.getEmail())
                     .password(u.getPasswordHash())
                     .authorities(authorities)
-                    .disabled(mfaEnabled)
+                    .disabled(motDePasseSeulInterdit || !u.isActif() || u.isMotDePasseProvisoire())   // S48
                     .build();
             })
             .orElseThrow(() -> new UsernameNotFoundException("Utilisateur introuvable"));

@@ -18,6 +18,15 @@ class TopologieAmqpTest {
         verifier(new EvenementsAutoConfiguration().dopFileDossiers(), "dop.workflow.dossiers", "declaration.soumise");
     }
 
+    @Test void notification_queues_receive_deposits_observations_and_formal_notices() {
+        EvenementsAutoConfiguration conf = new EvenementsAutoConfiguration();
+        verifier(conf.dopFileNotificationsDepots(), "dop.notification.depots", "declaration.soumise");
+        verifier(conf.dopFileNotificationsObservations(), "dop.notification.observations", "dossier.observation.emise");
+        verifier(conf.dopFileNotificationsMisesEnDemeure(), "dop.notification.mises-en-demeure", "dossier.mise-en-demeure");
+        verifier(conf.dopFileNotificationsReinitialisations(), "dop.notification.reinitialisations",
+            "compte.reinitialisation.demandee");
+    }
+
     private static void verifier(Declarables d, String nom, String cle) {
         Queue file = d.getDeclarablesByType(Queue.class).stream()
             .filter(q -> q.getName().equals(nom)).findFirst().orElseThrow();

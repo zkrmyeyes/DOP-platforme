@@ -28,6 +28,11 @@ import java.util.List;
  * (identifiants techniques), le code de réponse, le rôle et l'IP sont envoyés : aucun contenu métier.
  */
 public class JournalAccesFilter extends OncePerRequestFilter {
+    /**
+     * Attribut de requête qu'un contrôleur peut poser pour compléter l'entrée de journal (identifiants techniques
+     * ou valeurs non personnelles uniquement), ex. : "DELAI_REPONSE_OBSERVATION : 60 -> 45 jours" (S73).
+     */
+    public static final String ATTRIBUT_DETAILS = JournalAccesFilter.class.getName() + ".details";
     private static final Logger log = LoggerFactory.getLogger(JournalAccesFilter.class);
     private static final AntPathMatcher COMPARATEUR = new AntPathMatcher();
 
@@ -72,10 +77,11 @@ public class JournalAccesFilter extends OncePerRequestFilter {
                 .filter(a -> a.startsWith("ROLE_")).map(a -> a.substring(5))
                 .findFirst().orElse(null);
             Object motif = requete.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
+            Object complement = requete.getAttribute(ATTRIBUT_DETAILS);
             String chemin = chemin(requete);
             MessageAudit entree = new MessageAudit(service, acteur, role, action(requete.getMethod(), chemin), chemin,
                 Integer.toString(statut), ips.resoudre(requete), Instant.now(),
-                requete.getMethod() + " " + (motif != null ? motif : chemin));
+                requete.getMethod() + " " + (motif != null ? motif : chemin) + (complement != null ? " : " + complement : ""));
             publicateur.publier(TopologieAmqp.cleAudit(service), entree);
         } catch (RuntimeException e) {
             // Le journal ne doit jamais casser la réponse déjà produite ; l'échec est signalé.
@@ -94,10 +100,21 @@ public class JournalAccesFilter extends OncePerRequestFilter {
                 if (chemin.endsWith("/cloture")) yield "CLOTURE";           // S30 : clôture d'un dossier
                 if (chemin.endsWith("/observations")) yield "OBSERVATION";  // S27 : observation d'un magistrat
                 if (chemin.endsWith("/reponse")) yield "REPONSE";           // S28 : réponse du déclarant
+                if (chemin.endsWith("/transmission-parquet")) yield "TRANSMISSION_PARQUET"; // S72
+                if (chemin.endsWith("/mot-de-passe/oubli")) yield "MOT_DE_PASSE_OUBLIE";              // S68
+                if (chemin.endsWith("/mot-de-passe/reinitialisation")) yield "REINITIALISATION_MOT_DE_PASSE"; // S68
+                if (chemin.endsWith("/mot-de-passe/initial")) yield "CHANGEMENT_MOT_DE_PASSE";        // S48
                 yield "CREATION";
             }
-            case "PUT", "PATCH" -> "MODIFICATION";
-            case "DELETE" -> "SUPPRESSION";
+            case "PUT", "PATCH" -> {
+                if (chemin.contains("/parametres-legaux/")) yield "PARAMETRE_LEGAL";                   // S73
+                if (chemin.endsWith("/statut")) yield "STATUT_COMPTE";                                // S48/S68
+                if (chemin.endsWith("/role")) yield "ROLE_COMPTE";                                    // S48
+                if (chemin.endsWith("/ressort")) yield "RESSORT_COMPTE";                              // S48
+                if (chemin.endsWith("/mot-de-passe")) yield "REINITIALISATION_MOT_DE_PASSE";          // S68
+                yield "MODIFICATION";
+            }
+            case "DELETE" -> chemin.endsWith("/mfa") ? "REINITIALISATION_MFA" : "SUPPRESSION";       // S64
             default -> methode;
         };
     }

@@ -4,9 +4,38 @@ server:
 spring:
   application:
     name: notification-service
+  jpa:
+    hibernate:
+      ddl-auto: create-drop      # démonstrateur : base H2 en mémoire (PostgreSQL prévu au ticket S59)
+    open-in-view: false
+  rabbitmq:
+    listener:
+      simple:
+        default-requeue-rejected: false   # annonce refusée = lettre morte (dop.notification.*.dlq)
+        retry:
+          enabled: true                   # 3 essais espacés avant la DLQ
+          max-attempts: 3
+          initial-interval: 1s
+          multiplier: 2
+  mail:
+    host: ${SMTP_HOST:}                   # vide : aucun courriel ne part (dop.notification.smtp.actif)
+    port: ${SMTP_PORT:1025}
 
 management:
   endpoints:
     web:
       exposure:
         include: health,info
+  health:
+    mail:
+      enabled: false                      # un SMTP absent ne rend pas le service DOWN
+
+dop:
+  jwt:
+    secret: ${JWT_SECRET:}       # MÊME secret que auth-service (jamais dans le dépôt)
+    issuer: dop-auth-service
+  notification:
+    smtp:
+      actif: ${SMTP_ACTIF:false}
+      expediteur: no-reply@dop.local
+    url-frontend: ${DOP_URL_FRONTEND:http://localhost:3000}   # S68 : lien de réinitialisation du mot de passe
