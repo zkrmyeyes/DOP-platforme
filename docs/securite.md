@@ -14,6 +14,9 @@
 ## Corrections appliquees
 - Front : nginx 1.30.6-r1 -> 1.30.8-r2 et brotli-libs 1.2.0-r1 -> 1.2.1-r0 (modules nginx inutilises supprimes, nginx reinstalle sans version figee).
 - Java : Netty 4.1.141.Final, Tomcat 10.1.62, Spring Cloud 2025.0.3, BouncyCastle bcprov 1.85 (surcharges dans `pom.xml`, a retirer quand Spring Boot les embarquera).
+- S61 (annuaire et configuration centralisee) : FreeMarker 2.3.35 (CVE-2026-84939, tableau de bord d'Eureka), HttpClient 5.6.6
+  et HttpCore 5.4.4 (CVE-2026-71290), HttpClient 4.5.14 (CVE-2020-13956) ; `netflix-infix` exclu du client Eureka, ce qui retire
+  commons-jxpath 1.3 (CVE-2022-41852, sans correctif).
 
 ## Risques acceptes (temporaire, revue avant le 2027-03-31)
 Spring Framework 6.2.19 et Spring Security 6.5.11 : les correctifs n'existent que dans la ligne 7.0.x (Spring Boot 4) selon Trivy.
@@ -25,6 +28,20 @@ Justification : demonstrateur academique, donnees synthetiques, non expose a Int
 | CVE-2026-47884, 47890, 47892 | spring-webmvc / webflux 6.2.19 | Trivy | `.trivyignore` (`exp:2027-03-31`) |
 | CVE-2026-47884, 47890, 47891, 47892, 59313, 59283 | tous les modules `spring-*` 6.2.19 | Dependency-Check | `.github/dependency-check-suppressions.xml` (`until=2027-03-31Z`, packageUrl par famille) |
 | CVE-2026-59270 | tous les modules `spring-security-*` 6.5.11 | Dependency-Check | idem |
+| CVE-2026-47837 | `spring-cloud-config-server` 4.3.4 (S61) | Dependency-Check | idem (`until=2027-03-31Z`) |
+| faux positif : CPE de XStream 1.2.2 | `mxparser` 1.2.2 (S61) | Dependency-Check | idem (`until=2027-06-30Z`) |
+
+**Spring Cloud Config Server 4.3.4 (verifie le 2026-12-10)** : les correctifs 4.3.5 sont reserves au support Enterprise, la ligne
+open source corrigee est 5.0.5 (Spring Boot 4).
+- CVE-2026-47837 (score 9,8 dans la NVD, « moyenne » pour Spring) vise le point d'entree `/monitor` des webhooks, fourni par
+  `spring-cloud-config-monitor` : absent du projet, la faille n'est pas exploitable ici. Exception datee.
+- CVE-2026-47894 (moyenne, ne bloque pas) : avec le backend `native` (le notre), un client authentifie peut lire des fichiers
+  hors du dossier de configuration. Attenuation : compte `config` exige (HTTP Basic, `CONFIG_SERVER_PASSWORD`), serveur
+  joignable seulement sur `dop-net`, conteneur non root dont le seul secret est ce mot de passe, `config-repo/` monte en
+  lecture seule et sans secret. Voir `docs/configuration-centralisee.md`.
+
+**mxparser 1.2.2** : Dependency-Check lui attribue le CPE de XStream 1.2.2 (2006) a cause de son groupId `io.github.x-stream` ;
+les CVE listees concernent XStream avant 1.4.18. XStream est en 1.4.21.
 
 **CVE-2026-59270 (verifie le 2026-12-09)** : selon l'avis officiel (https://spring.io/security/cve-2026-59270), le correctif 6.5.12 est
 reserve au support Enterprise ; en open source, seulement 7.0.7 / 7.1.1. Maven Central s'arrete a 6.5.11 : pas de montee de version possible.

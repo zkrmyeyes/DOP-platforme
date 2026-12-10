@@ -171,9 +171,11 @@ jobs:
 
           # 2. Annuaire et configuration refuses sans mot de passe (sante ouverte pour Docker)
           c=$(sans_compte dop-discovery http://localhost:8761/eureka/apps)
-          [ "$c" = 401 ] && echo "OK : annuaire sans mot de passe -> 401" || { echo "::error::annuaire sans mot de passe : $c"; bad=1; }
+          if [ "$c" = 401 ]; then echo "OK : annuaire sans mot de passe -> 401"
+          else echo "::error::annuaire sans mot de passe : $c"; bad=1; fi
           c=$(sans_compte dop-config http://localhost:8888/auth-service/default)
-          [ "$c" = 401 ] && echo "OK : configuration sans mot de passe -> 401" || { echo "::error::configuration sans mot de passe : $c"; bad=1; }
+          if [ "$c" = 401 ]; then echo "OK : configuration sans mot de passe -> 401"
+          else echo "::error::configuration sans mot de passe : $c"; bad=1; fi
 
           # 3. Configuration servie a chaque service, sans aucune valeur secrete du .env
           : > "$RUNNER_TEMP/configuration-servie.json"

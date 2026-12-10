@@ -142,6 +142,10 @@ lisait un annuaire vide et répondait 503 pendant 5 s. Le scénario est rejoué 
   à Internet ici (S57).
 - Secrets : variables d'environnement issues de `.env`. En production, un coffre (Vault, via Spring Cloud Vault, ou
   les secrets de l'orchestrateur), voir [secrets-management.md](secrets-management.md).
+- Spring Cloud Config 4.3.4 : la CVE-2026-47894 (moyenne) permet à un client **authentifié** du backend `native` de
+  lire des fichiers hors de `config-repo/` ; le correctif open source n'existe qu'en 5.0.5 (Spring Boot 4). Atténuation :
+  compte `config` exigé, serveur joignable seulement sur `dop-net`, conteneur non root sans autre secret que ce mot de
+  passe. Détails et exceptions datées : [securite.md](securite.md).
 - Un seul annuaire et un seul serveur de configuration : sans redondance. Eureka sait répliquer entre plusieurs
   annuaires (`eureka.client.service-url.defaultZone` listant les pairs).
 - Sur Kubernetes, l'annuaire et la configuration seraient ceux de la plateforme (Services et DNS, ConfigMaps et
