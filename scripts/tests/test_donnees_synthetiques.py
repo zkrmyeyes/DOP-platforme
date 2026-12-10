@@ -1,0 +1,649 @@
+"""Tests de scripts/donnees-synthetiques.py (S63), bibliothèque standard seulement.
+
+    python3 -m unittest discover -s scripts/tests -v
+
+Les fonctions pures sont testées directement. Le chargement complet tourne contre une fausse plateforme en mémoire
+(serveur HTTP local) qui applique les règles des vrais services utiles ici : mot de passe provisoire (S48), MFA
+obligatoire des magistrats et administrateurs avec refus du rejeu (S64), liste validée avant tout dépôt (S70),
+complétude et version de la déclaration (S17, S19), transitions des dossiers (S26 à S30). Une horloge factice
+remplace le temps du script : les attentes (pas TOTP, débit, dossiers) ne ralentissent pas les tests.
+"""
+from __future__ import annotations
+
+import base64
+import contextlib
+import importlib.util
+import io
+import itertools
+import json
+import os
+import random
+import re
+import secrets
+import stat
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from datetime import date, timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from unittest import mock
+
+CHEMIN = Path(__file__).resolve().parents[1] / "donnees-synthetiques.py"
+_spec = importlib.util.spec_from_file_location("donnees_synthetiques", CHEMIN)
+ds = importlib.util.module_from_spec(_spec)
+sys.modules["donnees_synthetiques"] = ds      # requis par dataclasses avant l'exécution du module
+_spec.loader.exec_module(ds)
+
+ADMIN_EMAIL, ADMIN_MDP = "admin@dop.local", "Admin-Test-2026!"
+COLONNES = "cin;nom;prenom;email;fonction;organisme;date_entree_fonction;categorie;ressort"
+CIN = re.compile(r"^[A-Za-z]{1,2}\d{5,6}$")        # AssujettiRequest (assujettis-service)
+
+
+class Horloge:
+    """Temps du script : time.time() et monotonic() avancent aussi de la durée des sleep(), sans attendre."""
+
+    def __init__(self):
+        self.decalage = 0.0
+
+    def time(self):
+        return time.time() + self.decalage
+
+    def monotonic(self):
+        return time.monotonic() + self.decalage
+
+    def sleep(self, secondes):
+        self.decalage += max(0.0, secondes)
+
+
+class Refus(Exception):
+    def __init__(self, statut, corps=None, entetes=None):
+        super().__init__(statut)
+        self.statut, self.corps, self.entetes = statut, corps or {"error": "refus"}, entetes or {}
+
+
+class Plateforme:
+    """Fausse plateforme DOP : comptes, liste des assujettis, déclarations et dossiers, en mémoire."""
+
+    def __init__(self, horloge):
+        self.horloge = horloge
+        self.verrou = threading.Lock()
+        self.ids = itertools.count(1)
+        self.comptes = {}           # e-mail -> compte
+        self.jetons = {}            # jeton d'accès -> e-mail
+        self.intermediaires = {}    # jeton intermédiaire -> (e-mail, usage)
+        self.listes = {}
+        self.assujettis = {}        # CIN -> agent
+        self.declarations = {}
+        self.dossiers = {}
+        self.refus_429_import = 1   # le rate limiting de la gateway refuse le 1er import (429 sans Retry-After)
+        self.appels = []
+        self.creer_compte(ADMIN_EMAIL, "ADMIN", ADMIN_MDP)
+
+    # ---------- comptes
+    def creer_compte(self, email, role, mdp, ressort=None, provisoire=False):
+        c = {"id": next(self.ids), "email": email, "role": role, "ressort": ressort, "mdp": mdp,
+             "provisoire": provisoire, "actif": True, "secret": None, "attente": None, "dernier_pas": -1}
+        self.comptes[email] = c
+        return c
+
+    def vue(self, c):
+        return {"id": c["id"], "email": c["email"], "role": c["role"], "ressort": c["ressort"], "actif": c["actif"],
+                "motDePasseProvisoire": c["provisoire"], "mfaActif": c["secret"] is not None}
+
+    def jeton(self, email):
+        j = secrets.token_hex(8)
+        self.jetons[j] = email
+        return {"accessToken": j, "tokenType": "Bearer", "expiresIn": 900}
+
+    def intermediaire(self, email, usage, **drapeau):
+        j = secrets.token_hex(8)
+        self.intermediaires[j] = (email, usage)
+        return {"mfaToken": j, "expiresIn": 300, **drapeau}
+
+    def etape_suivante(self, c):
+        if c["secret"]:
+            return self.intermediaire(c["email"], "mfa", mfaRequired=True)
+        if c["role"] in ("ADMIN", "MAGISTRAT"):
+            return self.intermediaire(c["email"], "enrolement", mfaSetupRequired=True)
+        return self.jeton(c["email"])
+
+    def code_valide(self, c, secret, code):
+        pas = int(self.horloge.time() // 30)
+        for p in (pas - 1, pas, pas + 1):
+            if p > c["dernier_pas"] and ds.code_totp(secret, p * 30) == code:
+                c["dernier_pas"] = p
+                return True
+        return False
+
+    def porteur(self, entetes, *roles):
+        email = self.jetons.get((entetes.get("Authorization") or "").removeprefix("Bearer "))
+        if email is None:
+            raise Refus(401)
+        c = self.comptes[email]
+        if roles and c["role"] not in roles:
+            raise Refus(403)
+        return c
+
+    def intermediaire_de(self, corps, usage):
+        email, u = self.intermediaires.get(corps.get("mfaToken"), (None, None))
+        if u != usage:
+            raise Refus(401)
+        return self.comptes[email]
+
+    # ---------- routage
+    def traiter(self, methode, chemin, entetes, brut):
+        with self.verrou:
+            self.appels.append((methode, chemin))
+            corps = json.loads(brut) if brut and entetes.get("Content-Type") == "application/json" else {}
+            route, _, requete = chemin.partition("?")
+            for motif, action in self.routes():
+                m = re.fullmatch(motif, f"{methode} {route}")
+                if m:
+                    return action(*m.groups(), corps=corps, entetes=entetes, brut=brut, requete=requete)
+            raise Refus(404)
+
+    def routes(self):
+        return [
+            (r"POST /auth/login", self.login), (r"POST /auth/register", self.register),
+            (r"POST /auth/mot-de-passe/initial", self.mot_de_passe_initial),
+            (r"POST /auth/mfa/enrolement", self.enrolement), (r"POST /auth/mfa/enrolement/activation", self.activation),
+            (r"POST /auth/mfa/verify", self.verify),
+            (r"GET /auth/users", self.utilisateurs), (r"POST /auth/users", self.creation),
+            (r"PUT /auth/users/(\d+)/mot-de-passe", self.reinitialisation),
+            (r"DELETE /auth/users/(\d+)/mfa", self.retrait_mfa), (r"PUT /auth/users/(\d+)/statut", self.statut_compte),
+            (r"POST /assujettis/import", self.import_csv), (r"POST /assujettis/imports/(\d+)/validation", self.validation),
+            (r"GET /declarations", self.mes_declarations), (r"POST /declarations", self.nouvelle_declaration),
+            (r"GET /declarations/(\d+)", self.declaration), (r"PATCH /declarations/(\d+)/brouillon", self.brouillon),
+            (r"GET /declarations/(\d+)/revenus", self.revenus),
+            (r"POST /declarations/(\d+)/(revenus|biens-immobiliers|biens-mobiliers|beneficiaires)", self.section),
+            (r"POST /declarations/(\d+)/soumission", self.soumission),
+            (r"GET /workflow/dossiers", self.liste_dossiers),
+            (r"POST /workflow/dossiers/(\d+)/(examen|observations|cloture)", self.action_dossier),
+            (r"POST /workflow/mes-dossiers/(\d+)/observations/(\d+)/reponse", self.reponse),
+        ]
+
+    # ---------- auth-service
+    def login(self, corps, **_):
+        c = self.comptes.get(corps["email"])
+        if c is None or not c["actif"] or c["mdp"] != corps["password"]:
+            raise Refus(401)
+        if c["provisoire"]:
+            return 200, self.intermediaire(c["email"], "mot-de-passe", passwordChangeRequired=True)
+        return 200, self.etape_suivante(c)
+
+    def register(self, corps, **_):
+        if corps["email"] in self.comptes:
+            raise Refus(409)
+        return 201, self.vue(self.creer_compte(corps["email"], "DECLARANT", corps["password"]))
+
+    def mot_de_passe_initial(self, corps, **_):
+        c = self.intermediaire_de(corps, "mot-de-passe")
+        if len(corps["nouveauMotDePasse"]) < 8:
+            raise Refus(400)
+        c["mdp"], c["provisoire"] = corps["nouveauMotDePasse"], False
+        return 200, self.etape_suivante(c)
+
+    def enrolement(self, corps, **_):
+        c = self.intermediaire_de(corps, "enrolement")
+        c["attente"] = base64.b32encode(secrets.token_bytes(20)).decode().rstrip("=")
+        return 200, {"secret": c["attente"], "otpauthUri": "otpauth://totp/DOP"}
+
+    def activation(self, corps, **_):
+        c = self.intermediaire_de(corps, "enrolement")
+        if not self.code_valide(c, c["attente"], corps["code"]):
+            raise Refus(401)
+        c["secret"] = c["attente"]
+        return 200, self.jeton(c["email"])
+
+    def verify(self, corps, **_):
+        c = self.intermediaire_de(corps, "mfa")
+        if not self.code_valide(c, c["secret"], corps["code"]):
+            raise Refus(401, {"error": "Code MFA invalide"})
+        return 200, self.jeton(c["email"])
+
+    def utilisateurs(self, entetes, **_):
+        self.porteur(entetes, "ADMIN")
+        return 200, [self.vue(c) for c in self.comptes.values()]
+
+    def creation(self, corps, entetes, **_):
+        self.porteur(entetes, "ADMIN")
+        if (corps["role"] == "MAGISTRAT") != (corps.get("ressort") is not None):
+            raise Refus(400)
+        if corps["email"] in self.comptes:
+            raise Refus(409)
+        provisoire = secrets.token_urlsafe(9)
+        c = self.creer_compte(corps["email"], corps["role"], provisoire, corps.get("ressort"), provisoire=True)
+        return 201, {"utilisateur": self.vue(c), "motDePasseProvisoire": provisoire}
+
+    def compte_vise(self, id_, entetes):
+        admin = self.porteur(entetes, "ADMIN")
+        c = next(c for c in self.comptes.values() if c["id"] == int(id_))
+        if c is admin:
+            raise Refus(409)
+        return c
+
+    def reinitialisation(self, id_, entetes, **_):
+        c = self.compte_vise(id_, entetes)
+        c["mdp"], c["provisoire"] = secrets.token_urlsafe(9), True
+        return 200, {"utilisateur": self.vue(c), "motDePasseProvisoire": c["mdp"]}
+
+    def retrait_mfa(self, id_, entetes, **_):
+        c = self.compte_vise(id_, entetes)
+        c["secret"], c["dernier_pas"] = None, -1
+        return 204, None
+
+    def statut_compte(self, id_, corps, entetes, **_):
+        c = self.compte_vise(id_, entetes)
+        c["actif"] = corps["actif"]
+        return 200, self.vue(c)
+
+    # ---------- assujettis-service
+    def import_csv(self, entetes, brut, **_):
+        self.porteur(entetes, "AUTORITE_TUTELLE")
+        if self.refus_429_import:
+            self.refus_429_import -= 1
+            raise Refus(429)
+        frontiere = entetes["Content-Type"].split("boundary=")[1]
+        partie = brut.split(f"--{frontiere}".encode())[1]
+        assert b'name="file"; filename="' in partie and b'.csv"' in partie, partie[:200]
+        texte = partie.split(b"\r\n\r\n", 1)[1].rsplit(b"\r\n", 1)[0].decode("utf-8")
+        assert texte.startswith("﻿"), "marque UTF-8 attendue"
+        lignes = texte[1:].splitlines()
+        assert lignes[0] == COLONNES, lignes[0]
+        liste = {"importId": next(self.ids), "statut": "BROUILLON", "crees": 0, "misAJour": 0}
+        for ligne in lignes[1:]:
+            cin, nom, prenom, email, fonction, organisme, entree, categorie, ressort = ligne.split(";")
+            assert CIN.match(cin) and "@" in email and re.fullmatch(r"\d\d/\d\d/\d{4}", entree), ligne
+            liste["misAJour" if cin in self.assujettis else "crees"] += 1
+            self.assujettis[cin] = {"email": email, "ressort": ressort, "categorie": categorie,
+                                    "liste": liste["importId"]}
+        self.listes[liste["importId"]] = liste
+        return 201, liste
+
+    def validation(self, id_, entetes, **_):
+        self.porteur(entetes, "AUTORITE_TUTELLE")
+        self.listes[int(id_)]["statut"] = "VALIDEE"
+        return 200, self.listes[int(id_)]
+
+    # ---------- declaration-service
+    def a_moi(self, id_, entetes):
+        c = self.porteur(entetes, "DECLARANT")
+        d = self.declarations.get(int(id_))
+        if d is None or d["declarant"] != c["email"]:
+            raise Refus(404)
+        return d
+
+    @staticmethod
+    def publique(d):
+        return {k: v for k, v in d.items() if k not in ("declarant", "sections")}
+
+    def mes_declarations(self, entetes, **_):
+        c = self.porteur(entetes, "DECLARANT")
+        return 200, [self.publique(d) for d in self.declarations.values() if d["declarant"] == c["email"]]
+
+    def nouvelle_declaration(self, corps, entetes, **_):
+        c = self.porteur(entetes, "DECLARANT")
+        d = {"id": next(self.ids), "type": corps["type"], "statut": "BROUILLON", "anneeReference": None,
+             "observations": None, "version": 0, "numeroDepot": None, "declarant": c["email"],
+             "sections": {"revenus": [], "biens-immobiliers": [], "biens-mobiliers": [], "beneficiaires": []}}
+        self.declarations[d["id"]] = d
+        return 201, self.publique(d)
+
+    def declaration(self, id_, entetes, **_):
+        return 200, self.publique(self.a_moi(id_, entetes))
+
+    def modifiable(self, id_, entetes, version=None):
+        d = self.a_moi(id_, entetes)
+        if d["statut"] != "BROUILLON":
+            raise Refus(409)
+        if version is not None and version != d["version"]:
+            raise Refus(409, {"error": "version"})
+        return d
+
+    def brouillon(self, id_, corps, entetes, **_):
+        d = self.modifiable(id_, entetes, corps.get("version"))
+        assert 2000 <= corps["anneeReference"] <= 2100
+        d.update(anneeReference=corps["anneeReference"], observations=corps.get("observations"))
+        d["version"] += 1
+        return 200, self.publique(d)
+
+    def revenus(self, id_, entetes, **_):
+        return 200, self.a_moi(id_, entetes)["sections"]["revenus"]
+
+    def section(self, id_, nom, corps, entetes, **_):
+        d = self.modifiable(id_, entetes)
+        if nom == "beneficiaires":
+            naissance = date.fromisoformat(corps["dateNaissance"])
+            assert naissance < date.today()
+            if corps["lienParente"] == "ENFANT_MINEUR":
+                assert naissance > date.today() - timedelta(days=18 * 365), corps
+        else:
+            montant = corps.get("montantAnnuel") or corps.get("valeurEstimee") or corps.get("valeur")
+            assert montant > 0, corps
+        element = {"id": next(self.ids), **corps}
+        d["sections"][nom].append(element)
+        d["version"] += 1           # chaque section modifie la déclaration (verrou optimiste)
+        return 201, element
+
+    def soumission(self, id_, corps, entetes, **_):
+        d = self.modifiable(id_, entetes, corps.get("version"))
+        if corps.get("attestationSurLHonneur") is not True or d["anneeReference"] is None or not d["sections"]["revenus"]:
+            raise Refus(400, {"error": "déclaration incomplète"})
+        agent = next((a for a in self.assujettis.values() if a["email"] == d["declarant"]), None)
+        if agent is None or self.listes[agent["liste"]]["statut"] != "VALIDEE":
+            raise Refus(403, {"error": "hors liste validée"})
+        d.update(statut="SOUMISE", numeroDepot=f"DOP-2026-{d['id']:06d}")
+        dossier = {"id": next(self.ids), "declarationId": d["id"], "numeroDepot": d["numeroDepot"],
+                   "ressort": agent["ressort"], "statut": "OUVERT", "declarantEmail": d["declarant"],
+                   "observations": [], "visible": self.horloge.time() + 3}    # ouvert via RabbitMQ, 3 s après
+        self.dossiers[dossier["id"]] = dossier
+        return 200, self.publique(d)
+
+    # ---------- workflow-service
+    def liste_dossiers(self, entetes, requete, **_):
+        juge = self.porteur(entetes, "MAGISTRAT")
+        params = dict(p.split("=") for p in requete.split("&"))
+        page, taille = int(params["page"]), int(params["taille"])
+        assert 1 <= taille <= 100
+        siens = [self.resume(d) for d in self.dossiers.values()
+                 if d["ressort"] == juge["ressort"] and d["visible"] <= self.horloge.time()]
+        return 200, {"dossiers": siens[page * taille:(page + 1) * taille], "page": page, "taille": taille,
+                     "total": len(siens)}
+
+    @staticmethod
+    def resume(d):
+        return {k: d[k] for k in ("id", "declarationId", "numeroDepot", "ressort", "statut")}
+
+    def action_dossier(self, id_, action, corps, entetes, **_):
+        juge = self.porteur(entetes, "MAGISTRAT")
+        d = self.dossiers[int(id_)]
+        if d["ressort"] != juge["ressort"]:
+            raise Refus(403)
+        permis = {"examen": ("OUVERT",), "observations": ("EN_EXAMEN", "REPONSE_RECUE"),
+                  "cloture": ("EN_EXAMEN", "REPONSE_RECUE")}[action]
+        if d["statut"] not in permis:
+            raise Refus(409, {"error": f"transition interdite depuis {d['statut']}"})
+        if action == "observations":
+            assert len(corps["texte"]) >= 3
+            d["observations"].append({"id": next(self.ids), "texte": corps["texte"], "reponse": None})
+        elif action == "cloture":
+            assert len(corps["motif"]) >= 3
+        d["statut"] = {"examen": "EN_EXAMEN", "observations": "OBSERVATION_EMISE", "cloture": "CLOTURE"}[action]
+        return 200, {**self.resume(d), "observations": d["observations"]}
+
+    def reponse(self, id_, observation_id, corps, entetes, **_):
+        c = self.porteur(entetes, "DECLARANT")
+        d = self.dossiers[int(id_)]
+        if d["declarantEmail"] != c["email"] or d["statut"] != "OBSERVATION_EMISE":
+            raise Refus(403)
+        observation = next(o for o in d["observations"] if o["id"] == int(observation_id))
+        observation["reponse"] = corps["texte"]
+        d["statut"] = "REPONSE_RECUE"
+        return 200, {"id": d["id"], "statut": d["statut"]}
+
+
+def serveur(plateforme):
+    class Gestionnaire(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def traiter(self):
+            brut = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            try:
+                statut, corps, entetes = *plateforme.traiter(self.command, self.path, self.headers, brut), {}
+            except Refus as refus:
+                statut, corps, entetes = refus.statut, refus.corps, refus.entetes
+            donnees = b"" if corps is None else json.dumps(corps).encode()
+            self.send_response(statut)
+            for nom, valeur in entetes.items():
+                self.send_header(nom, valeur)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(donnees)))
+            self.end_headers()
+            self.wfile.write(donnees)
+
+        do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = traiter
+
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), Gestionnaire)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    return httpd
+
+
+class FonctionsPures(unittest.TestCase):
+    def test_totp_conforme_au_rfc_6238(self):
+        rfc = base64.b32encode(b"12345678901234567890").decode()      # vecteurs de l'annexe B (SHA-1)
+        for instant, attendu in [(59, "287082"), (1111111109, "081804"), (1111111111, "050471"),
+                                 (1234567890, "005924"), (2000000000, "279037"), (20000000000, "353130")]:
+            self.assertEqual(ds.code_totp(rfc, instant), attendu)
+        self.assertEqual(ds.code_totp(rfc.lower().rstrip("="), 59), "287082")    # casse et bourrage tolérés
+
+    def test_meme_graine_memes_personnes_toutes_fictives(self):
+        aujourdhui = date(2026, 12, 10)
+        agents = ds.generer_agents(random.Random(7), 500, 7, aujourdhui)
+        self.assertEqual(agents, ds.generer_agents(random.Random(7), 500, 7, aujourdhui))
+        self.assertNotEqual([a.email for a in agents], [a.email for a in ds.generer_agents(random.Random(8), 500, 8,
+                                                                                            aujourdhui)])
+        self.assertEqual(len({a.cin for a in agents}), 500)
+        self.assertEqual(len({a.email for a in agents}), 500)
+        for a in agents:
+            self.assertRegex(a.cin, CIN)
+            self.assertTrue(a.cin.startswith("ZZ07"))
+            self.assertRegex(a.email, r"^[a-z-]+\.[a-z-]+\.07\d{4}@dop-demo\.test$")
+            self.assertTrue(aujourdhui - timedelta(days=900) <= a.entree <= aujourdhui - timedelta(days=20))
+            self.assertIn(a.categorie, ds.CATEGORIES)
+            self.assertIn(a.ressort, ds.RESSORTS)
+        self.assertEqual({a.scenario for a in agents}, {s for s, _ in ds.SCENARIOS})
+        self.assertEqual({a.ressort for a in agents}, set(ds.RESSORTS))
+
+    def test_csv_au_format_de_l_import(self):
+        agents = ds.generer_agents(random.Random(1), 50, 1, date(2026, 12, 10))
+        texte = ds.csv_liste(agents).decode("utf-8")
+        self.assertTrue(texte.startswith("﻿"))
+        lignes = texte[1:].splitlines()
+        self.assertEqual(lignes[0], COLONNES)
+        self.assertEqual(len(lignes), 51)
+        for ligne, agent in zip(lignes[1:], agents):
+            champs = ligne.split(";")
+            self.assertEqual(len(champs), 9, ligne)
+            self.assertEqual(champs[0], agent.cin)
+            self.assertEqual(champs[6], agent.entree.strftime("%d/%m/%Y"))
+            for champ in champs:      # injection de formule refusée par le service (TEXTE_SUR)
+                self.assertNotIn(champ[:1], "=+-@\t\r", ligne)
+
+    def test_seules_les_plateformes_locales_sont_acceptees_par_defaut(self):
+        for url in ["http://localhost:8080", "http://127.0.0.1:8080", "http://[::1]:8080", "https://dop.test",
+                    "http://api.dop.localhost"]:
+            self.assertTrue(ds.hote_local(url), url)
+        for url in ["https://dop.example.com", "http://10.0.0.5:8080", "http://192.168.1.10",
+                    "http://localhost.example.com", "http://dop.test.example.com", "file:///etc/passwd"]:
+            self.assertFalse(ds.hote_local(url), url)
+
+    def test_lit_seulement_les_variables_de_l_administrateur(self):
+        with tempfile.TemporaryDirectory() as dossier:
+            env = Path(dossier) / ".env"
+            env.write_text("# commentaire\nJWT_SECRET=ne-pas-lire\nDOP_ADMIN_EMAIL=\"admin@dop.local\"\n"
+                           "DOP_ADMIN_PASSWORD='fichier'\nDOP_ADMIN_TOTP_SECRET=\n", encoding="utf-8")
+            with mock.patch.dict(os.environ, {"DOP_ADMIN_PASSWORD": "environnement", "DOP_ADMIN_TOTP_SECRET": ""}):
+                valeurs = ds.lire_env(str(env))
+        self.assertEqual(valeurs, {"DOP_ADMIN_EMAIL": "admin@dop.local", "DOP_ADMIN_PASSWORD": "environnement",
+                                   "DOP_ADMIN_TOTP_SECRET": ""})
+
+    def test_arguments_refuses(self):
+        env = {"DOP_ADMIN_EMAIL": ADMIN_EMAIL, "DOP_ADMIN_PASSWORD": ADMIN_MDP}
+        cas = [["--api", "https://dop.example.com"], ["--api", "file:///etc/passwd", "--autoriser-hote-distant"],
+               ["--assujettis", "0"], ["--assujettis", "2001"], ["--debit", "0"], ["--debit", "11"]]
+        with mock.patch.dict(os.environ, env), contextlib.redirect_stderr(io.StringIO()):
+            for argv in cas:
+                with self.assertRaises(SystemExit, msg=argv) as fin:
+                    ds.arguments(argv)
+                self.assertEqual(fin.exception.code, 2)
+            self.assertTrue(ds.arguments(["--api", "https://recette.example.com", "--autoriser-hote-distant"]))
+        with mock.patch.dict(os.environ, {"DOP_ADMIN_EMAIL": "", "DOP_ADMIN_PASSWORD": ""}), \
+                contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            ds.arguments([])
+
+
+class ClientApi(unittest.TestCase):
+    def setUp(self):
+        self.horloge = Horloge()
+        self.plateforme = Plateforme(self.horloge)
+        self.httpd = serveur(self.plateforme)
+        self.url = f"http://127.0.0.1:{self.httpd.server_port}"
+        patch = mock.patch.object(ds, "time", self.horloge)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def tearDown(self):
+        self.httpd.shutdown()
+        self.httpd.server_close()
+
+    def test_reessaie_le_rate_limiting_mais_pas_un_verrouillage(self):
+        api = ds.Api(self.url, 10)
+        reponses = iter([Refus(429), Refus(503), (200, {"ok": True})])
+
+        def suivante(*_, **__):
+            r = next(reponses)
+            if isinstance(r, Refus):
+                raise r
+            return r
+        with mock.patch.object(self.plateforme, "login", suivante):
+            self.assertEqual(api.appel("POST", "/auth/login", {}), (200, {"ok": True}))
+        self.assertEqual(api.requetes, 3)
+
+        verrou = Refus(429, {"error": "Trop de tentatives"}, {"Retry-After": "900"})
+        with mock.patch.object(self.plateforme, "login", side_effect=verrou), \
+                self.assertRaises(ds.ErreurApi) as erreur:
+            api.appel("POST", "/auth/login", {})
+        self.assertEqual(erreur.exception.statut, 429)
+        self.assertEqual(api.requetes, 4)      # aucun nouvel essai
+
+    def test_un_statut_attendu_n_est_pas_une_erreur(self):
+        api = ds.Api(self.url, 10)
+        self.plateforme.creer_compte("deja@dop-demo.test", "DECLARANT", "x" * 8)
+        statut, _ = api.appel("POST", "/auth/register", {"email": "deja@dop-demo.test", "password": "y" * 8},
+                              attendus=(201, 409))
+        self.assertEqual(statut, 409)
+        with self.assertRaises(ds.ErreurApi) as erreur:
+            api.appel("GET", "/declarations")
+        self.assertEqual(erreur.exception.statut, 401)
+
+    def test_rejeu_du_code_totp_puis_pas_suivant(self):
+        comptes = ds.Comptes(ds.Api(self.url, 10))
+        admin = ds.Compte(ADMIN_EMAIL, "ADMIN", ADMIN_MDP)
+        with tempfile.TemporaryDirectory() as dossier:
+            fichier = Path(dossier) / "etat" / "admin.totp"
+            comptes.connecter(admin, fichier)                      # enrôlement à la 1re connexion
+            self.assertEqual(fichier.read_text().strip(), self.plateforme.comptes[ADMIN_EMAIL]["secret"])
+            self.assertEqual(stat.S_IMODE(fichier.stat().st_mode), 0o600)
+        autre_session = ds.Comptes(comptes.api)                    # ignore le code déjà utilisé
+        avant = self.horloge.decalage
+        autre_session.connecter(admin)
+        self.assertGreater(self.horloge.decalage - avant, 0)      # 401 (rejeu), attente du pas suivant
+        self.assertEqual([c for _, c in self.plateforme.appels].count("/auth/mfa/verify"), 2)
+
+        faux = base64.b32encode(b"0" * 20).decode()
+        admin.secret_totp = faux                                   # mauvais secret : message clair
+        with self.assertRaises(SystemExit) as fin:
+            ds.Comptes(comptes.api).connecter(admin)
+        self.assertIn("refusé deux fois", str(fin.exception))
+
+
+class Chargement(unittest.TestCase):
+    def setUp(self):
+        self.horloge = Horloge()
+        self.plateforme = Plateforme(self.horloge)
+        self.httpd = serveur(self.plateforme)
+        self.dossier = tempfile.TemporaryDirectory()
+        self.sortie = Path(self.dossier.name) / "demo" / "comptes.md"
+        for patch in (mock.patch.object(ds, "time", self.horloge),
+                      mock.patch.dict(os.environ, {"DOP_ADMIN_EMAIL": ADMIN_EMAIL, "DOP_ADMIN_PASSWORD": ADMIN_MDP,
+                                                   "XDG_STATE_HOME": self.dossier.name})):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def tearDown(self):
+        self.httpd.shutdown()
+        self.httpd.server_close()
+        self.dossier.cleanup()
+
+    def charger(self, *options):
+        sortie = io.StringIO()
+        argv = ["--api", f"http://127.0.0.1:{self.httpd.server_port}", "--graine", "7", "--debit", "10",
+                "--sortie", str(self.sortie), *options]
+        with contextlib.redirect_stdout(sortie):
+            self.assertEqual(ds.main(argv), 0)
+        return sortie.getvalue()
+
+    def test_charge_liste_declarations_et_dossiers_sans_rien_afficher_de_secret(self):
+        journal = self.charger("--assujettis", "40")
+        p = self.plateforme
+        agents = ds.generer_agents(random.Random(7), 40, 7, date.today())
+        par_scenario = {s: [a for a in agents if a.scenario == s] for s, _ in ds.SCENARIOS}
+
+        self.assertEqual(len(p.assujettis), 40)
+        self.assertEqual([liste["statut"] for liste in p.listes.values()], ["VALIDEE"])
+        declarants = {c["email"] for c in p.comptes.values() if c["role"] == "DECLARANT"}
+        self.assertEqual(declarants, {a.email for a in agents if a.scenario != "sans-compte"})
+        soumises = [d for d in p.declarations.values() if d["statut"] == "SOUMISE"]
+        self.assertEqual(len(soumises), len(par_scenario["depot"]))
+        self.assertEqual(len(p.declarations), len(par_scenario["depot"]) + len(par_scenario["brouillon"]))
+        self.assertTrue(all(d["sections"]["revenus"] and d["anneeReference"] for d in p.declarations.values()))
+        self.assertEqual(len(p.dossiers), len(soumises))
+        statuts = {d["statut"] for d in p.dossiers.values()}
+        self.assertLessEqual(statuts, {"OUVERT", "EN_EXAMEN", "OBSERVATION_EMISE", "REPONSE_RECUE", "CLOTURE"})
+        self.assertGreaterEqual(len(statuts), 3)
+        magistrats = [c for c in p.comptes.values() if c["role"] == "MAGISTRAT"]
+        self.assertEqual({c["ressort"] for c in magistrats}, {a.ressort for a in agents})
+        self.assertTrue(all(c["secret"] for c in magistrats))      # MFA activé à la 1re connexion
+
+        fichier = self.sortie.read_text(encoding="utf-8")
+        self.assertEqual(stat.S_IMODE(self.sortie.stat().st_mode), 0o600)
+        self.assertEqual(stat.S_IMODE(self.sortie.parent.stat().st_mode), 0o700)
+        for c in magistrats:
+            self.assertIn(f"| MAGISTRAT | {c['email']} | {c['mdp']} | {c['secret']} |", fichier)
+        mdp_commun = {c["mdp"] for c in p.comptes.values() if c["role"] == "DECLARANT"}
+        self.assertEqual(len(mdp_commun), 1)
+        self.assertIn(f"`{mdp_commun.pop()}`", fichier)
+        for d in soumises:
+            self.assertIn(d["numeroDepot"], fichier)
+        secrets_ = [c["mdp"] for c in p.comptes.values()] + [c["secret"] for c in p.comptes.values() if c["secret"]]
+        self.assertFalse([s for s in secrets_ if s in journal], journal)
+        self.assertIn("dossiers de suivi :", journal)
+
+    def test_une_nouvelle_execution_reprend_sans_doublon(self):
+        self.charger("--assujettis", "15")
+        p = self.plateforme
+        avant = {d["id"]: d["statut"] for d in p.dossiers.values()}
+        nb_declarations = len(p.declarations)
+        elements = {d["id"]: sum(map(len, d["sections"].values())) for d in p.declarations.values()}
+        juge = next(c for c in p.comptes.values() if c["role"] == "MAGISTRAT")
+        juge["actif"] = False                                     # désactivé entre-temps : réactivé
+
+        journal = self.charger("--assujettis", "15")
+        self.assertIn("0 agent(s) créé(s), 15 mis à jour", journal)
+        self.assertEqual(len(p.declarations), nb_declarations)
+        self.assertEqual({d["id"]: sum(map(len, d["sections"].values())) for d in p.declarations.values()}, elements)
+        self.assertEqual(len(p.dossiers), len(avant))
+        for id_, statut in avant.items():                         # déjà traités : inchangés
+            if statut != "OUVERT":
+                self.assertEqual(p.dossiers[id_]["statut"], statut)
+        self.assertTrue(juge["actif"])
+        mdp = re.search(r"Mot de passe commun : `([^`]+)`", self.sortie.read_text(encoding="utf-8")).group(1)
+        self.assertTrue(all(c["mdp"] == mdp for c in p.comptes.values() if c["role"] == "DECLARANT"))
+        self.assertEqual(p.appels.count(("GET", "/auth/users")), 1)     # liste des comptes lue une seule fois
+
+    def test_reconnexion_quand_le_jeton_va_expirer(self):
+        # Jetons renouvelés toutes les 0,5 s (au lieu de 10 min) : les comptes à MFA se reconnectent avec un code
+        # TOTP, en attendant le pas suivant quand le code courant vient de servir.
+        with mock.patch.object(ds, "JETON_DUREE_MAX", 0.5):
+            self.charger("--assujettis", "8", "--attente-dossiers", "3600")
+        self.assertGreater(self.plateforme.appels.count(("POST", "/auth/mfa/verify")), 0)
+        self.assertEqual(len(self.plateforme.dossiers),
+                         sum(1 for d in self.plateforme.declarations.values() if d["statut"] == "SOUMISE"))
+
+
+if __name__ == "__main__":
+    unittest.main()

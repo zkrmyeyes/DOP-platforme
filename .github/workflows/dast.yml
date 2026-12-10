@@ -106,6 +106,20 @@ jobs:
       - name: Resilience - pannes provoquees, redemarrage independant des services (S58)
         run: ./scripts/test-resilience.sh http://localhost:8080
 
+      # S63 : jeu de donnees synthetiques charge par l'API (12 agents) : liste importee et validee, comptes,
+      # declarations deposees, dossiers traites par les magistrats ; puis relance avec la meme graine, qui doit tout
+      # mettre a jour sans rien creer en double. Les comptes crees restent dans RUNNER_TEMP (jamais dans les logs).
+      # L'etape suivante verifie que tous les evenements produits ont ete consommes, sans lettre morte.
+      - name: Donnees synthetiques - chargement par l'API, puis relance (S63)
+        run: |
+          set -o pipefail
+          python3 scripts/donnees-synthetiques.py --env-file .env --assujettis 12 --graine 63 \
+            --sortie "$RUNNER_TEMP/demo/comptes.md"
+          python3 scripts/donnees-synthetiques.py --env-file .env --assujettis 12 --graine 63 \
+            --sortie "$RUNNER_TEMP/demo/comptes.md" | tee "$RUNNER_TEMP/demo/relance.log"
+          grep -q "0 agent(s) créé(s), 12 mis à jour" "$RUNNER_TEMP/demo/relance.log" \
+            || { echo "::error::la relance a cree de nouveaux agents au lieu de mettre la liste a jour"; exit 1; }
+
       - name: Evenements RabbitMQ - consommateurs presents, aucune lettre morte
         run: |
           docker compose exec -T rabbitmq rabbitmqctl -q list_queues name messages consumers | tee /tmp/files.txt
