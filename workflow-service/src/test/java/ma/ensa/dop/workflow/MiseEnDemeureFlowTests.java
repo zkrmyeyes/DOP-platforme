@@ -44,9 +44,9 @@ class MiseEnDemeureFlowTests {
     private static final MediaType JSON = MediaType.APPLICATION_JSON;
     /** Observation émise le 10/12/2026 : réponse attendue au plus tard le 08/02/2027 (60 jours). */
     private static final LocalDate ECHEANCE = LocalDate.of(2027, 2, 8);
-    /** Contrôle du 09/02/2027 : régularisation attendue au plus tard le 09/04/2027 (2 mois). */
+    /** Contrôle du 09/02/2027 : régularisation attendue au plus tard le 10/04/2027 (60 jours). */
     private static final LocalDate CONTROLE = ECHEANCE.plusDays(1);
-    private static final LocalDate LIMITE_REGULARISATION = LocalDate.of(2027, 4, 9);
+    private static final LocalDate LIMITE_REGULARISATION = LocalDate.of(2027, 4, 10);
 
     @Autowired MockMvc mvc;
     @Autowired ConsommateurDepots consommateur;
@@ -155,7 +155,7 @@ class MiseEnDemeureFlowTests {
             .andExpect(jsonPath("$[3].nouveauStatut").value("MISE_EN_DEMEURE"))
             .andExpect(jsonPath("$[3].acteur").value("systeme"))
             .andExpect(jsonPath("$[3].libelle").value("Mise en demeure : aucune réponse à l'échéance du 08/02/2027, "
-                + "régularisation attendue au plus tard le 09/04/2027"));
+                + "régularisation attendue au plus tard le 10/04/2027"));
 
         // Notification du déclarant (S71) : références et dates, aucun contenu de l'observation.
         List<EvenementSortant> notifications = annonces("dossier.mise-en-demeure");
@@ -263,8 +263,8 @@ class MiseEnDemeureFlowTests {
         mvc.perform(post(transmission(id)).with(juge()).contentType(JSON).content(motif("Défaut de régularisation")))
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.statut").value("MISE_EN_DEMEURE"))
-            .andExpect(jsonPath("$.error").value("Le déclarant peut régulariser jusqu'au 09/04/2027 inclus : "
-                + "transmission au parquet possible à partir du 10/04/2027"));
+            .andExpect(jsonPath("$.error").value("Le déclarant peut régulariser jusqu'au 10/04/2027 inclus : "
+                + "transmission au parquet possible à partir du 11/04/2027"));
 
         le(LIMITE_REGULARISATION.plusDays(1), 9, 0);
         mvc.perform(post(transmission(id)).with(juge()).contentType(JSON).content(motif("Défaut de régularisation")))

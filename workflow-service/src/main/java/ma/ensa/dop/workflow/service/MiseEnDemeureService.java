@@ -27,7 +27,7 @@ import java.util.List;
  * S29 - Contrôle quotidien des délais (tâche planifiée, 2 h du matin heure du Maroc par défaut) : chaque observation
  * restée sans réponse après son échéance (60 jours par défaut) vaut mise en demeure du déclarant.
  * - le dossier passe "Mise en demeure", l'étape est historisée (acteur "systeme") ;
- * - un délai de régularisation court (2 mois par défaut, dop.legal.delai-regularisation-mois) ;
+ * - un délai de régularisation court (60 jours par défaut, dop.legal.delai-regularisation-jours) ;
  * - le déclarant est prévenu (annonce "dossier.mise-en-demeure", S71) et l'action est tracée dans l'audit.
  * Chaque observation est traitée dans sa propre transaction : un dossier modifié au même moment (réponse du
  * déclarant, autre instance du service) est laissé en l'état et revu au contrôle suivant. Le contrôle est
@@ -44,12 +44,12 @@ public class MiseEnDemeureService {
     private final PublicateurEvenements publicateur;
     private final TransactionTemplate transactions;
     private final Clock clock;
-    private final int delaiRegularisationMois;
+    private final int delaiRegularisationJours;
     private final String service;
 
     public MiseEnDemeureService(ObservationRepository observations, DossierRepository dossiers, DossierService cycle,
                                 PublicateurEvenements publicateur, PlatformTransactionManager transactions, Clock clock,
-                                @Value("${dop.legal.delai-regularisation-mois:2}") int delaiRegularisationMois,
+                                @Value("${dop.legal.delai-regularisation-jours:60}") int delaiRegularisationJours,
                                 @Value("${spring.application.name:workflow-service}") String service) {
         this.observations = observations;
         this.dossiers = dossiers;
@@ -57,9 +57,9 @@ public class MiseEnDemeureService {
         this.publicateur = publicateur;
         this.transactions = new TransactionTemplate(transactions);
         this.clock = clock;
-        if (delaiRegularisationMois < 0)
-            throw new IllegalArgumentException("dop.legal.delai-regularisation-mois doit être positif ou nul");
-        this.delaiRegularisationMois = delaiRegularisationMois;
+        if (delaiRegularisationJours < 0)
+            throw new IllegalArgumentException("dop.legal.delai-regularisation-jours doit être positif ou nul");
+        this.delaiRegularisationJours = delaiRegularisationJours;
         this.service = service;
     }
 
@@ -94,7 +94,7 @@ public class MiseEnDemeureService {
         Dossier d = o.getDossier();
         if (d.getStatut() != StatutDossier.OBSERVATION_EMISE) return false;
 
-        LocalDate limite = aujourdhui.plusMonths(delaiRegularisationMois);
+        LocalDate limite = aujourdhui.plusDays(delaiRegularisationJours);
         o.mettreEnDemeure(maintenant, limite);
         d.mettreEnDemeure(maintenant);
         cycle.historiser(d, StatutDossier.OBSERVATION_EMISE, DossierService.SYSTEME, maintenant,

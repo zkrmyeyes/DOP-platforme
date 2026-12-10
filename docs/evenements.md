@@ -105,7 +105,7 @@ Une action menée par le service lui-même, sans requête HTTP, est journalisée
 ```json
 {"dossierId": 7, "declarationId": 43, "numeroDepot": "DOP-2026-000043", "declarantEmail": "sara@test.ma",
  "observationId": 3, "echeanceObservation": "2027-02-08", "miseEnDemeureLe": "2027-02-09T01:00:00Z",
- "echeanceRegularisation": "2027-04-09"}
+ "echeanceRegularisation": "2027-04-10"}
 ```
 
 Écrit dans la table d'envoi dans la transaction de la mise en demeure. Comme `dossier.observation.emise`, il ne contient ni le texte de l'observation ni l'identité du magistrat : le déclarant les lit dans son espace.
