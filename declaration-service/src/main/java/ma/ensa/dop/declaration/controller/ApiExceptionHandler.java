@@ -1,7 +1,10 @@
 package ma.ensa.dop.declaration.controller;
 
 import ma.ensa.dop.declaration.exception.BienMobilierNotFoundException;
+import ma.ensa.dop.declaration.exception.BeneficiaireNotFoundException;
 import ma.ensa.dop.declaration.exception.BienNotFoundException;
+import ma.ensa.dop.declaration.exception.ChampInvalideException;
+import ma.ensa.dop.declaration.exception.LimiteBeneficiairesAtteinteException;
 import ma.ensa.dop.declaration.exception.BrouillonDejaExistantException;
 import ma.ensa.dop.declaration.exception.ConflitVersionException;
 import ma.ensa.dop.declaration.exception.DeclarationNotFoundException;
@@ -61,6 +64,25 @@ public class ApiExceptionHandler {
     @ExceptionHandler(LimiteBiensMobiliersAtteinteException.class)
     ResponseEntity<Map<String, String>> limiteBiensMobiliers() {
         return ResponseEntity.status(409).body(Map.of("error", "Nombre maximum de biens mobiliers atteint pour cette déclaration"));
+    }
+    // ===== FIN AJOUT =====
+
+    // ===== AJOUTÉ (DODP-28) =====
+    @ExceptionHandler(BeneficiaireNotFoundException.class)
+    ResponseEntity<Map<String, String>> beneficiaireIntrouvable() {
+        return ResponseEntity.status(404).body(Map.of("error", "Bénéficiaire introuvable"));
+    }
+
+    @ExceptionHandler(LimiteBeneficiairesAtteinteException.class)
+    ResponseEntity<Map<String, String>> limiteBeneficiaires() {
+        return ResponseEntity.status(409).body(Map.of("error", "Nombre maximum de bénéficiaires atteint pour cette déclaration"));
+    }
+
+    /** Règle métier sur un champ : même format de réponse que la validation des champs. */
+    @ExceptionHandler(ChampInvalideException.class)
+    ResponseEntity<Map<String, Object>> champInvalide(ChampInvalideException e) {
+        return ResponseEntity.badRequest().body(Map.of("error", "Données invalides",
+            "details", List.of(Map.of("champ", e.getChamp(), "message", e.getMessage()))));
     }
     // ===== FIN AJOUT =====
 
