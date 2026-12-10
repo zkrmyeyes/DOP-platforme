@@ -28,15 +28,15 @@ Justification : demonstrateur academique, donnees synthetiques, non expose a Int
 | CVE-2026-47884, 47890, 47892 | spring-webmvc / webflux 6.2.19 | Trivy | `.trivyignore` (`exp:2027-03-31`) |
 | CVE-2026-47884, 47890, 47891, 47892, 59313, 59283 | tous les modules `spring-*` 6.2.19 | Dependency-Check | `.github/dependency-check-suppressions.xml` (`until=2027-03-31Z`, packageUrl par famille) |
 | CVE-2026-59270 | tous les modules `spring-security-*` 6.5.11 | Dependency-Check | idem |
-| CVE-2026-47837 | `spring-cloud-config-server` et `spring-cloud-config-client` 4.3.4 (S61) | Dependency-Check | idem (`until=2027-03-31Z`) |
+| CVE-2026-47837 | `spring-cloud-config-server`, `spring-cloud-config-client` et `spring-cloud-starter-config` 4.3.4 (S61) | Dependency-Check | idem (`until=2027-03-31Z`) |
 | faux positif : CPE de XStream 1.2.2 | `mxparser` 1.2.2 (S61) | Dependency-Check | idem (`until=2027-06-30Z`) |
 
 **Spring Cloud Config Server 4.3.4 (verifie le 2026-12-10)** : les correctifs 4.3.5 sont reserves au support Enterprise, la ligne
 open source corrigee est 5.0.5 (Spring Boot 4).
 - CVE-2026-47837 (score 9,8 dans la NVD, « moyenne » pour Spring) vise le point d'entree `/monitor` des webhooks, fourni par
   `spring-cloud-config-monitor` : absent du projet, la faille n'est pas exploitable ici. Le client
-  (`spring-cloud-config-client`, present dans chaque service) porte le meme CPE produit mais n'a pas de `/monitor` :
-  faux positif. Exception datee pour les deux jars.
+  (`spring-cloud-config-client` et `spring-cloud-starter-config`, presents dans chaque service) porte le meme CPE
+  produit mais n'a pas de `/monitor` : faux positif. Exception datee pour ces trois jars.
 - CVE-2026-47894 (moyenne, ne bloque pas) : avec le backend `native` (le notre), un client authentifie peut lire des fichiers
   hors du dossier de configuration. Attenuation : compte `config` exige (HTTP Basic, `CONFIG_SERVER_PASSWORD`), serveur
   joignable seulement sur `dop-net`, conteneur non root dont le seul secret est ce mot de passe, `config-repo/` monte en

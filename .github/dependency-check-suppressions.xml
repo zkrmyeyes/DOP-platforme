@@ -50,11 +50,11 @@
         S61 - Spring Cloud Config 4.3.4, CVE-2026-47837 : le point d'entree /monitor (webhooks) du Config Server ne
         valide pas les requetes. Ce point d'entree n'existe que si spring-cloud-config-monitor est present : il ne l'est
         pas (config-service n'a que spring-cloud-config-server ; verifie le 2026-12-10). Le client
-        (spring-cloud-config-client, dans chaque service) porte le meme CPE produit mais n'expose aucun /monitor :
-        faux positif pour lui. Correctif open source seulement en 5.0.5 (Spring Boot 4), 4.3.5 reserve au support
+        (spring-cloud-config-client et spring-cloud-starter-config, dans chaque service) porte le meme CPE produit
+        mais n'expose aucun /monitor : faux positif pour lui. Correctif open source seulement en 5.0.5 (Spring Boot 4), 4.3.5 reserve au support
         Enterprise. Source : https://spring.io/security/cve-2026-47837 . Meme ticket de migration que Spring Framework.
       </notes>
-      <packageUrl regex="true">^pkg:maven/org\.springframework\.cloud/spring-cloud-config-(server|client)@4\.3\.4$</packageUrl>
+      <packageUrl regex="true">^pkg:maven/org\.springframework\.cloud/spring-cloud-(config-server|config-client|starter-config)@4\.3\.4$</packageUrl>
       <cve>CVE-2026-47837</cve>
     </suppress>
 
