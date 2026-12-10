@@ -53,6 +53,22 @@ else
   echo "INFO - DOP_ADMIN_EMAIL / DOP_ADMIN_PASSWORD absents : verification du journal d'audit ignoree"
 fi
 
+# 3d. Pieces justificatives (S22/S23) : document-service verifie la declaration aupres de declaration-service
+#     (relais du jeton) puis chiffre et stocke le PDF ; il le rend dechiffre a son proprietaire.
+DECL_ID=$(curl -s -X POST "$BASE/declarations" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"type":"INITIALE"}' | python3 -c 'import sys,json; print(json.load(sys.stdin).get("id",""))' 2>/dev/null)
+PIECE=$(mktemp); printf '%%PDF-1.4\n%%%%EOF\n' > "$PIECE"
+PIECE_ID=$(curl -s -X POST "$BASE/document/declarations/$DECL_ID/pieces" -H "Authorization: Bearer $TOKEN" \
+  -F "fichiers=@$PIECE;filename=smoke.pdf;type=application/pdf" \
+  | python3 -c 'import sys,json; print(json.load(sys.stdin)[0].get("id",""))' 2>/dev/null)
+[ -n "$PIECE_ID" ] && ok "piece justificative deposee via document-service" || ko "depot de piece justificative (declaration $DECL_ID)"
+if [ -n "$PIECE_ID" ] && curl -s "$BASE/document/declarations/$DECL_ID/pieces/$PIECE_ID" -H "Authorization: Bearer $TOKEN" | cmp -s - "$PIECE"; then
+  ok "piece rendue dechiffree, identique a l'original"
+else
+  ko "piece telechargee differente de l'original"
+fi
+rm -f "$PIECE"
+
 # 4. Seule la gateway est exposee : les services internes ne repondent pas depuis l'hote
 for port in 8081 8082 8083; do
   c=$(code -m 2 "http://localhost:$port/actuator/health" || true)
