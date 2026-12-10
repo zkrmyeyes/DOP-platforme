@@ -125,6 +125,13 @@ public class EvenementsAutoConfiguration {
             TopologieAmqp.FILE_NOTIF_MISES_EN_DEMEURE_DLQ, TopologieAmqp.CLE_MISE_EN_DEMEURE);
     }
 
+    /** S74 - Tableau de bord de conformité : chaque mise en demeure, avec sa file de lettres mortes. */
+    @Bean
+    Declarables dopFileTableauMisesEnDemeure() {
+        return fileAvecLettresMortes(TopologieAmqp.FILE_TABLEAU_MISES_EN_DEMEURE,
+            TopologieAmqp.FILE_TABLEAU_MISES_EN_DEMEURE_DLQ, TopologieAmqp.CLE_MISE_EN_DEMEURE);
+    }
+
     /** S68 - Notifications : courriel du lien de réinitialisation du mot de passe. */
     @Bean
     Declarables dopFileNotificationsReinitialisations() {

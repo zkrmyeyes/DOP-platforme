@@ -30,7 +30,26 @@ import java.util.Map;
 public class AssujettiController {
     private final AssujettiService service;
 
-    public AssujettiController(AssujettiService service) { this.service = service; }
+    private final ma.ensa.dop.assujettis.service.TableauDeBordService tableau;
+
+    public AssujettiController(AssujettiService service, ma.ensa.dop.assujettis.service.TableauDeBordService tableau) {
+        this.service = service;
+        this.tableau = tableau;
+    }
+
+    /**
+     * S74 - Tableau de bord de conformité (nombres seulement). Autorité de tutelle : toute la liste ; magistrat :
+     * sa juridiction (ABAC), lue dans son jeton ; un magistrat sans ressort est refusé (403).
+     */
+    @GetMapping("/tableau-de-bord")
+    @PreAuthorize("hasAnyRole('AUTORITE_TUTELLE','MAGISTRAT')")
+    public ma.ensa.dop.assujettis.dto.TableauDeBordResponse tableauDeBord(Authentication auth) {
+        java.util.List<String> droits = auth.getAuthorities().stream()
+            .map(org.springframework.security.core.GrantedAuthority::getAuthority).toList();
+        if (droits.contains("ROLE_AUTORITE_TUTELLE")) return tableau.calculer(null);
+        return tableau.calculer(ma.ensa.dop.assujettis.service.TableauDeBordService.ressortDe(droits)
+            .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("Ressort manquant")));
+    }
 
     // ----- S11 : import CSV -----
     @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
