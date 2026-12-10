@@ -26,7 +26,7 @@ describe('Tableau de bord de conformité (S74)', () => {
   it('affiche les chiffres clés, une jauge par catégorie et le détail en tableau', async () => {
     mockApi({ '/assujettis/tableau-de-bord': [{ status: 200, body: tableau }] })
     render(<TableauDeBord />)
-    expect(await screen.findByText('25 %', { selector: '.ds-stat__value' })).toBeDefined()
+    expect(await screen.findByText('25 %', { selector: '.ds-stat__value bdi' })).toBeDefined()
     expect(screen.getByText('Taux de dépôt (1 assujetti(s) sur 4 en règle)')).toBeDefined()
     expect(screen.getByText('Défaillants (échéance dépassée sans dépôt)').previousSibling?.textContent).toBe('2')
 

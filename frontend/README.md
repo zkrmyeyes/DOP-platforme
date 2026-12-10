@@ -3,7 +3,9 @@
 Interface web de la plateforme DOP : React 18 + TypeScript (strict) + Vite.
 Choix documentés dans [`docs/decisions/`](../docs/decisions/) : framework (0002), design system (0003), conformité des données (0004).
 
-L'interface appelle la plateforme par `/api` (relayé vers l'API Gateway). Sans backend, des **maquettes d'API** (MSW) peuvent répondre à sa place pour la connexion, l'inscription et les listes d'assujettis : voir « Maquettes d'API (MSW, S83) ».
+L'interface appelle la plateforme par `/api` (relayé vers l'API Gateway). Sans backend, des **maquettes d'API** (MSW) peuvent répondre à sa place pour la connexion, l'inscription, les listes d'assujettis et la page d'accueil de chaque rôle : voir « Maquettes d'API (MSW, S83) ».
+
+Tous les textes de l'interface sont dans un fichier de traductions (`src/i18n/fr.ts`), avec une traduction arabe partielle : voir « Accessibilité et traductions (S85) ».
 
 ## Prérequis
 
@@ -23,15 +25,17 @@ npm run build    # vérification TypeScript puis build de production dans dist/
 npm run lint     # ESLint : règles TypeScript, hooks React, accessibilité du JSX (aucun avertissement toléré)
 npm test         # Vitest + Testing Library (composants, design system, client API)
 npm audit --audit-level=high   # vulnérabilités HIGH ou CRITICAL des dépendances
+npm run accessibilite           # audit d'accessibilité dans Chrome (S85), serveur de dév. lancé avec les maquettes
 ```
 
 ### Qualité en CI (S84)
 
 Le workflow `frontend.yml` exécute, à chaque pull request vers `main` ou `develop` (vérification exigée, S55) et à
 chaque push qui touche `frontend/` : `npm run lint`, `npm test`,
-`npm run build` puis `npm audit --audit-level=high`. Une erreur ESLint, un test en échec, une erreur de types ou une
-vulnérabilité HIGH ou CRITICAL fait échouer la CI, de même que des maquettes d'API retrouvées dans le build de
-production (S83).
+`npm run build`, l'audit d'accessibilité (S85) puis `npm audit --audit-level=high`. Une erreur ESLint, un test en
+échec, une erreur de types, une page sous le seuil d'accessibilité ou une vulnérabilité HIGH ou CRITICAL fait échouer
+la CI, de même que des maquettes d'API retrouvées dans le build de production (S83). Le rapport Lighthouse est joint à
+chaque exécution (artefact `accessibilite-lighthouse`).
 
 - ESLint (`eslint.config.js`) : `@eslint/js` et `typescript-eslint` (recommandés), `eslint-plugin-react-hooks`
   (règles des hooks et du compilateur React), `eslint-plugin-jsx-a11y-x` (accessibilité du JSX, version de
@@ -73,12 +77,13 @@ frontend/
 ├── tsconfig.json         # TypeScript en mode strict
 ├── nginx.conf            # config nginx de l'image Docker (HTTPS TLS 1.3, proxy /api + fallback SPA)
 ├── Dockerfile            # build Node 22, puis nginx non-root sur le port 8443 (HTTPS)
+├── scripts/accessibilite.mjs  # audit d'accessibilité (S85) : Lighthouse, clavier, 360 à 1440 px
 └── src/
     ├── main.tsx          # monte l'application (/ui = guide de style)
     ├── App.tsx           # navigation, en-tête, pied de page, bannière de cookies
     ├── consent.tsx       # consentement au stockage non essentiel
     ├── accessibility.ts  # préférences d'affichage (taille du texte, contraste)
-    ├── i18n.tsx          # aperçu FR / AR (en-tête, pied de page, accueil)
+    ├── i18n/             # traductions (S85) : fr.ts (catalogue de référence), ar.ts (arabe partiel), index.tsx
     ├── api/              # couche d'accès à l'API (seul endroit qui connaît /api)
     ├── design-system/    # tokens CSS, composants, polices, motifs
     ├── mocks/            # maquettes d'API (MSW), développement seulement (S83)
@@ -90,8 +95,11 @@ frontend/
 Pour travailler sur le front sans démarrer le backend, des maquettes d'API ([Mock Service Worker](https://mswjs.io))
 répondent à la place de la plateforme pour la connexion (`POST /auth/login`), l'inscription (`POST /auth/register`)
 et les assujettis (`GET /assujettis`, ainsi que l'indicateur de conformité, l'historique des listes et le tableau de
-bord), plus la cloche des notifications (aucune notification). Les autres appels partent vers le vrai backend s'il
-tourne ; la console du navigateur signale chaque appel d'API sans maquette.
+bord), plus la cloche des notifications (aucune notification). Depuis S85, la page d'accueil de chaque rôle s'affiche
+aussi, en lecture : situation et déclarations du déclarant (`GET /assujettis/me/verification`, `GET /declarations`),
+dossiers du magistrat (`GET /workflow/dossiers`), comptes et journal d'audit de l'administrateur (`GET /auth/users`,
+`GET /audit/events`, `GET /audit/events/verify`). Les autres appels partent vers le vrai backend s'il tourne ; la
+console du navigateur signale chaque appel d'API sans maquette.
 
 ```bash
 VITE_USE_MOCKS=true npm run dev
@@ -101,10 +109,10 @@ VITE_USE_MOCKS=true npm run dev
 
 | Compte de démonstration | Rôle |
 |---|---|
-| `declarant@dop-demo.test` | déclarant |
+| `declarant@dop-demo.test` | déclarant : situation (échéance proche), une déclaration déposée et un brouillon |
 | `tutelle@dop-demo.test` | autorité de tutelle : liste des assujettis, tableau de bord |
-| `magistrat@dop-demo.test` | magistrat du ressort `CRC_RABAT` : tableau de bord de sa juridiction |
-| `admin@dop-demo.test` | administrateur |
+| `magistrat@dop-demo.test` | magistrat du ressort `CRC_RABAT` : dossiers et tableau de bord de sa juridiction |
+| `admin@dop-demo.test` | administrateur : comptes (inscriptions comprises) et journal d'audit chaîné |
 
 Mot de passe : `Maquette-2026`, propre aux maquettes (le vrai auth-service ne connaît pas ces comptes). Un compte
 inscrit vit jusqu'au rechargement de la page. Les maquettes ne simulent ni le second facteur ni le mot de passe
@@ -153,9 +161,44 @@ Ces écrans n'ont pas encore d'endpoint correspondant :
 - demande de suppression des données (avec les règles de conservation légales) ;
 - enregistrement du consentement aux e-mails.
 
-## Accessibilité
+## Accessibilité et traductions (S85)
 
-Lien d'évitement, focus visible, navigation complète au clavier (le focus passe au contenu à chaque changement de page, Échap ferme le menu d'accessibilité), contrastes contrôlés WCAG 2.1 AA (audit automatique des textes de toutes les pages), menu flottant (taille du texte, contraste élevé), icônes décoratives masquées aux lecteurs d'écran.
+Lien d'évitement, focus visible, navigation complète au clavier (le focus passe au contenu à chaque changement de page,
+Échap ferme le menu d'accessibilité), contrastes contrôlés WCAG 2.1 AA, menu flottant (taille du texte, contraste
+élevé), icônes décoratives masquées aux lecteurs d'écran, tableaux défilables au clavier (région nommée par leur
+légende), titres sans saut de niveau.
+
+**Audit automatique** (`scripts/accessibilite.mjs`, en CI à chaque pull request) : dans Chrome, contre le serveur de
+développement avec les maquettes d'API, 26 pages (pages publiques, trois d'entre elles en arabe, et les pages de
+chaque rôle après connexion par le formulaire) :
+
+- score d'accessibilité Lighthouse (axe-core) d'au moins 90, mesuré à 1440 et à 360 px de large ;
+- aucun débordement horizontal à 360, 768, 1024 et 1440 px ;
+- parcours au clavier : chaque élément atteint par Tab est visible et porte un indicateur de focus.
+
+```bash
+VITE_USE_MOCKS=true npm run dev          # premier terminal
+npm run accessibilite                    # second terminal ; options : --url, --seuil, --rapport, --chrome
+```
+
+Le navigateur est `/usr/bin/google-chrome` par défaut (variable `CHROME_PATH` ou option `--chrome` pour un autre
+Chrome ou Chromium). Résultat actuel : 100 sur 100 pour les 26 pages, aux deux largeurs.
+
+**Traductions** : aucun texte n'est écrit dans les composants. Ils sont tous dans `src/i18n/fr.ts`, un espace de noms
+par écran (`connexion.seConnecter`, `libelles.role.ADMIN`...), et un composant les lit avec `const t = useT()`, puis
+`t('connexion.seConnecter')` ou `t('comptes.compteReactive', { email })` pour un texte avec paramètre. Une phrase qui
+contient un lien ou une mise en valeur reste entière (`Pas encore de compte ? <0>Créer un compte</0>`, rendue par
+`riche()`), pour que le traducteur puisse changer l'ordre des mots.
+
+- `src/i18n/ar.ts` traduit en arabe l'en-tête, le pied de page, le menu d'accessibilité, la bannière de cookies,
+  l'accueil, la connexion et les messages d'erreur de l'API. Une clé absente s'affiche en français, isolée pour
+  garder son sens de lecture dans la page écrite de droite à gauche ; les chiffres et les cellules de tableau gardent
+  aussi le leur. Textes arabes à faire relire par un locuteur natif.
+- Ajouter une langue : un fichier sur le modèle de `ar.ts` (type `CataloguePartiel`, vérifié par TypeScript), une
+  entrée dans `CATALOGUES` (`src/i18n/index.tsx`) et un bouton dans le sélecteur de langue.
+- Tests (`src/i18n/`) : aucun texte affichable écrit en dur hors du catalogue (lecture du code source de chaque page
+  et composant), chaque clé du catalogue utilisée, clés et paramètres de l'arabe identiques à ceux du français, repli
+  sur le français, paramètres, texte riche, changement de langue à l'écran.
 
 ## Licences
 

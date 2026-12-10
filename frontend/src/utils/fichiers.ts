@@ -1,3 +1,5 @@
+import { texte } from '../i18n'
+
 /** Propose l'enregistrement d'un fichier reçu de l'API (récépissé, pièce) sans l'ouvrir dans un nouvel onglet. */
 export function enregistrerFichier(blob: Blob, nom: string): void {
   const url = URL.createObjectURL(blob)
@@ -13,10 +15,10 @@ export function enregistrerFichier(blob: Blob, nom: string): void {
 
 /** 1536 -> "1,5 Ko" ; 2097152 -> "2 Mo". */
 export function tailleLisible(octets: number): string {
-  if (octets < 1024) return `${octets} o`
+  if (octets < 1024) return texte('tailles.octets', { taille: octets })
   const ko = octets / 1024
-  if (ko < 1024) return `${ko.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Ko`
-  return `${(ko / 1024).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Mo`
+  if (ko < 1024) return texte('tailles.ko', { taille: ko.toLocaleString('fr-FR', { maximumFractionDigits: 1 }) })
+  return texte('tailles.mo', { taille: (ko / 1024).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) })
 }
 
 const MONTANT = new Intl.NumberFormat('fr-MA', { style: 'currency', currency: 'MAD', maximumFractionDigits: 2 })

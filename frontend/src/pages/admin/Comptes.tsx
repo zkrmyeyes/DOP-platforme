@@ -15,6 +15,7 @@ import { Chargement } from '../../components/Chargement'
 import { Alert, Banner, Breadcrumb, Button, Field, Input, Modal, Select, StatusBadge, Table } from '../../design-system'
 import { CreationCompte } from './CreationCompte'
 import { RESSORT_LABELS, RESSORTS, ROLE_LABELS, ROLES, ROLES_MFA_OBLIGATOIRE } from './libelles'
+import { useT } from '../../i18n'
 
 // Espace administrateur (S48) : comptes et rôles. S65 : aucun accès au contenu des déclarations.
 function Comptes() {
@@ -29,6 +30,7 @@ type Action =
   | { type: 'motdepasse'; compte: UserResponse }
 
 export function GestionComptes({ moi }: { moi: string | null }) {
+  const t = useT()
   const [version, setVersion] = useState(0)
   const comptes = useApi(listerComptes, [version])
   const [action, setAction] = useState<Action | null>(null)
@@ -43,14 +45,14 @@ export function GestionComptes({ moi }: { moi: string | null }) {
 
   return (
     <>
-      <Breadcrumb items={[{ label: 'Accueil', href: '#/' }, { label: 'Comptes' }]} />
-      <Banner title="Gestion des comptes" subtitle="Création des comptes, rôles, ressorts et accès" />
+      <Breadcrumb items={[{ label: t('navigation.accueil'), href: '#/' }, { label: t('comptes.comptes') }]} />
+      <Banner title={t('comptes.gestionDesComptes')} subtitle={t('comptes.creationDesComptesRolesRessortsEt')} />
       <main className="ds-container dop-stack">
         <CreationCompte onCree={recharger} />
         <section aria-labelledby="titre-comptes">
-          <h2 id="titre-comptes">Comptes</h2>
+          <h2 id="titre-comptes">{t('comptes.comptes')}</h2>
           {message && <Alert tone="success">{message}</Alert>}
-          <Chargement etat={comptes} recharger={comptes.recharger} libelle="Chargement des comptes…">
+          <Chargement etat={comptes} recharger={comptes.recharger} libelle={t('comptes.chargementDesComptes')}>
             {(liste) => <ListeComptes liste={liste} moi={moi} onAction={(a) => { setMessage(null); setAction(a) }} />}
           </Chargement>
         </section>
@@ -70,6 +72,7 @@ export function GestionComptes({ moi }: { moi: string | null }) {
 }
 
 function ListeComptes({ liste, moi, onAction }: { liste: UserResponse[]; moi: string | null; onAction: (a: Action) => void }) {
+  const t = useT()
   const [search, setSearch] = useState('')
   const [role, setRole] = useState<'' | Role>('')
   const rows = liste.filter(
@@ -78,31 +81,31 @@ function ListeComptes({ liste, moi, onAction }: { liste: UserResponse[]; moi: st
   return (
     <>
       <div className="dop-filters">
-        <Field label="Rechercher un compte">
-          <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Adresse e-mail" />
+        <Field label={t('comptes.rechercherUnCompte')}>
+          <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('comptes.adresseEMail')} />
         </Field>
-        <Field label="Filtrer par rôle">
+        <Field label={t('comptes.filtrerParRole')}>
           <Select value={role} onChange={(e) => setRole(e.target.value as '' | Role)}>
-            <option value="">Tous</option>
+            <option value="">{t('comptes.tous')}</option>
             {ROLES.map((r) => (
               <option key={r} value={r}>
-                {ROLE_LABELS[r]}
+                {t(ROLE_LABELS[r])}
               </option>
             ))}
           </Select>
         </Field>
       </div>
       {rows.length === 0 ? (
-        <p>Aucun compte ne correspond à ces critères.</p>
+        <p>{t('comptes.aucunCompteNeCorrespondACes')}</p>
       ) : (
-        <Table caption={`${rows.length} compte(s)`}>
+        <Table caption={t('comptes.compteS', { nombre: rows.length })}>
           <thead>
             <tr>
-              <th scope="col">Adresse e-mail</th>
-              <th scope="col">Rôle</th>
-              <th scope="col">État</th>
+              <th scope="col">{t('comptes.adresseEMail')}</th>
+              <th scope="col">{t('comptes.role')}</th>
+              <th scope="col">{t('comptes.etat')}</th>
               <th scope="col">
-                <span className="ds-visually-hidden">Actions</span>
+                <span className="ds-visually-hidden">{t('comptes.actions')}</span>
               </th>
             </tr>
           </thead>
@@ -113,25 +116,25 @@ function ListeComptes({ liste, moi, onAction }: { liste: UserResponse[]; moi: st
                 <tr key={c.id}>
                   <td>
                     {c.email}
-                    {soiMeme && <div className="dop-muted">Votre compte</div>}
+                    {soiMeme && <div className="dop-muted">{t('comptes.votreCompte')}</div>}
                   </td>
                   <td>
-                    {ROLE_LABELS[c.role]}
-                    {c.ressort && <div className="dop-muted">{RESSORT_LABELS[c.ressort]}</div>}
+                    {t(ROLE_LABELS[c.role])}
+                    {c.ressort && <div className="dop-muted">{t(RESSORT_LABELS[c.ressort])}</div>}
                   </td>
                   <td>
                     <div className="dop-actions">
                       {c.actif === false ? (
-                        <StatusBadge tone="danger">Désactivé</StatusBadge>
+                        <StatusBadge tone="danger">{t('comptes.desactive')}</StatusBadge>
                       ) : (
-                        <StatusBadge tone="success">Actif</StatusBadge>
+                        <StatusBadge tone="success">{t('comptes.actif')}</StatusBadge>
                       )}
-                      {c.motDePasseProvisoire && <StatusBadge tone="warning">Mot de passe provisoire</StatusBadge>}
+                      {c.motDePasseProvisoire && <StatusBadge tone="warning">{t('comptes.motDePasseProvisoire')}</StatusBadge>}
                       {c.mfaActif ? (
-                        <StatusBadge tone="info">Double authentification</StatusBadge>
+                        <StatusBadge tone="info">{t('comptes.doubleAuthentification')}</StatusBadge>
                       ) : (
                         ROLES_MFA_OBLIGATOIRE.includes(c.role) && (
-                          <StatusBadge tone="warning">Double authentification à activer</StatusBadge>
+                          <StatusBadge tone="warning">{t('comptes.doubleAuthentificationAActiver')}</StatusBadge>
                         )
                       )}
                     </div>
@@ -142,31 +145,31 @@ function ListeComptes({ liste, moi, onAction }: { liste: UserResponse[]; moi: st
                         <Button
                           variant="secondary"
                           onClick={() => onAction({ type: 'modifier', compte: c })}
-                          aria-label={`Modifier ${c.email}`}
+                          aria-label={t('comptes.modifier2', { email: c.email })}
                         >
-                          Modifier
+                          {t('comptes.modifier')}
                         </Button>
                         <Button
                           variant="secondary"
                           onClick={() => onAction({ type: 'statut', compte: c })}
-                          aria-label={`${c.actif === false ? 'Réactiver' : 'Désactiver'} ${c.email}`}
+                          aria-label={c.actif === false ? t('comptes.reactiverEmail', { email: c.email }) : t('comptes.desactiverEmail', { email: c.email })}
                         >
-                          {c.actif === false ? 'Réactiver' : 'Désactiver'}
+                          {c.actif === false ? t('comptes.reactiver') : t('comptes.desactiver')}
                         </Button>
                         <Button
                           variant="secondary"
                           onClick={() => onAction({ type: 'motdepasse', compte: c })}
-                          aria-label={`Réinitialiser le mot de passe de ${c.email}`}
+                          aria-label={t('comptes.reinitialiserLeMotDePasseDe', { email: c.email })}
                         >
-                          Réinitialiser le mot de passe
+                          {t('comptes.reinitialiserLeMotDePasse')}
                         </Button>
                         {c.mfaActif && (
                           <Button
                             variant="secondary"
                             onClick={() => onAction({ type: 'mfa', compte: c })}
-                            aria-label={`Réinitialiser la double authentification de ${c.email}`}
+                            aria-label={t('comptes.reinitialiserLaDoubleAuthentificationDe', { email: c.email })}
                           >
-                            Réinitialiser la double authentification
+                            {t('comptes.reinitialiserLaDoubleAuthentification')}
                           </Button>
                         )}
                       </div>
@@ -189,6 +192,7 @@ interface DialogueProps {
 }
 
 function useEnvoi() {
+  const t = useT()
   const [envoi, setEnvoi] = useState(false)
   const [erreur, setErreur] = useState<string | null>(null)
   async function executer(operation: () => Promise<void>) {
@@ -197,7 +201,7 @@ function useEnvoi() {
     try {
       await operation()
     } catch (error) {
-      setErreur(error instanceof ApiError ? error.message : 'Opération impossible. Réessayez.')
+      setErreur(error instanceof ApiError ? error.message : t('comptes.operationImpossible'))
     } finally {
       setEnvoi(false)
     }
@@ -206,20 +210,21 @@ function useEnvoi() {
 }
 
 function ModifierCompte({ compte, onClose, onFait }: DialogueProps) {
+  const t = useT()
   const [role, setRole] = useState<Role>(compte.role)
   const [ressort, setRessort] = useState<'' | Ressort>(compte.ressort ?? '')
   const { envoi, erreur, executer, setErreur } = useEnvoi()
 
   function enregistrer() {
     if (role === 'MAGISTRAT' && ressort === '') {
-      setErreur('Choisissez le ressort du magistrat.')
+      setErreur(t('comptes.choisissezLeRessortDuMagistrat'))
       return
     }
     void executer(async () => {
       // Le rôle d'abord : le ressort ne s'attribue qu'à un magistrat.
       if (role !== compte.role) await changerRoleCompte(compte.id, role)
       if (role === 'MAGISTRAT' && ressort !== compte.ressort) await changerRessortCompte(compte.id, ressort as Ressort)
-      onFait(`Compte ${compte.email} mis à jour.`)
+      onFait(t('comptes.compteMisAJour', { email: compte.email }))
     })
   }
 
@@ -227,68 +232,69 @@ function ModifierCompte({ compte, onClose, onFait }: DialogueProps) {
     <Modal
       open
       onClose={onClose}
-      title={`Modifier ${compte.email}`}
+      title={t('comptes.modifier2', { email: compte.email })}
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={envoi}>
-            Annuler
+            {t('comptes.annuler')}
           </Button>
           <Button onClick={enregistrer} disabled={envoi}>
-            {envoi ? 'Enregistrement…' : 'Enregistrer'}
+            {envoi ? t('comptes.enregistrement') : t('comptes.enregistrer')}
           </Button>
         </>
       }
     >
       {erreur && <Alert tone="danger">{erreur}</Alert>}
-      <Field label="Nouveau rôle">
+      <Field label={t('comptes.nouveauRole')}>
         <Select value={role} onChange={(e) => setRole(e.target.value as Role)}>
           {ROLES.map((r) => (
             <option key={r} value={r}>
-              {ROLE_LABELS[r]}
+              {t(ROLE_LABELS[r])}
             </option>
           ))}
         </Select>
       </Field>
       {role === 'MAGISTRAT' && (
-        <Field label="Ressort du magistrat">
+        <Field label={t('comptes.ressortDuMagistrat')}>
           <Select value={ressort} onChange={(e) => setRessort(e.target.value as '' | Ressort)}>
-            <option value="">Choisir…</option>
+            <option value="">{t('comptes.choisir')}</option>
             {RESSORTS.map((r) => (
               <option key={r} value={r}>
-                {RESSORT_LABELS[r]}
+                {t(RESSORT_LABELS[r])}
               </option>
             ))}
           </Select>
         </Field>
       )}
-      <p className="dop-muted">Le changement s'applique à la prochaine connexion de l'utilisateur.</p>
+      <p className="dop-muted">{t('comptes.leChangementSAppliqueALa')}</p>
     </Modal>
   )
 }
 
 function ConfirmerStatut({ compte, onClose, onFait }: DialogueProps) {
+  const t = useT()
   const activer = compte.actif === false
   const { envoi, erreur, executer } = useEnvoi()
   return (
     <Modal
       open
       onClose={onClose}
-      title={activer ? 'Réactiver le compte' : 'Désactiver le compte'}
+      title={activer ? t('comptes.reactiverLeCompte') : t('comptes.desactiverLeCompte')}
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={envoi}>
-            Annuler
+            {t('comptes.annuler')}
           </Button>
           <Button
             onClick={() =>
               void executer(async () => {
                 await changerStatutCompte(compte.id, activer)
-                onFait(`Compte ${compte.email} ${activer ? 'réactivé' : 'désactivé'}.`)
+                onFait(activer ? t('comptes.compteReactive', { email: compte.email }) : t('comptes.compteDesactive', { email: compte.email }))
               })
             }
             disabled={envoi}
           >
-            {activer ? 'Confirmer la réactivation' : 'Confirmer la désactivation'}
+            {activer ? t('comptes.confirmerLaReactivation') : t('comptes.confirmerLaDesactivation')}
           </Button>
         </>
       }
@@ -296,43 +302,43 @@ function ConfirmerStatut({ compte, onClose, onFait }: DialogueProps) {
       {erreur && <Alert tone="danger">{erreur}</Alert>}
       <p>
         {activer
-          ? `${compte.email} pourra de nouveau se connecter.`
-          : `${compte.email} ne pourra plus se connecter. Ses données et l'historique sont conservés ; le compte peut être réactivé.`}
+          ? t('comptes.pourraDeNouveauSeConnecter', { email: compte.email })
+          : t('comptes.nePourraPlusSeConnecterSes', { email: compte.email })}
       </p>
     </Modal>
   )
 }
 
 function ConfirmerMfa({ compte, onClose, onFait }: DialogueProps) {
+  const t = useT()
   const { envoi, erreur, executer } = useEnvoi()
   return (
     <Modal
       open
       onClose={onClose}
-      title="Réinitialiser la double authentification"
+      title={t('comptes.reinitialiserLaDoubleAuthentification')}
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={envoi}>
-            Annuler
+            {t('comptes.annuler')}
           </Button>
           <Button
             onClick={() =>
               void executer(async () => {
                 await reinitialiserMfaCompte(compte.id)
-                onFait(`Double authentification de ${compte.email} réinitialisée.`)
+                onFait(t('comptes.doubleAuthentificationDeReinitialisee', { email: compte.email }))
               })
             }
             disabled={envoi}
           >
-            Confirmer la réinitialisation
+            {t('comptes.confirmerLaReinitialisation')}
           </Button>
         </>
       }
     >
       {erreur && <Alert tone="danger">{erreur}</Alert>}
       <p>
-        À utiliser si {compte.email} a perdu son appareil. Vérifiez son identité avant de confirmer : à sa prochaine
-        connexion, il devra enregistrer un nouvel appareil.
+        {t('comptes.aUtiliserSiAPerduSon', { email: compte.email })}
       </p>
     </Modal>
   )
@@ -340,21 +346,22 @@ function ConfirmerMfa({ compte, onClose, onFait }: DialogueProps) {
 
 // S68 : nouveau mot de passe provisoire, affiché une fois dans la fenêtre, valable 72 heures.
 function ReinitialiserMotDePasse({ compte, onClose, onFait }: DialogueProps) {
+  const t = useT()
   const { envoi, erreur, executer } = useEnvoi()
   const [provisoire, setProvisoire] = useState<string | null>(null)
-  const fermer = () => (provisoire ? onFait(`Mot de passe de ${compte.email} réinitialisé.`) : onClose())
+  const fermer = () => (provisoire ? onFait(t('comptes.motDePasseDeReinitialise', { email: compte.email })) : onClose())
   return (
     <Modal
       open
       onClose={fermer}
-      title="Réinitialiser le mot de passe"
+      title={t('comptes.reinitialiserLeMotDePasse')}
       footer={
         provisoire ? (
-          <Button onClick={fermer}>J'ai transmis le mot de passe</Button>
+          <Button onClick={fermer}>{t('comptes.jAiTransmisLeMotDe')}</Button>
         ) : (
           <>
             <Button variant="secondary" onClick={onClose} disabled={envoi}>
-              Annuler
+              {t('comptes.annuler')}
             </Button>
             <Button
               onClick={() =>
@@ -364,7 +371,7 @@ function ReinitialiserMotDePasse({ compte, onClose, onFait }: DialogueProps) {
               }
               disabled={envoi}
             >
-              Générer un mot de passe provisoire
+              {t('comptes.genererUnMotDePasseProvisoire')}
             </Button>
           </>
         )
@@ -372,19 +379,17 @@ function ReinitialiserMotDePasse({ compte, onClose, onFait }: DialogueProps) {
     >
       {erreur && <Alert tone="danger">{erreur}</Alert>}
       {provisoire ? (
-        <Alert tone="success" title={`Nouveau mot de passe provisoire pour ${compte.email}`}>
+        <Alert tone="success" title={t('comptes.nouveauMotDePasseProvisoirePour', { email: compte.email })}>
           <p>
             <code className="dop-secret">{provisoire}</code>
           </p>
           <p>
-            Transmettez-le par un canal sûr. Il ne sera plus affiché et expire dans 72 heures ; l'utilisateur choisira
-            son propre mot de passe à la connexion.
+            {t('comptes.transmettezLeParUnCanalSur')}
           </p>
         </Alert>
       ) : (
         <p>
-          L'ancien mot de passe de {compte.email} cessera de fonctionner immédiatement. Vérifiez l'identité de la
-          personne avant de confirmer. Sa double authentification est conservée.
+          {t('comptes.lAncienMotDePasseDe', { email: compte.email })}
         </p>
       )}
     </Modal>

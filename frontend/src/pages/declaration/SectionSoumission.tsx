@@ -5,13 +5,15 @@ import type { DeclarationResponse } from '../../api/types'
 import { Alert, Button, CheckboxField, Modal } from '../../design-system'
 import { formatDateHeure } from '../../format'
 import { enregistrerFichier } from '../../utils/fichiers'
+import { useT } from '../../i18n'
+import type { Traduire } from '../../i18n'
 
 // S45 : confirmation avant la soumission (attestation sur l'honneur, puis fenêtre de confirmation), dépôt, et
 // téléchargement du récépissé PDF signé (S24).
 
 /** Message lisible pour une soumission refusée (déclaration incomplète, liste non validée, version périmée…). */
-function messageRefus(error: unknown): string {
-  if (!(error instanceof ApiError)) return 'Soumission impossible. Réessayez.'
+function messageRefus(error: unknown, t: Traduire): string {
+  if (!(error instanceof ApiError)) return t('sectionSoumission.soumissionImpossible')
   const corps = error.body as { details?: { message?: string }[]; manquants?: { message?: string }[] } | null
   const details = [...(corps?.details ?? []), ...(corps?.manquants ?? [])]
     .map((d) => d.message)
@@ -20,6 +22,7 @@ function messageRefus(error: unknown): string {
 }
 
 export function BoutonRecepisse({ declaration }: { declaration: DeclarationResponse }) {
+  const t = useT()
   const [erreur, setErreur] = useState<string | null>(null)
   const [envoi, setEnvoi] = useState(false)
 
@@ -30,7 +33,7 @@ export function BoutonRecepisse({ declaration }: { declaration: DeclarationRespo
       const { blob, filename } = await telechargerRecepisse(declaration.id)
       enregistrerFichier(blob, filename ?? `recepisse-${declaration.numeroDepot ?? declaration.id}.pdf`)
     } catch (error) {
-      setErreur(error instanceof ApiError ? error.message : 'Téléchargement impossible. Réessayez.')
+      setErreur(error instanceof ApiError ? error.message : t('sectionSoumission.telechargementImpossibleReessayez'))
     } finally {
       setEnvoi(false)
     }
@@ -39,7 +42,7 @@ export function BoutonRecepisse({ declaration }: { declaration: DeclarationRespo
   return (
     <>
       <Button onClick={() => void telecharger()} disabled={envoi}>
-        {envoi ? 'Préparation du récépissé…' : 'Télécharger le récépissé (PDF signé)'}
+        {envoi ? t('sectionSoumission.preparationDuRecepisse') : t('sectionSoumission.telechargerLeRecepissePdfSigne')}
       </Button>
       {erreur && <Alert tone="danger">{erreur}</Alert>}
     </>
@@ -47,11 +50,12 @@ export function BoutonRecepisse({ declaration }: { declaration: DeclarationRespo
 }
 
 export function Depot({ declaration }: { declaration: DeclarationResponse }) {
+  const t = useT()
   return (
     <div className="dop-stack">
-      <Alert tone="success" title="Déclaration déposée">
-        Déposée le {formatDateHeure(declaration.soumiseLe)} sous le numéro <strong>{declaration.numeroDepot}</strong>
-        {declaration.horsDelai ? ' (hors délai)' : ''}. Elle ne peut plus être modifiée.
+      <Alert tone="success" title={t('sectionSoumission.declarationDeposee')}>
+        {t('sectionSoumission.deposeeLeSousLeNumero', { soumiseLe: formatDateHeure(declaration.soumiseLe) })} <strong>{declaration.numeroDepot}</strong>
+        {declaration.horsDelai ? t('sectionSoumission.horsDelai') : ''}{t('sectionSoumission.elleNePeutPlusEtreModifiee')}
       </Alert>
       <div>
         <BoutonRecepisse declaration={declaration} />
@@ -67,6 +71,7 @@ export function SectionSoumission({
   declaration: DeclarationResponse
   onSoumise: (d: DeclarationResponse) => void
 }) {
+  const t = useT()
   const [atteste, setAtteste] = useState(false)
   const [erreurAttestation, setErreurAttestation] = useState<string | undefined>()
   const [confirmation, setConfirmation] = useState(false)
@@ -77,7 +82,7 @@ export function SectionSoumission({
 
   function demander() {
     if (!atteste) {
-      setErreurAttestation("Cochez l'attestation sur l'honneur pour soumettre.")
+      setErreurAttestation(t('sectionSoumission.cochezLAttestationSurLHonneur'))
       return
     }
     setErreurAttestation(undefined)
@@ -92,7 +97,7 @@ export function SectionSoumission({
       const actuelle = await lireDeclaration(declaration.id)
       onSoumise(await soumettreDeclaration(declaration.id, actuelle.version))
     } catch (error) {
-      setErreur(messageRefus(error))
+      setErreur(messageRefus(error, t))
     } finally {
       setEnvoi(false)
       setConfirmation(false)
@@ -102,37 +107,36 @@ export function SectionSoumission({
   return (
     <>
       <p>
-        Vérifiez chaque étape avant de soumettre. Après la soumission, la déclaration est déposée et ne peut plus être
-        modifiée ; un récépissé signé vous est remis.
+        {t('sectionSoumission.verifiezChaqueEtapeAvantDeSoumettre')}
       </p>
       {erreur && <Alert tone="danger">{erreur}</Alert>}
       <CheckboxField
         checked={atteste}
         onChange={(e) => setAtteste(e.target.checked)}
         error={erreurAttestation}
-        label="J'atteste sur l'honneur l'exactitude et l'exhaustivité des informations déclarées."
+        label={t('sectionSoumission.jAttesteSurLHonneurL')}
       />
       <div className="ds-actions">
         <Button onClick={demander} disabled={envoi}>
-          Soumettre ma déclaration
+          {t('sectionSoumission.soumettreMaDeclaration')}
         </Button>
       </div>
       <Modal
         open={confirmation}
         onClose={() => setConfirmation(false)}
-        title="Confirmer la soumission"
+        title={t('sectionSoumission.confirmerLaSoumission')}
         footer={
           <>
             <Button variant="secondary" onClick={() => setConfirmation(false)} disabled={envoi}>
-              Revenir à la déclaration
+              {t('sectionSoumission.revenirALaDeclaration')}
             </Button>
             <Button onClick={() => void soumettre()} disabled={envoi}>
-              {envoi ? 'Soumission…' : 'Oui, soumettre'}
+              {envoi ? t('sectionSoumission.soumission') : t('sectionSoumission.ouiSoumettre')}
             </Button>
           </>
         }
       >
-        <p>Une fois soumise, votre déclaration ne pourra plus être modifiée. Voulez-vous la soumettre maintenant ?</p>
+        <p>{t('sectionSoumission.uneFoisSoumiseVotreDeclarationNe')}</p>
       </Modal>
     </>
   )

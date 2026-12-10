@@ -3,6 +3,7 @@ import { getHealth } from '../api/endpoints'
 import { Alert, Banner, Button, Card, Spinner, Stat, StatGrid, StatusBadge, Tile, TileGrid } from '../design-system'
 import type { StatusTone } from '../design-system'
 import { useT } from '../i18n'
+import type { Cle } from '../i18n'
 
 type HealthStatus = 'idle' | 'loading' | 'UP' | 'DOWN' | 'unreachable'
 
@@ -11,7 +12,11 @@ const TONES: Record<Exclude<HealthStatus, 'idle' | 'loading'>, StatusTone> = {
   DOWN: 'danger',
   unreachable: 'warning',
 }
-const LABELS = { UP: 'UP', DOWN: 'DOWN', unreachable: 'injoignable' } as const
+const LABELS: Record<Exclude<HealthStatus, 'idle' | 'loading'>, Cle> = {
+  UP: 'accueil.etatUp',
+  DOWN: 'accueil.etatDown',
+  unreachable: 'accueil.etatInjoignable',
+}
 
 const iconProps = { viewBox: '0 0 40 40', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinejoin: 'round', strokeLinecap: 'round' } as const
 const CheckIcon = (
@@ -57,52 +62,52 @@ function Home() {
 
   return (
     <>
-      <Banner title={t('homeTitle')} subtitle={t('homeSubtitle')} />
+      <Banner title={t('accueil.titre')} subtitle={t('accueil.sousTitre')} />
       <main className="ds-container">
         <StatGrid>
-          <Stat value="1 250" label="assujettis suivis (chiffre fictif)" />
-          <Stat value="87 %" label="déclarations déposées à temps (chiffre fictif)" />
-          <Stat value="48" label="organismes concernés (chiffre fictif)" />
+          <Stat value="1 250" label={t('accueil.assujettisSuivisChiffreFictif')} />
+          <Stat value="87 %" label={t('accueil.declarationsDeposeesATempsChiffreFictif')} />
+          <Stat value="48" label={t('accueil.organismesConcernesChiffreFictif')} />
         </StatGrid>
 
-        <h2>Que souhaitez-vous faire ?</h2>
+        <h2>{t('accueil.queSouhaitezVousFaire')}</h2>
         <TileGrid>
-          <Tile title="Je vérifie ma situation" icon={CheckIcon} href="#/espace-declarant" moreLabel={t('seeMore')}>
-            Savoir si je figure sur la liste des assujettis et connaître mon échéance.
+          <Tile title={t('accueil.jeVerifieMaSituation')} icon={CheckIcon} href="#/espace-declarant" moreLabel={t('commun.voirPlus')}>
+            {t('accueil.savoirSiJeFigureSurLa')}
           </Tile>
-          <Tile title="Je crée mon compte" icon={UserPlusIcon} href="#/inscription" moreLabel={t('seeMore')}>
-            M'inscrire avec mon adresse e-mail pour accéder à mon espace.
+          <Tile title={t('accueil.jeCreeMonCompte')} icon={UserPlusIcon} href="#/inscription" moreLabel={t('commun.voirPlus')}>
+            {t('accueil.mInscrireAvecMonAdresseE')}
           </Tile>
-          <Tile title="Je me connecte" icon={LockIcon} href="#/connexion" moreLabel={t('seeMore')}>
-            Retrouver mon espace déclarant ou la liste des assujettis.
+          <Tile title={t('accueil.jeMeConnecte')} icon={LockIcon} href="#/connexion" moreLabel={t('commun.voirPlus')}>
+            {t('accueil.retrouverMonEspaceDeclarantOuLa')}
           </Tile>
-          <Tile title="Je consulte les assujettis" icon={ListIcon} href="#/assujettis" moreLabel={t('seeMore')}>
-            Suivre les échéances de déclaration (autorité de tutelle).
+          <Tile title={t('accueil.jeConsulteLesAssujettis')} icon={ListIcon} href="#/assujettis" moreLabel={t('commun.voirPlus')}>
+            {t('accueil.suivreLesEcheancesDeDeclarationAutorite')}
           </Tile>
         </TileGrid>
 
-        <h2>Les étapes</h2>
+        <h2>{t('accueil.lesEtapes')}</h2>
         <ol style={{ paddingInlineStart: 'var(--space-5)', maxWidth: '40rem' }}>
-          <li>Créez votre compte et connectez-vous.</li>
-          <li>Vérifiez que vous êtes soumis à l'obligation de déclarer.</li>
-          <li>Déposez votre déclaration avant l'échéance.</li>
+          <li>{t('accueil.creezVotreCompteEtConnectezVous')}</li>
+          <li>{t('accueil.verifiezQueVousEtesSoumisA')}</li>
+          <li>{t('accueil.deposezVotreDeclarationAvantLEcheance')}</li>
         </ol>
 
-        <h2>État de la plateforme</h2>
+        <h2>{t('accueil.etatDeLaPlateforme')}</h2>
         <Card>
-          <p>Vérifiez que l'API répond.</p>
+          <p>{t('accueil.verifiezQueLApiRepond')}</p>
           <Button variant="secondary" onClick={checkHealth} disabled={status === 'loading'}>
-            Vérifier l'état de l'API
+            {t('accueil.verifierLEtatDeLApi')}
           </Button>
           <div style={{ marginTop: 'var(--space-4)' }} aria-live="polite">
-            {status === 'loading' && <Spinner label="Vérification en cours…" />}
+            {status === 'loading' && <Spinner label={t('accueil.verificationEnCours')} />}
             {status !== 'idle' && status !== 'loading' && (
               <p>
-                État de l'API : <StatusBadge tone={TONES[status]}>{LABELS[status]}</StatusBadge>
+                {t('accueil.etatDeLApi')} <StatusBadge tone={TONES[status]}>{t(LABELS[status])}</StatusBadge>
               </p>
             )}
             {status === 'unreachable' && (
-              <Alert tone="warning">L'API Gateway ne répond pas. Vérifiez qu'elle est démarrée.</Alert>
+              <Alert tone="warning">{t('accueil.lApiGatewayNeRepondPas')}</Alert>
             )}
           </div>
         </Card>

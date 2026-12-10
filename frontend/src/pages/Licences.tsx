@@ -1,62 +1,60 @@
 import { Table } from '../design-system'
 import { LegalPage } from './LegalPage'
+import { riche, useT } from '../i18n'
 
 function Licences() {
+  const t = useT()
   return (
-    <LegalPage title="Licences et crédits" subtitle="Les polices, images et bibliothèques utilisées" draft={false}>
-      <h2>Polices</h2>
-      <p>Les deux polices sont hébergées avec le site (aucun service externe) et distribuées sous licence libre.</p>
-      <Table caption="Polices utilisées">
+    <LegalPage title={t('licences.licencesEtCredits')} subtitle={t('licences.lesPolicesImagesEtBibliothequesUtilisees')} draft={false}>
+      <h2>{t('licences.polices')}</h2>
+      <p>{t('licences.lesDeuxPolicesSontHebergeesAvec')}</p>
+      <Table caption={t('licences.policesUtilisees')}>
         <thead>
           <tr>
-            <th scope="col">Police</th>
-            <th scope="col">Usage</th>
-            <th scope="col">Auteurs</th>
-            <th scope="col">Licence</th>
+            <th scope="col">{t('licences.police')}</th>
+            <th scope="col">{t('licences.usage')}</th>
+            <th scope="col">{t('licences.auteurs')}</th>
+            <th scope="col">{t('licences.licence')}</th>
           </tr>
         </thead>
         <tbody>
           <tr>
-            <td>Amiri</td>
-            <td>Titres</td>
-            <td>The Amiri Project Authors</td>
+            <td>{t('licences.amiri')}</td>
+            <td>{t('licences.titres')}</td>
+            <td>{t('licences.theAmiriProjectAuthors')}</td>
             <td>
               <a href="/licenses/OFL-Amiri.txt" target="_blank" rel="noopener noreferrer">
-                SIL Open Font License 1.1
+                {t('licences.silOpenFontLicense11')}
               </a>
             </td>
           </tr>
           <tr>
-            <td>IBM Plex Sans Arabic</td>
-            <td>Texte</td>
-            <td>IBM Corp.</td>
+            <td>{t('licences.ibmPlexSansArabic')}</td>
+            <td>{t('licences.texte')}</td>
+            <td>{t('licences.ibmCorp')}</td>
             <td>
               <a href="/licenses/OFL-IBM-Plex-Sans-Arabic.txt" target="_blank" rel="noopener noreferrer">
-                SIL Open Font License 1.1
+                {t('licences.silOpenFontLicense11')}
               </a>
             </td>
           </tr>
         </tbody>
       </Table>
 
-      <h2>Images</h2>
+      <h2>{t('licences.images')}</h2>
       <ul>
         <li>
-          <strong>Logo DOP</strong> : créé par l'équipe du projet avec un outil de génération d'images par IA, puis redessiné
-          en SVG. À compléter avant publication : nom de l'outil et vérification que ses conditions d'utilisation autorisent
-          l'usage prévu.
+          {riche(t('licences.logoDopCreeParLEquipe'), [(c) => <strong>{c}</strong>])}
         </li>
         <li>
-          <strong>Motifs en étoile à huit branches (zellige) et icônes</strong> : dessinés pour le projet, sous la licence du
-          projet.
+          {riche(t('licences.motifsEnEtoileAHuitBranches'), [(c) => <strong>{c}</strong>])}
         </li>
-        <li>Le site n'utilise aucune photographie ni image de tiers.</li>
+        <li>{t('licences.leSiteNUtiliseAucunePhotographie')}</li>
       </ul>
 
-      <h2>Bibliothèques</h2>
+      <h2>{t('licences.bibliotheques')}</h2>
       <p>
-        L'interface est construite avec React (licence MIT), embarqué dans le site. Les outils de développement (Vite,
-        TypeScript) ne sont pas distribués avec le site.
+        {t('licences.lInterfaceEstConstruiteAvecReact')}
       </p>
     </LegalPage>
   )

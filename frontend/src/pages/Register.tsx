@@ -5,6 +5,7 @@ import { register } from '../api/endpoints'
 import { ApiError } from '../api/errors'
 import { Alert, Banner, Breadcrumb, Button, Card, CheckboxField, Field, Input } from '../design-system'
 import type { LoginState } from './Login'
+import { riche, useT } from '../i18n'
 
 interface FormErrors {
   email?: string
@@ -17,6 +18,7 @@ interface FormErrors {
 // Inscription (S42) : POST /auth/register puis page de connexion. Données demandées : uniquement l'e-mail et le
 // mot de passe (minimisation). Aucune date de naissance : l'âge s'atteste par une case à cocher.
 function Register() {
+  const t = useT()
   const navigate = useNavigate()
   const [errors, setErrors] = useState<FormErrors>({})
   const [serverError, setServerError] = useState<string | null>(null)
@@ -29,11 +31,11 @@ function Register() {
     const password = String(form.get('password') ?? '')
     const confirm = String(form.get('confirm') ?? '')
     const next: FormErrors = {}
-    if (!/^\S+@\S+\.\S+$/.test(email)) next.email = 'Saisissez une adresse e-mail valide.'
-    if (password.length < 8 || password.length > 72) next.password = 'Le mot de passe doit contenir entre 8 et 72 caractères.'
-    if (confirm !== password) next.confirm = 'Les deux mots de passe ne correspondent pas.'
-    if (form.get('age') !== 'on') next.age = 'Ce service est réservé aux personnes de 18 ans ou plus.'
-    if (form.get('terms') !== 'on') next.terms = 'Vous devez accepter les conditions et la politique de confidentialité pour créer un compte.'
+    if (!/^\S+@\S+\.\S+$/.test(email)) next.email = t('inscription.saisissezUneAdresseEMailValide')
+    if (password.length < 8 || password.length > 72) next.password = t('inscription.leMotDePasseDoitContenir')
+    if (confirm !== password) next.confirm = t('inscription.lesDeuxMotsDePasseNe')
+    if (form.get('age') !== 'on') next.age = t('inscription.ceServiceEstReserveAuxPersonnes')
+    if (form.get('terms') !== 'on') next.terms = t('inscription.vousDevezAccepterLesConditionsEt')
     setErrors(next)
     if (Object.keys(next).length > 0) return
     setSending(true)
@@ -43,55 +45,47 @@ function Register() {
       const state: LoginState = { inscrit: email.trim().toLowerCase() }
       navigate('/connexion', { state })
     } catch (error) {
-      setServerError(error instanceof ApiError ? error.message : "Inscription impossible pour le moment. Réessayez.")
+      setServerError(error instanceof ApiError ? error.message : t('inscription.inscriptionImpossiblePourLeMoment'))
       setSending(false)
     }
   }
 
   return (
     <>
-      <Breadcrumb items={[{ label: 'Accueil', href: '#/' }, { label: 'Créer un compte' }]} />
-      <Banner title="Créer un compte" subtitle="Inscrivez-vous pour accéder à votre espace" />
+      <Breadcrumb items={[{ label: t('navigation.accueil'), href: '#/' }, { label: t('inscription.creerUnCompte') }]} />
+      <Banner title={t('inscription.creerUnCompte')} subtitle={t('inscription.inscrivezVousPourAccederAVotre')} />
       <main className="ds-container" style={{ maxWidth: '34rem' }}>
         <Card>
-          <p>Nous ne demandons que votre adresse e-mail et un mot de passe.</p>
+          <p>{t('inscription.nousNeDemandonsQueVotreAdresse')}</p>
           <form onSubmit={handleSubmit} noValidate>
-            <Field label="Adresse e-mail" error={errors.email}>
+            <Field label={t('inscription.adresseEMail')} error={errors.email}>
               <Input name="email" type="email" autoComplete="email" />
             </Field>
-            <Field label="Mot de passe" help="Entre 8 et 72 caractères." error={errors.password}>
+            <Field label={t('inscription.motDePasse')} help={t('inscription.entre8Et72Caracteres')} error={errors.password}>
               <Input name="password" type="password" autoComplete="new-password" />
             </Field>
-            <Field label="Confirmation du mot de passe" error={errors.confirm}>
+            <Field label={t('inscription.confirmationDuMotDePasse')} error={errors.confirm}>
               <Input name="confirm" type="password" autoComplete="new-password" />
             </Field>
 
-            <CheckboxField name="age" label="Je confirme avoir 18 ans ou plus." error={errors.age} />
+            <CheckboxField name="age" label={t('inscription.jeConfirmeAvoir18AnsOu')} error={errors.age} />
             <CheckboxField
               name="terms"
               error={errors.terms}
               label={
                 <>
-                  J'ai lu et j'accepte les{' '}
-                  <a href="#/conditions" target="_blank" rel="noopener noreferrer">
-                    conditions d'utilisation
-                  </a>{' '}
-                  et la{' '}
-                  <a href="#/confidentialite" target="_blank" rel="noopener noreferrer">
-                    politique de confidentialité
-                  </a>
-                  .
+                  {riche(t('inscription.jAiLuEtJAccepte'), [(c) => <a href="#/conditions" target="_blank" rel="noopener noreferrer">{c}</a>, (c) => <a href="#/confidentialite" target="_blank" rel="noopener noreferrer">{c}</a>])}
                 </>
               }
             />
-            <CheckboxField name="emails" label="Je souhaite recevoir des rappels d'échéance par e-mail (facultatif, désabonnement possible à tout moment)." />
+            <CheckboxField name="emails" label={t('inscription.jeSouhaiteRecevoirDesRappelsD')} />
 
             <Button type="submit" disabled={sending}>
-              {sending ? 'Création du compte…' : 'Créer mon compte'}
+              {sending ? t('inscription.creationDuCompte') : t('inscription.creerMonCompte')}
             </Button>
           </form>
           <p style={{ marginTop: 'var(--space-4)', marginBottom: 0 }}>
-            Déjà inscrit ? <a href="#/connexion">Se connecter</a>
+            {riche(t('inscription.dejaInscritSeConnecter'), [(c) => <a href="#/connexion">{c}</a>])}
           </p>
         </Card>
         {serverError && (

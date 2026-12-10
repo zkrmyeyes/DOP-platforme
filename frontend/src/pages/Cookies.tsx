@@ -1,62 +1,63 @@
 import { Button, Table } from '../design-system'
 import { useConsent } from '../consent'
 import { LegalPage } from './LegalPage'
+import { riche, useT } from '../i18n'
 
 function Cookies() {
+  const t = useT()
   const consent = useConsent()
   const status =
     consent.choice === 'accepted'
-      ? 'Vous avez accepté la mémorisation de vos préférences d\'affichage.'
+      ? t('cookies.choixAccepte')
       : consent.choice === 'refused'
-        ? 'Vous avez refusé la mémorisation de vos préférences d\'affichage.'
-        : 'Vous n\'avez pas encore fait de choix.'
+        ? t('cookies.choixRefuse')
+        : t('cookies.aucunChoix')
 
   return (
-    <LegalPage title="Politique de cookies" subtitle="Ce que le site garde sur votre appareil">
+    <LegalPage title={t('cookies.politiqueDeCookies')} subtitle={t('cookies.ceQueLeSiteGardeSur')}>
       <p>
-        Ce site n'utilise <strong>aucun cookie publicitaire, aucune mesure d'audience et aucun service tiers</strong>. Il
-        garde seulement quelques informations dans votre navigateur, listées ci-dessous.
+        {riche(t('cookies.ceSiteNUtiliseAucunCookie'), [(c) => <strong>{c}</strong>])}
       </p>
 
-      <Table caption="Informations conservées sur votre appareil">
+      <Table caption={t('cookies.informationsConserveesSurVotreAppareil')}>
         <thead>
           <tr>
-            <th scope="col">Nom</th>
-            <th scope="col">À quoi ça sert</th>
-            <th scope="col">Catégorie</th>
-            <th scope="col">Durée</th>
-            <th scope="col">Votre accord</th>
+            <th scope="col">{t('cookies.nom')}</th>
+            <th scope="col">{t('cookies.aQuoiCaSert')}</th>
+            <th scope="col">{t('cookies.categorie')}</th>
+            <th scope="col">{t('cookies.duree')}</th>
+            <th scope="col">{t('cookies.votreAccord')}</th>
           </tr>
         </thead>
         <tbody>
           <tr>
-            <td>dop.consent</td>
-            <td>Retenir votre choix sur cette page</td>
-            <td>Essentiel</td>
-            <td>Jusqu'à ce que vous l'effaciez</td>
-            <td>Non requis</td>
+            <td>{t('cookies.dopConsent')}</td>
+            <td>{t('cookies.retenirVotreChoixSurCettePage')}</td>
+            <td>{t('cookies.essentiel')}</td>
+            <td>{t('cookies.jusquACeQueVousL')}</td>
+            <td>{t('cookies.nonRequis')}</td>
           </tr>
           <tr>
-            <td>Jeton de connexion</td>
-            <td>Vous garder connecté pendant votre session</td>
-            <td>Essentiel</td>
-            <td>En mémoire, 15 minutes, effacé à la fermeture de l'onglet</td>
-            <td>Non requis</td>
+            <td>{t('cookies.jetonDeConnexion')}</td>
+            <td>{t('cookies.vousGarderConnectePendantVotreSession')}</td>
+            <td>{t('cookies.essentiel')}</td>
+            <td>{t('cookies.enMemoire15MinutesEffaceA')}</td>
+            <td>{t('cookies.nonRequis')}</td>
           </tr>
           <tr>
-            <td>dop.accessibility</td>
-            <td>Retenir la taille du texte et le contraste choisis</td>
-            <td>Préférence</td>
-            <td>Jusqu'à ce que vous l'effaciez</td>
-            <td>Requis</td>
+            <td>{t('cookies.dopAccessibility')}</td>
+            <td>{t('cookies.retenirLaTailleDuTexteEt')}</td>
+            <td>{t('cookies.preference')}</td>
+            <td>{t('cookies.jusquACeQueVousL')}</td>
+            <td>{t('cookies.requis')}</td>
           </tr>
         </tbody>
       </Table>
 
-      <h2>Votre choix</h2>
+      <h2>{t('cookies.votreChoix')}</h2>
       <p>{status}</p>
       <Button variant="secondary" onClick={consent.reopen}>
-        Modifier mon choix
+        {t('cookies.modifierMonChoix')}
       </Button>
     </LegalPage>
   )

@@ -466,6 +466,10 @@ a.ds-tile:hover {
 
 /* ----- Table ----- */
 .ds-table-wrap {
+  /* S85 : bloc conteneur des éléments positionnés du tableau (textes réservés aux lecteurs d'écran), sinon ils
+     dépassent du cadre qui défile et élargissent toute la page sur petit écran */
+  position: relative;
+  max-width: 100%;
   overflow-x: auto;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
@@ -485,6 +489,11 @@ a.ds-tile:hover {
   padding: var(--space-3) var(--space-4);
   border-top: 1px solid var(--color-border);
   text-align: start;
+}
+/* S85 : en arabe, chaque cellule prend le sens de son contenu (montant, date, courriel ou texte français restent
+   lisibles de gauche à droite, « 1 250 000,00 MAD » et non « MAD 00,000 250 1 ») */
+[dir='rtl'] .ds-table td {
+  unicode-bidi: plaintext;
 }
 .ds-table thead th {
   background: var(--color-surface);

@@ -12,35 +12,36 @@ import type { Garde } from './SectionGenerale'
 import { SectionPieces } from './SectionPieces'
 import { SectionSoumission } from './SectionSoumission'
 import { SECTION_FAMILLE, SECTION_IMMOBILIERS, SECTION_MOBILIERS, SECTION_REVENUS } from './sections'
+import { useT } from '../../i18n'
+import type { Cle } from '../../i18n'
 
 // Formulaire de déclaration en plusieurs étapes (S44, S45). Chaque étape enregistre ses données sur le serveur :
 // le brouillon se reprend plus tard depuis « Mes déclarations ». On ne passe à l'étape suivante qu'avec les champs
 // obligatoires remplis et aucun élément laissé en cours de saisie.
-export const ETAPES = [
-  'Informations générales',
-  'Biens immobiliers',
-  'Biens mobiliers',
-  'Revenus',
-  'Conjoint et enfants',
-  'Pièces justificatives',
-  'Vérification et soumission',
-] as const
-
-const SAISIE_EN_COURS = "Enregistrez ou annulez l'élément en cours de saisie avant de changer d'étape."
+export const ETAPES: readonly Cle[] = [
+  'formulaireDeclaration.etapeGenerale',
+  'formulaireDeclaration.etapeImmobiliers',
+  'formulaireDeclaration.etapeMobiliers',
+  'formulaireDeclaration.etapeRevenus',
+  'formulaireDeclaration.etapeFamille',
+  'formulaireDeclaration.etapePieces',
+  'formulaireDeclaration.etapeSoumission',
+]
 
 function FormulaireDeclaration() {
+  const t = useT()
   const id = Number(useParams().id)
   const chargement = useApi(() => lireDeclaration(id), [id])
   return (
     <>
       <Breadcrumb
         items={[
-          { label: 'Accueil', href: '#/' },
-          { label: 'Mes déclarations', href: '#/declarations' },
-          { label: 'Déclaration' },
+          { label: t('navigation.accueil'), href: '#/' },
+          { label: t('formulaireDeclaration.mesDeclarations'), href: '#/declarations' },
+          { label: t('formulaireDeclaration.declaration') },
         ]}
       />
-      <Chargement etat={chargement} recharger={chargement.recharger} libelle="Chargement de la déclaration…">
+      <Chargement etat={chargement} recharger={chargement.recharger} libelle={t('formulaireDeclaration.chargementDeLaDeclaration')}>
         {(declaration) => <Etapes initiale={declaration} />}
       </Chargement>
     </>
@@ -48,6 +49,7 @@ function FormulaireDeclaration() {
 }
 
 function Etapes({ initiale }: { initiale: DeclarationResponse }) {
+  const t = useT()
   const [declaration, setDeclaration] = useState(initiale)
   const [etape, setEtape] = useState(0)
   const [alerte, setAlerte] = useState<string | null>(null)
@@ -62,12 +64,12 @@ function Etapes({ initiale }: { initiale: DeclarationResponse }) {
     if (cible === etape) return
     if (cible > etape) {
       if (saisieEnCours) {
-        setAlerte(SAISIE_EN_COURS)
+        setAlerte(t('formulaireDeclaration.saisieEnCours'))
         return
       }
       if (!(await gardeRef.current())) return
     } else if (saisieEnCours) {
-      setAlerte(SAISIE_EN_COURS)
+      setAlerte(t('formulaireDeclaration.saisieEnCours'))
       return
     }
     setAlerte(null)
@@ -101,17 +103,23 @@ function Etapes({ initiale }: { initiale: DeclarationResponse }) {
   return (
     <>
       <Banner
-        title={TYPE_LABELS[declaration.type]}
-        subtitle={`${STATUT_DECLARATION_LABELS[declaration.statut]}${declaration.anneeReference ? ` · année ${declaration.anneeReference}` : ''}${declaration.numeroDepot ? ` · n° ${declaration.numeroDepot}` : ''}`}
+        title={t(TYPE_LABELS[declaration.type])}
+        subtitle={[
+          t(STATUT_DECLARATION_LABELS[declaration.statut]),
+          declaration.anneeReference ? t('formulaireDeclaration.anneeReference', { annee: declaration.anneeReference }) : null,
+          declaration.numeroDepot ? t('formulaireDeclaration.numeroDepot', { numero: declaration.numeroDepot }) : null,
+        ]
+          .filter(Boolean)
+          .join(' · ')}
       />
       <main className="ds-container dop-formulaire">
-        <nav aria-label="Étapes de la déclaration">
+        <nav aria-label={t('formulaireDeclaration.etapesDeLaDeclaration')}>
           <ol className="dop-stepper">
             {ETAPES.map((libelle, i) => (
               <li key={libelle} className={i < etape ? 'dop-stepper__done' : undefined}>
                 <button type="button" aria-current={i === etape ? 'step' : undefined} onClick={() => void allerA(i)}>
                   <span className="dop-stepper__num">{i + 1}</span>
-                  <span>{libelle}</span>
+                  <span>{t(libelle)}</span>
                 </button>
               </li>
             ))}
@@ -119,20 +127,20 @@ function Etapes({ initiale }: { initiale: DeclarationResponse }) {
         </nav>
         <Card>
           <h2 ref={titre} tabIndex={-1} className="dop-etape-titre">
-            Étape {etape + 1} sur {ETAPES.length} : {ETAPES[etape]}
+            {t('formulaireDeclaration.etapeSurTitre', { numero: etape + 1, nombre: ETAPES.length, titre: t(ETAPES[etape]) })}
           </h2>
           {lectureSeule && etape < ETAPES.length - 1 && (
-            <Alert tone="info">Déclaration déposée : consultation seulement.</Alert>
+            <Alert tone="info">{t('formulaireDeclaration.declarationDeposeeConsultationSeulement')}</Alert>
           )}
           {alerte && <Alert tone="warning">{alerte}</Alert>}
           {section}
           <div className="ds-actions dop-etape-nav">
             {etape > 0 && (
               <Button variant="secondary" onClick={() => void allerA(etape - 1)}>
-                Étape précédente
+                {t('formulaireDeclaration.etapePrecedente')}
               </Button>
             )}
-            {etape < ETAPES.length - 1 && <Button onClick={() => void allerA(etape + 1)}>Étape suivante</Button>}
+            {etape < ETAPES.length - 1 && <Button onClick={() => void allerA(etape + 1)}>{t('formulaireDeclaration.etapeSuivante')}</Button>}
           </div>
         </Card>
       </main>

@@ -5,10 +5,12 @@ import { reinitialiserMotDePasse } from '../api/endpoints'
 import { ApiError } from '../api/errors'
 import { Alert, Banner, Breadcrumb, Button, Card, Field, Input } from '../design-system'
 import type { LoginState } from './Login'
+import { riche, useT } from '../i18n'
 
 // S68 : nouveau mot de passe avec le lien reçu par courriel (#/reinitialisation?jeton=...). Le jeton est dans la
 // partie « # » de l'adresse : il n'est jamais envoyé au serveur web, seulement à l'API dans le corps de la requête.
 function Reinitialisation() {
+  const t = useT()
   const [params] = useSearchParams()
   const jeton = params.get('jeton') ?? ''
   const navigate = useNavigate()
@@ -22,8 +24,8 @@ function Reinitialisation() {
     const nouveau = String(form.get('nouveau') ?? '')
     const confirmation = String(form.get('confirmation') ?? '')
     const suivantes = {
-      nouveau: nouveau.length < 8 ? 'Au moins 8 caractères.' : nouveau.length > 72 ? '72 caractères au plus.' : undefined,
-      confirmation: confirmation !== nouveau ? 'Les deux mots de passe ne sont pas identiques.' : undefined,
+      nouveau: nouveau.length < 8 ? t('reinitialisation.auMoins8Caracteres') : nouveau.length > 72 ? t('reinitialisation.n72CaracteresAuPlus') : undefined,
+      confirmation: confirmation !== nouveau ? t('reinitialisation.lesDeuxMotsDePasseNe') : undefined,
     }
     setErreurs(suivantes)
     if (suivantes.nouveau || suivantes.confirmation) return
@@ -34,36 +36,36 @@ function Reinitialisation() {
       const state: LoginState = { reinitialise: true }
       navigate('/connexion', { state, replace: true })
     } catch (error) {
-      setRefus(error instanceof ApiError ? error.message : 'Réinitialisation impossible pour le moment. Réessayez.')
+      setRefus(error instanceof ApiError ? error.message : t('reinitialisation.reinitialisationImpossiblePourLeMoment'))
       setEnvoi(false)
     }
   }
 
   return (
     <>
-      <Breadcrumb items={[{ label: 'Accueil', href: '#/' }, { label: 'Nouveau mot de passe' }]} />
-      <Banner title="Choisir un nouveau mot de passe" subtitle="Lien reçu par courriel, valable 30 minutes" />
+      <Breadcrumb items={[{ label: t('navigation.accueil'), href: '#/' }, { label: t('reinitialisation.nouveauMotDePasse') }]} />
+      <Banner title={t('reinitialisation.choisirUnNouveauMotDePasse')} subtitle={t('reinitialisation.lienRecuParCourrielValable30')} />
       <main className="ds-container" style={{ maxWidth: '34rem' }}>
         <Card>
           {jeton.length < 32 ? (
-            <Alert tone="danger" title="Lien incomplet">
-              Ouvrez le lien complet reçu par courriel, ou <a href="#/mot-de-passe-oublie">faites une nouvelle demande</a>.
+            <Alert tone="danger" title={t('reinitialisation.lienIncomplet')}>
+              {riche(t('reinitialisation.ouvrezLeLienCompletRecuPar'), [(c) => <a href="#/mot-de-passe-oublie">{c}</a>])}
             </Alert>
           ) : (
             <form onSubmit={(e) => void soumettre(e)} noValidate>
               {refus && (
                 <Alert tone="danger">
-                  {refus} <a href="#/mot-de-passe-oublie">Nouvelle demande</a>
+                  {refus} <a href="#/mot-de-passe-oublie">{t('reinitialisation.nouvelleDemande')}</a>
                 </Alert>
               )}
-              <Field label="Nouveau mot de passe" help="8 à 72 caractères, différent de l'ancien." error={erreurs.nouveau}>
+              <Field label={t('reinitialisation.nouveauMotDePasse')} help={t('reinitialisation.n8A72CaracteresDifferentDe')} error={erreurs.nouveau}>
                 <Input name="nouveau" type="password" autoComplete="new-password" />
               </Field>
-              <Field label="Confirmer le mot de passe" error={erreurs.confirmation}>
+              <Field label={t('reinitialisation.confirmerLeMotDePasse')} error={erreurs.confirmation}>
                 <Input name="confirmation" type="password" autoComplete="new-password" />
               </Field>
               <Button type="submit" disabled={envoi}>
-                {envoi ? 'Enregistrement…' : 'Enregistrer le mot de passe'}
+                {envoi ? t('reinitialisation.enregistrement') : t('reinitialisation.enregistrerLeMotDePasse')}
               </Button>
             </form>
           )}

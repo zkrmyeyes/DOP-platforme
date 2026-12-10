@@ -6,6 +6,7 @@ import type { DeclarationResponse, UpdateBrouillonRequest } from '../../api/type
 import { Alert, Button, Field, Input } from '../../design-system'
 import { formatDate, formatDateHeure } from '../../format'
 import { TYPE_LABELS } from './libelles'
+import { useT } from '../../i18n'
 
 /** Vérification avant de quitter une étape : true si l'on peut passer à la suivante. */
 export type Garde = () => Promise<boolean>
@@ -25,6 +26,7 @@ export function SectionGenerale({
   onEnregistree: (d: DeclarationResponse) => void
   gardeRef: MutableRefObject<Garde>
 }) {
+  const t = useT()
   const [annee, setAnnee] = useState(declaration.anneeReference?.toString() ?? '')
   const [observations, setObservations] = useState(declaration.observations ?? '')
   const [dateCessation, setDateCessation] = useState(declaration.dateCessation ?? '')
@@ -36,11 +38,11 @@ export function SectionGenerale({
   function verifier() {
     const suivantes: typeof erreurs = {}
     const n = Number(annee)
-    if (!annee.trim()) suivantes.annee = "L'année de référence est obligatoire."
+    if (!annee.trim()) suivantes.annee = t('sectionGenerale.lAnneeDeReferenceEstObligatoire')
     else if (!Number.isInteger(n) || n < ANNEE_MIN || n > ANNEE_MAX)
-      suivantes.annee = `Saisissez une année entre ${ANNEE_MIN} et ${ANNEE_MAX}.`
-    if (cessation && !dateCessation) suivantes.dateCessation = 'La date de cessation de fonctions est obligatoire.'
-    if (observations.length > 2000) suivantes.observations = '2000 caractères maximum.'
+      suivantes.annee = t('sectionGenerale.saisissezUneAnneeEntreEt', { ANNEE_MIN, ANNEE_MAX })
+    if (cessation && !dateCessation) suivantes.dateCessation = t('sectionGenerale.laDateDeCessationDeFonctions')
+    if (observations.length > 2000) suivantes.observations = t('sectionGenerale.n2000CaracteresMaximum')
     setErreurs(suivantes)
     return Object.keys(suivantes).length === 0
   }
@@ -64,17 +66,17 @@ export function SectionGenerale({
     }
     try {
       onEnregistree(await sauvegarderBrouillon(declaration.id, donnees))
-      setMessage({ ton: 'success', texte: 'Brouillon enregistré.' })
+      setMessage({ ton: 'success', texte: t('sectionGenerale.brouillonEnregistre') })
       return true
     } catch (error) {
       const conflit = error instanceof ApiError && error.status === 409
       setMessage({
         ton: 'danger',
         texte: conflit
-          ? 'Cette déclaration a été modifiée ailleurs (autre onglet ou appareil). Rechargez la page pour reprendre la dernière version.'
+          ? t('sectionGenerale.cetteDeclarationAEteModifieeAilleurs')
           : error instanceof ApiError
             ? error.message
-            : 'Enregistrement impossible. Réessayez.',
+            : t('sectionGenerale.enregistrementImpossibleReessayez'),
       })
       return false
     } finally {
@@ -90,31 +92,31 @@ export function SectionGenerale({
   return (
     <>
       <dl className="dop-dl">
-        <dt>Type</dt>
-        <dd>{TYPE_LABELS[declaration.type]}</dd>
+        <dt>{t('sectionGenerale.type')}</dt>
+        <dd>{t(TYPE_LABELS[declaration.type])}</dd>
         {declaration.echeanceDepot && (
           <>
-            <dt>À déposer avant le</dt>
+            <dt>{t('sectionGenerale.aDeposerAvantLe')}</dt>
             <dd>{formatDate(declaration.echeanceDepot)}</dd>
           </>
         )}
-        <dt>Dernier enregistrement</dt>
+        <dt>{t('sectionGenerale.dernierEnregistrement')}</dt>
         <dd>{formatDateHeure(declaration.derniereSauvegarde ?? declaration.createdAt)}</dd>
       </dl>
       {message && <Alert tone={message.ton}>{message.texte}</Alert>}
       <Field
-        label="Année de référence"
-        help="Année des revenus déclarés (en général, l'année précédant la déclaration)."
+        label={t('sectionGenerale.anneeDeReference')}
+        help={t('sectionGenerale.anneeDesRevenusDeclaresEnGeneral')}
         error={erreurs.annee}
       >
         <Input inputMode="numeric" maxLength={4} value={annee} disabled={lectureSeule} onChange={(e) => setAnnee(e.target.value)} />
       </Field>
       {cessation && (
-        <Field label="Date de cessation de fonctions" error={erreurs.dateCessation}>
+        <Field label={t('sectionGenerale.dateDeCessationDeFonctions')} error={erreurs.dateCessation}>
           <Input type="date" value={dateCessation} disabled={lectureSeule} onChange={(e) => setDateCessation(e.target.value)} />
         </Field>
       )}
-      <Field label="Observations (facultatif)" help="2000 caractères au plus." error={erreurs.observations}>
+      <Field label={t('sectionGenerale.observationsFacultatif')} help={t('sectionGenerale.n2000CaracteresAuPlus')} error={erreurs.observations}>
         <textarea
           className="ds-input dop-textarea"
           rows={4}
@@ -127,7 +129,7 @@ export function SectionGenerale({
       {!lectureSeule && (
         <div className="ds-actions">
           <Button variant="secondary" disabled={envoi} onClick={() => void enregistrer()}>
-            {envoi ? 'Enregistrement…' : 'Enregistrer le brouillon'}
+            {envoi ? t('sectionGenerale.enregistrement') : t('sectionGenerale.enregistrerLeBrouillon')}
           </Button>
         </div>
       )}

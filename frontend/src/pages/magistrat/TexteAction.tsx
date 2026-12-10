@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import { ApiError } from '../../api/errors'
 import type { DossierResponse } from '../../api/types'
 import { Alert, Button, Field, Modal } from '../../design-system'
+import { useT } from '../../i18n'
 
 // Action du magistrat accompagnée d'un texte (observation, motif de clôture ou de transmission au parquet) :
 // longueur vérifiée avant l'envoi, confirmation pour une action définitive, message du serveur en cas de refus.
@@ -26,6 +27,7 @@ export function TexteAction({
   executer: (texte: string) => Promise<DossierResponse>
   onFait: (d: DossierResponse) => void
 }) {
+  const t = useT()
   const [texte, setTexte] = useState('')
   const [erreur, setErreur] = useState<string | undefined>()
   const [refus, setRefus] = useState<string | null>(null)
@@ -35,8 +37,8 @@ export function TexteAction({
   function verifier(e: FormEvent) {
     e.preventDefault()
     const propre = texte.trim()
-    if (propre.length < 3) return setErreur('Saisissez au moins 3 caractères.')
-    if (propre.length > max) return setErreur(`${max} caractères maximum.`)
+    if (propre.length < 3) return setErreur(t('texteAction.saisissezAuMoins3Caracteres'))
+    if (propre.length > max) return setErreur(t('texteAction.caracteresMaximum', { max }))
     setErreur(undefined)
     if (confirmation) setAConfirmer(true)
     else void envoyer()
@@ -49,7 +51,7 @@ export function TexteAction({
       onFait(await executer(texte.trim()))
       setTexte('')
     } catch (error) {
-      setRefus(error instanceof ApiError ? error.message : 'Action impossible. Réessayez.')
+      setRefus(error instanceof ApiError ? error.message : t('texteAction.actionImpossibleReessayez'))
     } finally {
       setEnvoi(false)
       setAConfirmer(false)
@@ -65,7 +67,7 @@ export function TexteAction({
       </Field>
       <div className="ds-actions">
         <Button type="submit" disabled={envoi}>
-          {envoi ? 'Envoi…' : bouton}
+          {envoi ? t('texteAction.envoi') : bouton}
         </Button>
       </div>
       {confirmation && (
@@ -76,10 +78,10 @@ export function TexteAction({
           footer={
             <>
               <Button variant="secondary" onClick={() => setAConfirmer(false)} disabled={envoi}>
-                Annuler
+                {t('texteAction.annuler')}
               </Button>
               <Button onClick={() => void envoyer()} disabled={envoi}>
-                {envoi ? 'Envoi…' : 'Confirmer'}
+                {envoi ? t('texteAction.envoi') : t('texteAction.confirmer')}
               </Button>
             </>
           }
