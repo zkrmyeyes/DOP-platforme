@@ -99,9 +99,57 @@ docker build -t dop/auth-service auth-service
 
 ## Conventions de travail
 
-- Branches : `main` (stable), `develop`, puis `feature/DOP-<n°ticket Jira>-description`.
-- Commits : préfixer par la clé Jira, ex. `DOP-12 ajoute le module auth-service` (le lien avec Jira se fait automatiquement).
+- Branches : `main` (stable, alimentée uniquement par `develop`), `develop` (intégration), puis `feature/DODP-<n° Jira>-description` (ou `fix/`, `ci/`, `test/`), créées depuis `develop`.
+- Commits et titres de PR : préfixés par la clé Jira, ex. `DODP-69 : quality gates` (le lien avec Jira se fait automatiquement).
 - Aucun secret dans le dépôt (NF-04) : `.env` et clés sont ignorés par Git.
+
+## Règles de contribution et quality gates (S55)
+
+Tout changement arrive par une pull request : branche de travail vers `develop`, puis `develop` vers `main`. Personne ne pousse directement sur `main` ni sur `develop`, administrateurs compris.
+
+| Règle | `main` | `develop` |
+|---|---|---|
+| Pull request obligatoire | oui | oui |
+| Relecture | **au moins 1 relecture approuvée**, par une autre personne que l'auteur ; un nouveau push retire l'approbation | non exigée |
+| Pipeline verte | les 13 vérifications ci-dessous | les 13 vérifications ci-dessous |
+| Discussions de relecture résolues | oui | oui |
+| Méthode de fusion | commit de fusion (`develop` reste l'ancêtre de `main`) | squash ou commit de fusion |
+| Suppression de la branche, force-push | interdits | interdits |
+| Contournement | aucun | aucun |
+
+Le relecteur doit avoir l'accès en écriture au dépôt (*Settings > Collaborators*) : GitHub ne compte pas les autres approbations, et l'auteur d'une PR ne peut pas l'approuver. La relecture par le propriétaire désigné dans `CODEOWNERS` n'est pas imposée, pour que `main` ne dépende pas d'une seule personne ; elle s'active avec `require_code_owner_review` dans `.github/rulesets/main.json`.
+
+Ces règles sont des *rulesets* GitHub versionnés dans `.github/rulesets/` (`main.json`, `develop.json`). Pour les appliquer, ou vérifier qu'elles sont en place (GitHub CLI connecté avec les droits administrateur du dépôt) :
+
+```bash
+python3 scripts/regles-github.py verifier                 # lecture seule : écarts entre GitHub et les fichiers
+python3 scripts/regles-github.py appliquer --simulation   # aperçu, rien n'est envoyé
+python3 scripts/regles-github.py appliquer                # crée ou met à jour, puis vérifie
+```
+
+Sans Python : `gh api -X POST repos/<propriétaire>/<dépôt>/rulesets --input .github/rulesets/main.json` (de même pour `develop.json`), ou *Settings > Rules > Rulesets > New ruleset > Import a ruleset*.
+
+Vérifications exigées : nom exact du job GitHub Actions (seule l'application GitHub Actions peut fournir ces statuts) et seuil qui le fait échouer.
+
+| Vérification | Workflow | Échoue si |
+|---|---|---|
+| `Build and test (Java 21)` | `ci.yml` | compilation ou test JUnit en échec, dont la matrice RBAC/ABAC (S54) |
+| `Test scoring-service (Python 3.12)` | `ci.yml` | test pytest en échec |
+| `Test des scripts (Python 3.12)` | `ci.yml` | test des scripts en échec : données synthétiques, certificats TLS, règles de branche |
+| `Lint, tests, build, audit (Node 22)` | `frontend.yml` | erreur ou avertissement ESLint, test Vitest, erreur de types, `npm audit` HIGH ou CRITICAL |
+| `SonarCloud analysis (Java 21)` | `sonar.yml` | Quality Gate SonarCloud rouge (par défaut « Sonar way », sur le nouveau code : notes A en fiabilité, sécurité et maintenabilité, 100 % des hotspots de sécurité revus, couverture ≥ 80 %, duplication ≤ 3 %) |
+| `OWASP Dependency-Check` | `security-sca.yml` | dépendance touchée par une CVE de score CVSS ≥ 9 |
+| `Trivy - dependances (filesystem)` | `security-sca.yml` | vulnérabilité CRITICAL corrigée en amont dans une dépendance |
+| `Trivy - images de conteneurs` | `security-sca.yml` | vulnérabilité CRITICAL corrigée en amont dans une image |
+| `Gitleaks` | `secrets-scan.yml` | secret dans le code ou l'historique |
+| `Trivy config (Dockerfile, compose, K8s)` | `iac-scan.yml` | mauvaise configuration HIGH ou CRITICAL |
+| `Lint des workflows (actionlint)` | `iac-scan.yml` | erreur dans un workflow |
+| `Conftest (Dockerfile + compose)` | `compliance.yml` | règle `deny` des politiques `infra/policies` |
+| `Compose up, smoke test, infra check, ZAP` | `dast.yml` | stack qui ne démarre pas, test de fumée, TLS 1.3, résilience, données synthétiques, port ou conteneur root, **ou règle `FAIL` de `.zap/rules.tsv`** : plus de 40 règles passives de ZAP (en-têtes de sécurité, cookies, fuites d'information, contenu mixte, redirections) |
+
+Les seuils s'enchaînent : SonarCloud sur le code, puis SCA sur les dépendances et les images, puis ZAP sur l'application en marche.
+
+Toute exception passe par une PR relue, comme le reste : suppression de CVE datée et justifiée (`.github/dependency-check-suppressions.xml`), règle ZAP passée en `WARN` ou `IGNORE` avec sa raison dans `.zap/rules.tsv`, politique Conftest modifiée. `.github/` et `infra/` ont un propriétaire désigné (`CODEOWNERS`). Un test (`scripts/tests/test_regles_github.py`) vérifie que les vérifications exigées sont exactement les jobs lancés sur les pull requests : un job ajouté ou renommé sans mise à jour des rulesets fait échouer la CI au lieu de bloquer toutes les PR. Les PR de Dependabot visent `develop` ; elles ont besoin de `SONAR_TOKEN` et `NVD_API_KEY` dans les secrets Dependabot.
 
 ## Documents
 

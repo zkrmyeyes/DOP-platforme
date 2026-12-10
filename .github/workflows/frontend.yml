@@ -5,10 +5,10 @@ on:
     paths:
       - 'frontend/**'
       - '.github/workflows/frontend.yml'
+  # S55 : vérification requise sur main et develop, donc lancée sur toutes les pull requests. Avec un filtre de
+  # chemins, une PR qui ne touche pas au front n'aurait jamais ce statut et resterait bloquée.
   pull_request:
-    paths:
-      - 'frontend/**'
-      - '.github/workflows/frontend.yml'
+    branches: [main, develop]
 
 permissions:
   contents: read
