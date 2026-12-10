@@ -61,6 +61,10 @@ DB_URL=jdbc:postgresql://localhost:5432/auth DB_USER=auth DB_PASSWORD=... mvn -p
 curl http://localhost:8081/actuator/health
 ```
 
+Chaque conteneur a un healthcheck et redémarre seul s'il s'arrête ; un service arrêté ne bloque pas les autres, la
+gateway répond 503 pour ses seules routes (S58). `scripts/test-resilience.sh` provoque ces pannes (service, base,
+broker, cache) sur la plateforme lancée et vérifie que le reste répond, voir `docs/resilience.md`.
+
 ## scoring-service (Python)
 
 ```bash
@@ -86,4 +90,4 @@ docker build -t dop/auth-service auth-service
 
 ## Documents
 
-Voir `docs/` et le cahier des charges du projet, notamment `docs/workflow.md` (cycle de contrôle), `docs/parametres-legaux.md` (délais légaux modifiables), `docs/evenements.md` (RabbitMQ, journal d'audit), `docs/bases-de-donnees.md` (PostgreSQL et migrations Flyway, S59), `docs/securite.md` et `docs/rbac-abac.md` (matrice des accès et ses tests, S54).
+Voir `docs/` et le cahier des charges du projet, notamment `docs/workflow.md` (cycle de contrôle), `docs/parametres-legaux.md` (délais légaux modifiables), `docs/evenements.md` (RabbitMQ, journal d'audit), `docs/bases-de-donnees.md` (PostgreSQL et migrations Flyway, S59), `docs/resilience.md` (redémarrage indépendant des services et test de pannes, S58), `docs/securite.md` et `docs/rbac-abac.md` (matrice des accès et ses tests, S54).
