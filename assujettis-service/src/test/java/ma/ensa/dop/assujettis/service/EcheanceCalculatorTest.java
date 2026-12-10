@@ -11,30 +11,37 @@ import static org.assertj.core.api.Assertions.assertThat;
 class EcheanceCalculatorTest {
 
     @Test void declaration_is_entry_date_plus_3_months() {
-        assertThat(EcheanceCalculator.echeanceDeclaration(LocalDate.of(2026, 3, 15)))
+        assertThat(EcheanceCalculator.echeanceDeclaration(LocalDate.of(2026, 3, 15), 3))
             .isEqualTo(LocalDate.of(2026, 6, 15));
+    }
+
+    @Test void the_declaration_delay_is_a_parameter() {
+        assertThat(EcheanceCalculator.echeanceDeclaration(LocalDate.of(2026, 3, 15), 4))
+            .isEqualTo(LocalDate.of(2026, 7, 15));
+        assertThat(EcheanceCalculator.echeanceDeclaration(LocalDate.of(2026, 3, 15), 0))
+            .isEqualTo(LocalDate.of(2026, 3, 15));
     }
 
     @Test void declaration_handles_end_of_month() {
         // 31 janvier + 3 mois : avril n'a que 30 jours
-        assertThat(EcheanceCalculator.echeanceDeclaration(LocalDate.of(2026, 1, 31)))
+        assertThat(EcheanceCalculator.echeanceDeclaration(LocalDate.of(2026, 1, 31), 3))
             .isEqualTo(LocalDate.of(2026, 4, 30));
     }
 
     @Test void renewal_is_end_of_february_3_years_later() {
         // déclaration le 15/06/2026 -> renouvellement fin février 2029
-        assertThat(EcheanceCalculator.echeanceRenouvellement(LocalDate.of(2026, 3, 15)))
+        assertThat(EcheanceCalculator.echeanceRenouvellement(LocalDate.of(2026, 3, 15), 3))
             .isEqualTo(LocalDate.of(2029, 2, 28));
     }
 
     @Test void renewal_uses_29_february_on_leap_years() {
-        assertThat(EcheanceCalculator.echeanceRenouvellement(LocalDate.of(2025, 3, 1)))
+        assertThat(EcheanceCalculator.echeanceRenouvellement(LocalDate.of(2025, 3, 1), 3))
             .isEqualTo(LocalDate.of(2028, 2, 29));
     }
 
     @Test void renewal_follows_the_year_of_the_declaration_deadline() {
         // entrée 20/11/2026 -> déclaration 20/02/2027 -> renouvellement février 2030
-        assertThat(EcheanceCalculator.echeanceRenouvellement(LocalDate.of(2026, 11, 20)))
+        assertThat(EcheanceCalculator.echeanceRenouvellement(LocalDate.of(2026, 11, 20), 3))
             .isEqualTo(LocalDate.of(2030, 2, 28));
     }
 

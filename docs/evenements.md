@@ -55,13 +55,13 @@ Dans chaque service métier, le filtre `JournalAccesFilter` de `dop-commons` enr
 | Champ | Exemple | Sens |
 |---|---|---|
 | `actor`, `actorRole` | `sara@test.ma`, `DECLARANT` | qui (lu dans le JWT, jamais dans la requête) |
-| `action` | `CONSULTATION`, `CREATION`, `MODIFICATION`, `SUPPRESSION`, `SOUMISSION` | quoi |
+| `action` | `CONSULTATION`, `CREATION`, `MODIFICATION`, `SUPPRESSION`, `SOUMISSION`, `PARAMETRE_LEGAL`... | quoi |
 | `resource`, `details` | `/declarations/42`, `GET /declarations/{id}` | sur quoi (identifiants techniques uniquement) |
 | `occurredAt` | `2026-12-10T09:15:30.123Z` | quand |
 | `sourceIp` | `203.0.113.7` | d'où |
 | `outcome` | `200`, `403` | résultat (code HTTP) |
 
-**Aucun contenu métier** n'est transmis : ni corps de requête, ni réponse, ni paramètres. L'administrateur consulte le journal via `GET /audit/events` (filtres `actor` et `action`). Chaque entrée, contexte compris, est scellée dans la chaîne de hachages (`GET /audit/events/verify`).
+**Aucun contenu métier** n'est transmis : ni corps de requête, ni réponse, ni paramètres. Un contrôleur peut compléter `details` avec des valeurs non personnelles (attribut de requête `JournalAccesFilter.ATTRIBUT_DETAILS`) : c'est le cas d'un délai légal modifié (S73), journalisé avec l'ancienne et la nouvelle valeur. L'administrateur consulte le journal via `GET /audit/events` (filtres `actor` et `action`). Chaque entrée, contexte compris, est scellée dans la chaîne de hachages (`GET /audit/events/verify`).
 
 ### Adresse IP d'origine
 

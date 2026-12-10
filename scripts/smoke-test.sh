@@ -179,6 +179,19 @@ if [ -n "${ADMIN_TOKEN:-}" ]; then
     -H 'Content-Type: application/json' -d '{"motif":"Defaut de regularisation (test de fumee)"}')
   [ "$c" = 409 ] && ok "transmission au parquet refusee sans mise en demeure (409)" \
     || ko "transmission au parquet d'un dossier cloture : attendu 409, recu $c"
+
+  # 3g. Parametres legaux (S73) : lus par tout utilisateur connecte, modifiables par l'administrateur seul.
+  for p in assujettis declarations workflow; do
+    c=$(code "$BASE/$p/parametres-legaux" -H "Authorization: Bearer $TOKEN")
+    [ "$c" = 200 ] && ok "delais legaux lisibles ($p)" || ko "lecture des delais legaux de $p ($c)"
+  done
+  c=$(code -X PUT "$BASE/workflow/parametres-legaux/DELAI_REPONSE_OBSERVATION" -H "Authorization: Bearer $TOKEN" \
+    -H 'Content-Type: application/json' -d '{"valeur":1}')
+  [ "$c" = 403 ] && ok "un declarant ne modifie pas un delai legal (403)" || ko "modification d'un delai par un declarant : $c"
+  # Valeur inchangee (60 jours) : verifie l'ecriture par l'administrateur sans modifier le comportement.
+  c=$(code -X PUT "$BASE/workflow/parametres-legaux/DELAI_REPONSE_OBSERVATION" -H "Authorization: Bearer $ADMIN_TOKEN" \
+    -H 'Content-Type: application/json' -d '{"valeur":60}')
+  [ "$c" = 200 ] && ok "delai legal enregistre par l'administrateur (S73)" || ko "modification d'un delai par l'administrateur ($c)"
 else
   echo "INFO - compte administrateur absent : liste validee, depot, recepisse et dossier de suivi non verifies"
 fi

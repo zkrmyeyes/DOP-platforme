@@ -26,7 +26,7 @@ Le dossier ne contient que les références du dépôt (numéro, type, année, d
 
 ## Observations et réponses (S27, S28)
 
-- L'observation déclenche le **délai de réponse** : 60 jours par défaut (`dop.legal.delai-reponse-jours`, rendu modifiable par S73). L'échéance est une **date**, à l'heure du Maroc : émise le 10/12/2026, réponse attendue au plus tard le 08/02/2027. Le délai appliqué est conservé sur l'observation.
+- L'observation déclenche le **délai de réponse** : 60 jours par défaut, modifiable par l'administrateur (S73, `DELAI_REPONSE_OBSERVATION`). L'échéance est une **date**, à l'heure du Maroc : émise le 10/12/2026, réponse attendue au plus tard le 08/02/2027. Le délai appliqué est conservé sur l'observation.
 - L'annonce `dossier.observation.emise` (table d'envoi, même transaction) permet de prévenir le déclarant (S71). Elle ne contient ni le texte de l'observation ni l'identité du magistrat.
 - La réponse du déclarant est **horodatée**. Après l'échéance, elle reste acceptée mais est marquée `horsDelai`. Une observation ne reçoit qu'une réponse.
 - Observations et réponses sont chiffrées au repos (4000 caractères maximum chacune).
@@ -34,14 +34,14 @@ Le dossier ne contient que les références du dépôt (numéro, type, année, d
 ## Mise en demeure (S29) et transmission au parquet (S72)
 
 - Une **tâche planifiée** contrôle les délais chaque jour à 2 h, heure du Maroc (`dop.workflow.controle-delais.cron`, `-` pour la désactiver). Toute observation restée sans réponse **après** son échéance vaut mise en demeure : le jour de l'échéance, le déclarant est encore dans le délai.
-- Le dossier passe **Mise en demeure** (acteur `systeme` dans l'historique) et un **délai de régularisation** court : 60 jours par défaut (`dop.legal.delai-regularisation-jours`). Exemple : échéance le 08/02/2027, mise en demeure le 09/02/2027, régularisation attendue au plus tard le 10/04/2027.
+- Le dossier passe **Mise en demeure** (acteur `systeme` dans l'historique) et un **délai de régularisation** court : 60 jours par défaut, modifiable par l'administrateur (S73, `DELAI_REGULARISATION`). Exemple : échéance le 08/02/2027, mise en demeure le 09/02/2027, régularisation attendue au plus tard le 10/04/2027.
 - L'annonce `dossier.mise-en-demeure` (table d'envoi, même transaction) permet de prévenir le déclarant (S71). Comme pour l'observation, elle ne contient que des références et des dates. La mise en demeure est aussi tracée dans le journal d'audit (action `MISE_EN_DEMEURE`, acteur `systeme`).
 - Le contrôle est **idempotent** : un dossier n'est mis en demeure qu'une fois, et un contrôle manqué (service arrêté à 2 h) est rattrapé le lendemain. Chaque dossier est traité dans sa propre transaction ; si le déclarant répond au même moment, sa réponse l'emporte.
 - **Régularisation** : le déclarant répond à l'observation depuis son espace, comme en S28. Le dossier repasse « Réponse reçue » et l'historique indique si la régularisation est arrivée dans le délai de la mise en demeure. Une réponse tardive reste acceptée tant que le dossier n'est pas transmis au parquet.
 - **Transmission au parquet** : possible seulement pour un dossier **mis en demeure, sans régularisation**, à partir du lendemain de la date limite de régularisation (sinon 409 avec la date). Le magistrat donne un motif (chiffré au repos). Le statut est définitif, l'étape est historisée et l'accès est tracé dans l'audit (action `TRANSMISSION_PARQUET`).
 - Pendant la mise en demeure, le magistrat ne peut ni émettre une autre observation, ni clôturer le dossier (409).
 
-Le délai de réponse de 60 jours vient du backlog (S28, S29). Le backlog ne fixe pas le délai de régularisation après la mise en demeure : il vaut 60 jours par défaut, comme le délai de réponse, et reste **à confirmer**. Le rapport de la Cour des comptes sur ses activités non juridictionnelles cite des mises en demeure sans en donner le délai. Les deux délais seront modifiables par l'administrateur (S73).
+Le délai de réponse de 60 jours vient du backlog (S28, S29). Le backlog ne fixe pas le délai de régularisation après la mise en demeure : il vaut 60 jours par défaut, comme le délai de réponse, et reste **à confirmer**. Le rapport de la Cour des comptes sur ses activités non juridictionnelles cite des mises en demeure sans en donner le délai. L'administrateur modifie ces deux délais sans redéployer (S73, voir `docs/parametres-legaux.md`).
 
 Chaque changement de statut est **historisé** : ancien et nouveau statut, auteur (e-mail du magistrat, ou `systeme`), date.
 
