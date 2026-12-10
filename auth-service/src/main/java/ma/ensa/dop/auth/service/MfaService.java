@@ -116,6 +116,7 @@ public class MfaService {
     @Transactional(noRollbackFor = {MfaInvalidCodeException.class, MfaLockedException.class})
     public UserResponse verifyLogin(String mfaToken, String code) {
         User u = users.findByEmail(jwt.emailFromMfaToken(mfaToken))
+            .filter(User::isActif)                          // S48 : compte désactivé entre les deux étapes
             .orElseThrow(InvalidCredentialsException::new);
         MfaCredential c = creds.findForUpdate(u.getId())
             .filter(MfaCredential::isEnabled).orElseThrow(InvalidCredentialsException::new);
@@ -161,6 +162,7 @@ public class MfaService {
     }
 
     private User userFromEnrolementToken(String token) {
-        return users.findByEmail(jwt.emailFromEnrolementToken(token)).orElseThrow(InvalidCredentialsException::new);
+        return users.findByEmail(jwt.emailFromEnrolementToken(token)).filter(User::isActif)
+            .orElseThrow(InvalidCredentialsException::new);
     }
 }

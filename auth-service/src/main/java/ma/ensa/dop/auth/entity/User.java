@@ -21,6 +21,13 @@ public class User {
     @Enumerated(EnumType.STRING) @Column(nullable = false)
     private Role role;
 
+    // S48 : compte désactivé par un administrateur (connexion refusée) ; mot de passe provisoire à changer
+    @Column(nullable = false)
+    private boolean actif = true;
+
+    @Column(name = "mot_de_passe_provisoire", nullable = false)
+    private boolean motDePasseProvisoire;
+
     protected User() {}  // exigé par JPA
 
     @Enumerated(EnumType.STRING)
@@ -38,4 +45,13 @@ public class User {
     public String getPasswordHash() { return passwordHash; }
     public Role getRole() { return role; }
     public void setRole(Role role) { this.role = role; }
+
+    public boolean isActif() { return actif; }
+    public void setActif(boolean actif) { this.actif = actif; }
+    public boolean isMotDePasseProvisoire() { return motDePasseProvisoire; }
+
+    /** S48 - Compte créé par un administrateur : mot de passe à remplacer à la première connexion. */
+    public void definirMotDePasseProvisoire(String hash) { this.passwordHash = hash; this.motDePasseProvisoire = true; }
+
+    public void changerMotDePasse(String hash) { this.passwordHash = hash; this.motDePasseProvisoire = false; }
 }
