@@ -6,7 +6,12 @@ import type {
   BienImmobilier,
   BienMobilier,
   CreateDeclarationRequest,
+  DeclarationExamen,
   DeclarationResponse,
+  DossierResponse,
+  EtapeDossier,
+  PageDossiers,
+  StatutDossier,
   PieceResponse,
   Revenu,
   UpdateBrouillonRequest,
@@ -166,4 +171,51 @@ export function telechargerPiece(declarationId: number, pieceId: string) {
 /** Récépissé PDF signé du dépôt (S24), disponible dès la soumission. */
 export function telechargerRecepisse(declarationId: number) {
   return download(`/document/declarations/${declarationId}/recepisse`)
+}
+
+// ----- Espace magistrat (S46) : dossiers de son ressort, examen, observations, clôture, parquet -----
+
+export function listerDossiers(params: { statut?: StatutDossier; page?: number; taille?: number } = {}): Promise<PageDossiers> {
+  const query = new URLSearchParams()
+  if (params.statut) query.set('statut', params.statut)
+  query.set('page', String(params.page ?? 0))
+  query.set('taille', String(params.taille ?? 20))
+  return request<PageDossiers>(`/workflow/dossiers?${query.toString()}`)
+}
+
+export function lireDossier(id: number): Promise<DossierResponse> {
+  return request<DossierResponse>(`/workflow/dossiers/${id}`)
+}
+
+export function historiqueDossier(id: number): Promise<EtapeDossier[]> {
+  return request<EtapeDossier[]>(`/workflow/dossiers/${id}/historique`)
+}
+
+export function ouvrirExamen(id: number): Promise<DossierResponse> {
+  return request<DossierResponse>(`/workflow/dossiers/${id}/examen`, { method: 'POST' })
+}
+
+export function emettreObservation(id: number, texte: string): Promise<DossierResponse> {
+  return request<DossierResponse>(`/workflow/dossiers/${id}/observations`, { method: 'POST', body: { texte } })
+}
+
+export function cloturerDossier(id: number, motif: string): Promise<DossierResponse> {
+  return request<DossierResponse>(`/workflow/dossiers/${id}/cloture`, { method: 'POST', body: { motif } })
+}
+
+export function transmettreAuParquet(id: number, motif: string): Promise<DossierResponse> {
+  return request<DossierResponse>(`/workflow/dossiers/${id}/transmission-parquet`, { method: 'POST', body: { motif } })
+}
+
+/** Déclaration déposée complète, pour le magistrat de son ressort (404 sinon). */
+export function lireDeclarationEnExamen(declarationId: number): Promise<DeclarationExamen> {
+  return request<DeclarationExamen>(`/declarations/examen/${declarationId}`)
+}
+
+export function listerPiecesEnExamen(declarationId: number): Promise<PieceResponse[]> {
+  return request<PieceResponse[]>(`/document/examen/declarations/${declarationId}/pieces`)
+}
+
+export function telechargerPieceEnExamen(declarationId: number, pieceId: string) {
+  return download(`/document/examen/declarations/${declarationId}/pieces/${encodeURIComponent(pieceId)}`)
 }

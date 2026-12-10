@@ -50,6 +50,13 @@ const routes = [
             ],
           },
           {
+            element: <EspaceProtege roles={['MAGISTRAT']} />,
+            children: [
+              { path: 'dossiers', lazy: page(() => import('./pages/magistrat/Dossiers')) },
+              { path: 'dossiers/:id', lazy: page(() => import('./pages/magistrat/DossierDetail')) },
+            ],
+          },
+          {
             element: <EspaceProtege roles={['AUTORITE_TUTELLE']} />,
             children: [{ path: 'assujettis', lazy: page(() => import('./pages/Assujettis')) }],
           },

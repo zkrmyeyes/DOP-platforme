@@ -189,3 +189,82 @@ export interface PieceResponse {
   empreinteSha256: string
   deposeeLe: string
 }
+
+// ----- Espace magistrat (S46) : dossiers de suivi (workflow-service) et examen (declaration-service) -----
+export type StatutDossier =
+  | 'OUVERT'
+  | 'EN_EXAMEN'
+  | 'OBSERVATION_EMISE'
+  | 'REPONSE_RECUE'
+  | 'MISE_EN_DEMEURE'
+  | 'TRANSMIS_PARQUET'
+  | 'CLOTURE'
+
+export interface DossierResume {
+  id: number
+  declarationId: number
+  numeroDepot: string | null
+  typeDeclaration: TypeDeclaration
+  anneeReference: number | null
+  declarantEmail: string
+  categorieAssujetti: string | null
+  ressort: string
+  statut: StatutDossier
+  libelleStatut: string
+  soumiseLe: string | null
+  ouvertLe: string
+}
+
+export interface PageDossiers {
+  dossiers: DossierResume[]
+  page: number
+  taille: number
+  total: number
+}
+
+export interface ObservationDossier {
+  id: number
+  texte: string
+  auteur: string
+  emiseLe: string
+  delaiJours: number
+  echeance: string
+  enAttente: boolean
+  reponse: string | null
+  repondueLe: string | null
+  horsDelai: boolean | null
+  miseEnDemeureLe: string | null
+  echeanceRegularisation: string | null
+}
+
+export interface DossierResponse extends DossierResume {
+  libelleRessort: string
+  examinateur: string | null
+  examenDebuteLe: string | null
+  clotureLe: string | null
+  cloturePar: string | null
+  motifCloture: string | null
+  transmisLe: string | null
+  transmisPar: string | null
+  motifTransmission: string | null
+  misAJourLe: string
+  version: number
+  observations: ObservationDossier[]
+}
+
+export interface EtapeDossier {
+  ancienStatut: StatutDossier | null
+  nouveauStatut: StatutDossier
+  acteur: string
+  survenueLe: string
+  libelle: string
+}
+
+export interface DeclarationExamen {
+  declaration: DeclarationResponse
+  declarantEmail: string
+  biensImmobiliers: BienImmobilier[]
+  biensMobiliers: { biens: BienMobilier[]; total: number }
+  revenus: { revenus: Revenu[]; total: number }
+  beneficiaires: Beneficiaire[]
+}
