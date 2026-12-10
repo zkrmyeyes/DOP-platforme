@@ -3,6 +3,8 @@ import type { ComponentType } from 'react'
 import { createHashRouter, Outlet, RouterProvider, useLocation, useNavigate, useNavigation } from 'react-router'
 import { useAccessibility } from './accessibility'
 import { AuthProvider, useAuth } from './auth/AuthContext'
+import { liensNavigation } from './auth/navigation'
+import { RequireAuth } from './auth/RequireAuth'
 import { ROLE_LABELS } from './auth/roles'
 import { ConsentProvider, useConsent } from './consent'
 import {
@@ -19,6 +21,7 @@ import {
 import type { FooterColumn, NavLink } from './design-system'
 import { LangContext, useLang, useT } from './i18n'
 import type { Lang } from './i18n'
+import type { Role } from './api/types'
 import ErrorPage from './pages/ErrorPage'
 
 // Routage (S81 / DODP-95) : React Router, en mode « hash » (#/connexion). Changer de page ne recharge jamais le
@@ -37,8 +40,15 @@ const routes = [
         errorElement: <ErrorPage />,      // panne d'une page : en-tête et pied de page restent affichés
         children: [
           { index: true, lazy: page(() => import('./pages/Home')) },
-          { path: 'espace-declarant', lazy: page(() => import('./pages/Declarant')) },
-          { path: 'assujettis', lazy: page(() => import('./pages/Assujettis')) },
+          // S43 : espaces réservés à un rôle (connexion exigée, sinon « accès refusé »)
+          {
+            element: <EspaceProtege roles={['DECLARANT']} />,
+            children: [{ path: 'espace-declarant', lazy: page(() => import('./pages/Declarant')) }],
+          },
+          {
+            element: <EspaceProtege roles={['AUTORITE_TUTELLE']} />,
+            children: [{ path: 'assujettis', lazy: page(() => import('./pages/Assujettis')) }],
+          },
           { path: 'connexion', lazy: page(() => import('./pages/Login')) },
           { path: 'inscription', lazy: page(() => import('./pages/Register')) },
           { path: 'aide', lazy: page(() => import('./pages/Aide')) },
@@ -57,6 +67,14 @@ const routes = [
 ]
 
 const router = createHashRouter(routes)
+
+function EspaceProtege({ roles }: { roles: readonly Role[] }) {
+  return (
+    <RequireAuth roles={roles}>
+      <Outlet />
+    </RequireAuth>
+  )
+}
 
 function Shell() {
   const t = useT()
@@ -80,12 +98,7 @@ function Shell() {
     }
   }, [path])
 
-  const links: NavLink[] = [
-    { href: '#/', label: t('navHome') },
-    { href: '#/espace-declarant', label: t('navDeclarant') },
-    { href: '#/assujettis', label: t('navAssujettis') },
-    ...(session ? [] : [{ href: '#/connexion', label: t('navLogin') }]),
-  ]
+  const links: NavLink[] = liensNavigation(session, t)
 
   function seDeconnecter() {
     signOut('logout')

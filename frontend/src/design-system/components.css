@@ -937,3 +937,34 @@ a.ds-tile:hover {
   letter-spacing: 0.3em;
   font-variant-numeric: tabular-nums;
 }
+
+/* ----- Liste de définitions en deux colonnes (fiches) ----- */
+.dop-dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-2) var(--space-5);
+  margin: 0;
+}
+.dop-dl dd {
+  margin: 0;
+}
+@media (max-width: 36rem) {
+  .dop-dl {
+    grid-template-columns: 1fr;
+  }
+  .dop-dl dd {
+    margin-bottom: var(--space-2);
+  }
+}
+
+/* ----- Grilles d'écran : cartes de synthèse et filtres ----- */
+.dop-cards {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+}
+.dop-filters {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+}
