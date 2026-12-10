@@ -1,6 +1,7 @@
 package ma.ensa.dop.declaration.entity;
 
 import jakarta.persistence.*;
+import ma.ensa.dop.declaration.crypto.TexteChiffreConverter;
 
 import java.time.Instant;
 
@@ -27,7 +28,8 @@ public class Declaration {
     @Column(name = "annee_reference")
     private Integer anneeReference;             // facultatif tant que c'est un brouillon
 
-    @Column(length = 2000)
+    @Convert(converter = TexteChiffreConverter.class)   // S53 : chiffré AES-256-GCM au repos
+    @Column(length = 11000)                      // 2000 caractères saisis max, chiffré + Base64 plus long
     private String observations;                // facultatif
 
     @Column(name = "created_at", nullable = false, updatable = false)
