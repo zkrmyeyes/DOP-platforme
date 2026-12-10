@@ -1,4 +1,4 @@
-package ma.ensa.dop.workflow;
+package ma.ensa.dop.commons.test;
 
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -9,7 +9,10 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 
-/** Horloge de test réglable : fait passer 60 jours en une ligne (délais de réponse, mises en demeure). */
+/**
+ * Horloge de test réglable : fait passer 60 jours en une ligne (délais de réponse, mises en demeure, rappels S37).
+ * Partagée par les services (test-jar de dop-commons) ; à importer dans un test avec {@code @Import(HorlogeReglable.Config.class)}.
+ */
 public class HorlogeReglable extends Clock {
     public static final Instant DEPART = Instant.parse("2026-12-10T10:00:00Z");
     public static final ZoneId MAROC = ZoneId.of("Africa/Casablanca");

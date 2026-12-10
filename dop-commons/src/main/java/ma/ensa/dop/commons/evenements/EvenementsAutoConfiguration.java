@@ -139,6 +139,13 @@ public class EvenementsAutoConfiguration {
             TopologieAmqp.FILE_NOTIF_REINITIALISATIONS_DLQ, TopologieAmqp.CLE_REINITIALISATION);
     }
 
+    /** S37 - Notifications : rappel avant une échéance du déclarant, quel que soit le service qui la suit. */
+    @Bean
+    Declarables dopFileNotificationsRappels() {
+        return fileAvecLettresMortes(TopologieAmqp.FILE_NOTIF_RAPPELS, TopologieAmqp.FILE_NOTIF_RAPPELS_DLQ,
+            TopologieAmqp.CLE_RAPPEL_ECHEANCE);
+    }
+
     /** Une file durable liée à l'échange commun, et sa DLQ liée à l'échange des lettres mortes. */
     static Declarables fileAvecLettresMortes(String file, String dlq, String cleRoutage) {
         Queue principale = QueueBuilder.durable(file)

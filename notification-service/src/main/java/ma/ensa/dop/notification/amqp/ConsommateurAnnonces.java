@@ -1,6 +1,7 @@
 package ma.ensa.dop.notification.amqp;
 
 import ma.ensa.dop.commons.evenements.LecteurAnnonces;
+import ma.ensa.dop.commons.evenements.RappelEcheance;
 import ma.ensa.dop.commons.evenements.TopologieAmqp;
 import ma.ensa.dop.notification.service.NotificationService;
 import org.springframework.amqp.core.Message;
@@ -8,7 +9,7 @@ import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.stereotype.Component;
 
 /**
- * S38/S71 - Une notification par annonce ; S68 - courriel du lien de réinitialisation (sans notification). Annonce illisible ou invalide : refusée sans remise en file (DLQ de la file).
+ * S38/S71/S37 - Une notification par annonce ; S68 - courriel du lien de réinitialisation (sans notification). Annonce illisible ou invalide : refusée sans remise en file (DLQ de la file).
  * Annonce reçue deux fois : une seule notification (clé métier unique).
  */
 @Component
@@ -39,5 +40,10 @@ public class ConsommateurAnnonces {
     @RabbitListener(queues = TopologieAmqp.FILE_NOTIF_MISES_EN_DEMEURE)
     public void miseEnDemeure(Message message) {
         notifications.miseEnDemeure(lecteur.lire(message, MiseEnDemeure.class));
+    }
+
+    @RabbitListener(queues = TopologieAmqp.FILE_NOTIF_RAPPELS)
+    public void rappel(Message message) {
+        notifications.rappel(lecteur.lire(message, RappelEcheance.class));
     }
 }

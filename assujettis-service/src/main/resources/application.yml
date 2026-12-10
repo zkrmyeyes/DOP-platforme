@@ -35,9 +35,12 @@ dop:
   assujettis:
     import-max-rows: 5000        # garde-fou : nombre max de lignes par fichier CSV
     formulaire-url: /declarations/nouvelle   # lien renvoyé à l'agent présent sur la liste (S12)
+    rappels:
+      cron: "0 0 8 * * *"        # S37 : rappels avant échéance chaque jour à 8 h (heure du Maroc) ; "-" les désactive
   journal:
     chemins: /assujettis/**      # S67/S39 : imports, validations, consultations des listes et vérifications journalisés
   legal:
     delai-declaration-mois: 3    # S13 : déclaration initiale dans les 3 mois (défaut, modifiable : S73)
+    rappel-echeance-jours: 15    # S37 : rappel 15 jours avant l'échéance (défaut, modifiable : S73)
   parametres-legaux:
     chemin: /assujettis/parametres-legaux   # S73 : GET (tout utilisateur connecté), PUT /{code} (ADMIN)

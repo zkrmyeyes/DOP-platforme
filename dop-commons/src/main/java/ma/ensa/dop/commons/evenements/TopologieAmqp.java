@@ -55,6 +55,14 @@ public final class TopologieAmqp {
     public static final String FILE_NOTIF_REINITIALISATIONS = "dop.notification.reinitialisations";
     public static final String FILE_NOTIF_REINITIALISATIONS_DLQ = "dop.notification.reinitialisations.dlq";
 
+    /**
+     * S37 - Rappel avant une échéance du déclarant (déclaration initiale, cessation, réponse à une observation,
+     * régularisation), publié par le service qui suit cette échéance : assujettis-, declaration- ou workflow-service.
+     */
+    public static final String CLE_RAPPEL_ECHEANCE = "echeance.rappel";
+    public static final String FILE_NOTIF_RAPPELS = "dop.notification.rappels";
+    public static final String FILE_NOTIF_RAPPELS_DLQ = "dop.notification.rappels.dlq";
+
     private TopologieAmqp() { }
 
     /** Clé de routage d'une entrée de journal émise par un service. */

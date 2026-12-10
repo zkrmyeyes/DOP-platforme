@@ -64,12 +64,15 @@ class ParametresLegauxTests {
         for (String role : List.of("DECLARANT", "MAGISTRAT", "AUTORITE_TUTELLE", "ADMIN")) {
             mvc.perform(get("/declarations/parametres-legaux").with(as(role, "x@test.ma")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$.length()").value(2))
                 .andExpect(jsonPath("$[0].code").value("DELAI_DEPOT_CESSATION"))
                 .andExpect(jsonPath("$[0].valeur").value(2))
                 .andExpect(jsonPath("$[0].unite").value("MOIS"))
                 .andExpect(jsonPath("$[0].min").value(0))
-                .andExpect(jsonPath("$[0].max").value(12));
+                .andExpect(jsonPath("$[0].max").value(12))
+                // S37 : rappel N jours avant l'échéance de cessation
+                .andExpect(jsonPath("$[?(@.code=='DELAI_RAPPEL_ECHEANCE')].valeur").value(15))
+                .andExpect(jsonPath("$[?(@.code=='DELAI_RAPPEL_ECHEANCE')].unite").value("JOURS"));
         }
         mvc.perform(get("/declarations/parametres-legaux")).andExpect(status().isUnauthorized());
     }
