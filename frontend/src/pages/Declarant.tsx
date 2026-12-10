@@ -1,5 +1,10 @@
+import { verifierMonStatut } from '../api/endpoints'
+import type { VerificationResponse } from '../api/types'
+import { useApi } from '../api/useApi'
+import { Chargement } from '../components/Chargement'
 import { Alert, Banner, Breadcrumb, Card, StatusBadge, Tile, TileGrid } from '../design-system'
-import { MOCK_VERIFICATION, STATUT_LABELS } from './mockData'
+import { formatDate } from '../format'
+import { STATUT_LABELS, STATUT_TONES } from './libelles'
 
 const iconProps = { viewBox: '0 0 40 40', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinejoin: 'round', strokeLinecap: 'round' } as const
 const DocumentIcon = (
@@ -15,28 +20,17 @@ const UserIcon = (
   </svg>
 )
 
+// Espace du déclarant (S43) : sa situation sur la liste des assujettis et ses échéances (GET /assujettis/me/verification).
 function Declarant() {
-  const v = MOCK_VERIFICATION
+  const verification = useApi(verifierMonStatut)
   return (
     <>
       <Breadcrumb items={[{ label: 'Accueil', href: '#/' }, { label: 'Espace déclarant' }]} />
       <Banner title="Mon espace déclarant" subtitle="Votre situation et votre échéance" />
       <main className="ds-container">
-        <Alert tone="info" title="Votre situation">
-          {v.message}
-        </Alert>
-
-        <h2>Échéances</h2>
-        <Card>
-          <dl style={{ display: 'grid', gridTemplateColumns: 'max-content 1fr', gap: 'var(--space-2) var(--space-5)', margin: 0 }}>
-            <dt>Déclaration à déposer avant le</dt>
-            <dd style={{ margin: 0 }}>
-              {v.echeanceDeclaration} <StatusBadge tone="info">{STATUT_LABELS[v.statutEcheance]}</StatusBadge>
-            </dd>
-            <dt>Renouvellement</dt>
-            <dd style={{ margin: 0 }}>{v.echeanceRenouvellement}</dd>
-          </dl>
-        </Card>
+        <Chargement etat={verification} recharger={verification.recharger} libelle="Vérification de votre situation…">
+          {(v) => <Situation v={v} />}
+        </Chargement>
 
         <h2>Mes démarches</h2>
         <TileGrid>
@@ -48,6 +42,33 @@ function Declarant() {
           </Tile>
         </TileGrid>
       </main>
+    </>
+  )
+}
+
+function Situation({ v }: { v: VerificationResponse }) {
+  const tone = !v.assujetti ? 'info' : v.depotAutorise ? 'success' : 'warning'
+  return (
+    <>
+      <Alert tone={tone} title="Votre situation">
+        {v.message ?? (v.assujetti ? 'Vous figurez sur la liste des assujettis.' : 'Vous ne figurez sur aucune liste d’assujettis.')}
+      </Alert>
+      {v.assujetti && (
+        <>
+          <h2>Échéances</h2>
+          <Card>
+            <dl className="dop-dl">
+              <dt>Déclaration à déposer avant le</dt>
+              <dd>
+                {formatDate(v.echeanceDeclaration)}{' '}
+                {v.statutEcheance && <StatusBadge tone={STATUT_TONES[v.statutEcheance]}>{STATUT_LABELS[v.statutEcheance]}</StatusBadge>}
+              </dd>
+              <dt>Renouvellement</dt>
+              <dd>{formatDate(v.echeanceRenouvellement)}</dd>
+            </dl>
+          </Card>
+        </>
+      )}
     </>
   )
 }
