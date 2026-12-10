@@ -1,9 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ComponentType } from 'react'
-import { createHashRouter, Outlet, RouterProvider, useLocation, useNavigation } from 'react-router'
+import { createHashRouter, Outlet, RouterProvider, useLocation, useNavigate, useNavigation } from 'react-router'
 import { useAccessibility } from './accessibility'
+import { AuthProvider, useAuth } from './auth/AuthContext'
+import { ROLE_LABELS } from './auth/roles'
 import { ConsentProvider, useConsent } from './consent'
-import { AccessibilityMenu, AppFooter, AppHeader, CookieBanner, LanguageSwitch, SkipLink, Spinner } from './design-system'
+import {
+  AccessibilityMenu,
+  Alert,
+  AppFooter,
+  AppHeader,
+  Button,
+  CookieBanner,
+  LanguageSwitch,
+  SkipLink,
+  Spinner,
+} from './design-system'
 import type { FooterColumn, NavLink } from './design-system'
 import { LangContext, useLang, useT } from './i18n'
 import type { Lang } from './i18n'
@@ -51,6 +63,8 @@ function Shell() {
   const { lang, setLang } = useLang()
   const { pathname: path } = useLocation()
   const navigation = useNavigation()
+  const navigate = useNavigate()
+  const { session, notice, signOut, clearNotice } = useAuth()
   const consent = useConsent()
   const a11y = useAccessibility(consent.choice === 'accepted')
   const contentRef = useRef<HTMLDivElement>(null)
@@ -70,8 +84,25 @@ function Shell() {
     { href: '#/', label: t('navHome') },
     { href: '#/espace-declarant', label: t('navDeclarant') },
     { href: '#/assujettis', label: t('navAssujettis') },
-    { href: '#/connexion', label: t('navLogin') },
+    ...(session ? [] : [{ href: '#/connexion', label: t('navLogin') }]),
   ]
+
+  function seDeconnecter() {
+    signOut('logout')
+    navigate('/', { replace: true })
+  }
+
+  const account = session && (
+    <>
+      <span className="ds-header__user">
+        <span className="ds-header__email">{session.email}</span>
+        <span className="ds-header__role">{ROLE_LABELS[session.role]}</span>
+      </span>
+      <Button variant="secondary" onClick={seDeconnecter}>
+        {t('logout')}
+      </Button>
+    </>
+  )
   const columns: FooterColumn[] = [
     { title: t('footerUseful'), items: links.slice(0, 3) },
     {
@@ -120,7 +151,15 @@ function Shell() {
         utilityMessage={t('utility')}
         tagline={t('tagline')}
         languageSwitch={<LanguageSwitch lang={lang} onChange={setLang} />}
+        account={account}
       />
+      {notice && path !== '/connexion' && (
+        <div className="ds-container ds-notice">
+          <Alert tone="warning">
+            {notice} <a href="#/connexion" onClick={clearNotice}>{t('navLogin')}</a>
+          </Alert>
+        </div>
+      )}
       {navigation.state === 'loading' && (
         <div className="ds-route-loading">
           <Spinner label={t('loading')} />
@@ -164,7 +203,9 @@ function App() {
   return (
     <ConsentProvider>
       <LangContext.Provider value={value}>
-        <RouterProvider router={router} />
+        <AuthProvider>
+          <RouterProvider router={router} />
+        </AuthProvider>
       </LangContext.Provider>
     </ConsentProvider>
   )

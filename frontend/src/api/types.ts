@@ -22,13 +22,22 @@ export interface LoginRequest {
 }
 
 // Sans MFA : accessToken + tokenType. Avec MFA activee : { mfaRequired: true, mfaToken } (jeton
-// intermediaire de 5 min a envoyer avec le code a POST /auth/mfa/verify). Les champs null sont omis.
+// intermediaire de 5 min a envoyer avec le code a POST /auth/mfa/verify). Magistrat ou administrateur sans MFA
+// (S64) : { mfaSetupRequired: true, mfaToken } (jeton d'enrolement de 10 min pour POST /auth/mfa/enrolement puis
+// /auth/mfa/enrolement/activation), sans jeton d'acces. Les champs null sont omis.
 export interface LoginResponse {
   accessToken?: string
   tokenType?: string // "Bearer"
   expiresIn?: number // secondes
   mfaRequired?: boolean
+  mfaSetupRequired?: boolean
   mfaToken?: string
+}
+
+// ----- POST /auth/mfa/setup et /auth/mfa/enrolement -----
+export interface MfaSetupResponse {
+  secret: string // Base32, saisie manuelle
+  otpauthUri: string // a afficher en QR code
 }
 
 // ----- GET /assujettis -----
