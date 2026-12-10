@@ -1,4 +1,65 @@
 # ZAP baseline : regles (id	action	commentaire). Actions : IGNORE | WARN | FAIL
-# Passer une regle en FAIL la rend bloquante dans le pipeline.
+# S55 (DODP-69) : seuil bloquant. Une regle FAIL qui se declenche fait echouer le job DAST (fail_action: true ;
+# -I : les WARN restent visibles dans le rapport sans bloquer). Ne pas passer une regle FAIL en WARN ou IGNORE
+# pour obtenir un pipeline vert : corriger la reponse de la gateway, ou documenter le faux positif (PR relue).
+#
+# Faux positifs acceptes
 10096	IGNORE	(Timestamp disclosure) faux positif sur API JSON
 10049	IGNORE	(Storable and Cacheable Content) sans impact sur une API
+#
+# Avertissements documentes (non bloquants)
+10035	WARN	(Strict-Transport-Security Header Not Set) HSTS volontairement absent sur les certificats de test locaux (docs/tls.md) ; a activer au deploiement
+90005	WARN	(Sec-Fetch-Dest Header is Missing) en-tete envoye par les navigateurs ; le client ZAP ne l'envoie pas
+10116	WARN	(ZAP is Out of Date) depend de l'image ZAP, pas de l'application
+#
+# Bloquants : en-tetes de securite et configuration
+10020	FAIL	(Anti-clickjacking Header)
+10021	FAIL	(X-Content-Type-Options Header Missing)
+10038	FAIL	(Content Security Policy (CSP) Header Not Set)
+10055	FAIL	(CSP) politique CSP trop permissive
+10063	FAIL	(Permissions Policy Header Not Set)
+10098	FAIL	(Cross-Domain Misconfiguration) CORS trop permissif
+90004	FAIL	(Insufficient Site Isolation Against Spectre Vulnerability)
+10017	FAIL	(Cross-Domain JavaScript Source File Inclusion)
+90003	FAIL	(Sub Resource Integrity Attribute Missing)
+10033	FAIL	(Directory Browsing)
+#
+# Bloquants : cookies et session
+10010	FAIL	(Cookie No HttpOnly Flag)
+10011	FAIL	(Cookie Without Secure Flag)
+10054	FAIL	(Cookie without SameSite Attribute)
+3	FAIL	(Session ID in URL Rewrite)
+10105	FAIL	(Weak Authentication Method)
+10202	FAIL	(Absence of Anti-CSRF Tokens)
+#
+# Bloquants : fuites d'information
+10009	FAIL	(In Page Banner Information Leak)
+10023	FAIL	(Information Disclosure - Debug Error Messages)
+10036	FAIL	(HTTP Server Response Header) version du serveur exposee
+10037	FAIL	(Server Leaks Information via X-Powered-By)
+10039	FAIL	(X-Backend-Server Header Information Leak)
+10052	FAIL	(X-ChromeLogger-Data Header Information Leak)
+10056	FAIL	(X-Debug-Token Information Leak)
+10061	FAIL	(X-AspNet-Version Response Header)
+10062	FAIL	(PII Disclosure)
+10097	FAIL	(Hash Disclosure)
+10099	FAIL	(Source Code Disclosure)
+110009	FAIL	(Full Path Disclosure)
+2	FAIL	(Private IP Disclosure) adresse du reseau interne des services
+90022	FAIL	(Application Error Disclosure) trace ou message d'erreur interne
+20020	FAIL	(Server Side Technology Version with Known Vulnerabilities)
+10034	FAIL	(Heartbleed OpenSSL Vulnerability (Indicative))
+#
+# Bloquants : transport, contenu actif, redirections
+10040	FAIL	(Secure Pages Include Mixed Content)
+10041	FAIL	(HTTP to HTTPS Insecure Transition in Form Post)
+10042	FAIL	(HTTPS to HTTP Insecure Transition in Form Post)
+10003	FAIL	(Vulnerable JS Library)
+10115	FAIL	(Script Served From Malicious Domain (polyfill))
+10108	FAIL	(Reverse Tabnabbing)
+10026	FAIL	(HTTP Parameter Override)
+10028	FAIL	(Off-site Redirect)
+10044	FAIL	(Big Redirect Detected (Potential Sensitive Information Leak))
+90001	FAIL	(Insecure JSF ViewState)
+90002	FAIL	(Java Serialization Object)
+10032	FAIL	(Viewstate)

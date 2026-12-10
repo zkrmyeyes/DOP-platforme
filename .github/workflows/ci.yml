@@ -130,6 +130,7 @@ jobs:
         with:
           python-version: '3.12'
 
-      # S63 : generateur de donnees synthetiques (bibliotheque standard seulement, aucune dependance a installer)
-      - name: Tests de scripts/donnees-synthetiques.py
+      # Bibliotheque standard seulement, aucune dependance a installer : donnees synthetiques (S63), certificats de
+      # test (S57), regles de branche et seuils bloquants (S55, dont la liste des verifications exigees)
+      - name: Tests des scripts (scripts/tests)
         run: python -m unittest discover -s scripts/tests -v
