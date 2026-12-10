@@ -3,6 +3,8 @@ package ma.ensa.dop.workflow.service;
 import ma.ensa.dop.commons.evenements.PublicateurEvenements;
 import ma.ensa.dop.commons.evenements.TopologieAmqp;
 import ma.ensa.dop.commons.journal.MessageAudit;
+import ma.ensa.dop.commons.parametres.ParametresLegaux;
+import ma.ensa.dop.workflow.config.ParametresLegauxConfig;
 import ma.ensa.dop.workflow.entity.Dossier;
 import ma.ensa.dop.workflow.entity.Observation;
 import ma.ensa.dop.workflow.entity.StatutDossier;
@@ -27,7 +29,7 @@ import java.util.List;
  * S29 - Contrôle quotidien des délais (tâche planifiée, 2 h du matin heure du Maroc par défaut) : chaque observation
  * restée sans réponse après son échéance (60 jours par défaut) vaut mise en demeure du déclarant.
  * - le dossier passe "Mise en demeure", l'étape est historisée (acteur "systeme") ;
- * - un délai de régularisation court (60 jours par défaut, dop.legal.delai-regularisation-jours) ;
+ * - un délai de régularisation court (60 jours par défaut, modifiable par l'administrateur : S73) ;
  * - le déclarant est prévenu (annonce "dossier.mise-en-demeure", S71) et l'action est tracée dans l'audit.
  * Chaque observation est traitée dans sa propre transaction : un dossier modifié au même moment (réponse du
  * déclarant, autre instance du service) est laissé en l'état et revu au contrôle suivant. Le contrôle est
@@ -42,24 +44,22 @@ public class MiseEnDemeureService {
     private final DossierRepository dossiers;
     private final DossierService cycle;
     private final PublicateurEvenements publicateur;
+    private final ParametresLegaux parametres;
     private final TransactionTemplate transactions;
     private final Clock clock;
-    private final int delaiRegularisationJours;
     private final String service;
 
     public MiseEnDemeureService(ObservationRepository observations, DossierRepository dossiers, DossierService cycle,
-                                PublicateurEvenements publicateur, PlatformTransactionManager transactions, Clock clock,
-                                @Value("${dop.legal.delai-regularisation-jours:60}") int delaiRegularisationJours,
+                                PublicateurEvenements publicateur, ParametresLegaux parametres,
+                                PlatformTransactionManager transactions, Clock clock,
                                 @Value("${spring.application.name:workflow-service}") String service) {
         this.observations = observations;
         this.dossiers = dossiers;
         this.cycle = cycle;
         this.publicateur = publicateur;
+        this.parametres = parametres;
         this.transactions = new TransactionTemplate(transactions);
         this.clock = clock;
-        if (delaiRegularisationJours < 0)
-            throw new IllegalArgumentException("dop.legal.delai-regularisation-jours doit être positif ou nul");
-        this.delaiRegularisationJours = delaiRegularisationJours;
         this.service = service;
     }
 
@@ -94,7 +94,7 @@ public class MiseEnDemeureService {
         Dossier d = o.getDossier();
         if (d.getStatut() != StatutDossier.OBSERVATION_EMISE) return false;
 
-        LocalDate limite = aujourdhui.plusDays(delaiRegularisationJours);
+        LocalDate limite = aujourdhui.plusDays(parametres.valeur(ParametresLegauxConfig.DELAI_REGULARISATION));
         o.mettreEnDemeure(maintenant, limite);
         d.mettreEnDemeure(maintenant);
         cycle.historiser(d, StatutDossier.OBSERVATION_EMISE, DossierService.SYSTEME, maintenant,

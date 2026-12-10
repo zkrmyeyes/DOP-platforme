@@ -2,6 +2,8 @@ package ma.ensa.dop.workflow.service;
 
 import ma.ensa.dop.commons.evenements.PublicateurEvenements;
 import ma.ensa.dop.commons.evenements.TopologieAmqp;
+import ma.ensa.dop.commons.parametres.ParametresLegaux;
+import ma.ensa.dop.workflow.config.ParametresLegauxConfig;
 import ma.ensa.dop.workflow.amqp.DepotDeclaration;
 import ma.ensa.dop.workflow.dto.DossierResponse;
 import ma.ensa.dop.workflow.dto.DossierResume;
@@ -59,21 +61,20 @@ public class DossierService {
     private final EtapeDossierRepository etapes;
     private final ObservationRepository observations;
     private final PublicateurEvenements publicateur;
+    private final ParametresLegaux parametres;
     private final Clock clock;
     private final int taillePageMax;
-    private final int delaiReponseJours;
 
     public DossierService(DossierRepository dossiers, EtapeDossierRepository etapes, ObservationRepository observations,
-                          PublicateurEvenements publicateur, Clock clock,
-                          @Value("${dop.workflow.taille-page-max:100}") int taillePageMax,
-                          @Value("${dop.legal.delai-reponse-jours:60}") int delaiReponseJours) {
+                          PublicateurEvenements publicateur, ParametresLegaux parametres, Clock clock,
+                          @Value("${dop.workflow.taille-page-max:100}") int taillePageMax) {
         this.dossiers = dossiers;
         this.etapes = etapes;
         this.observations = observations;
         this.publicateur = publicateur;
+        this.parametres = parametres;
         this.clock = clock;
         this.taillePageMax = taillePageMax;
-        this.delaiReponseJours = delaiReponseJours;
     }
 
     /** S25 - Ouverture à la réception du dépôt. Idempotente : une annonce reçue deux fois est sans effet. */
@@ -132,8 +133,8 @@ public class DossierService {
 
     /**
      * S27 - Observation sur un dossier en examen (ou après une réponse) : texte enregistré (chiffré), délai de
-     * réponse déclenché (échéance = date d'émission + délai légal, heure du Maroc), déclarant prévenu (S71).
-     * Une seule observation en attente à la fois.
+     * réponse déclenché (échéance = date d'émission + délai légal en vigueur, S73 ; heure du Maroc), déclarant
+     * prévenu (S71). Une seule observation en attente à la fois.
      */
     @Transactional
     public DossierResponse observer(Magistrat m, Long id, String texte) {
@@ -143,6 +144,7 @@ public class DossierService {
         if (d.getStatut() != StatutDossier.EN_EXAMEN && d.getStatut() != StatutDossier.REPONSE_RECUE)
             throw new TransitionInterditeException(d.getStatut(), "Ouvrir l'examen du dossier avant d'émettre une observation");
         Instant maintenant = clock.instant();
+        int delaiReponseJours = parametres.valeur(ParametresLegauxConfig.DELAI_REPONSE_OBSERVATION);
         LocalDate echeance = LocalDate.ofInstant(maintenant, clock.getZone()).plusDays(delaiReponseJours);
         Observation o = observations.save(new Observation(d, texte.trim(), m.email(), maintenant, delaiReponseJours, echeance));
         StatutDossier ancien = d.getStatut();
