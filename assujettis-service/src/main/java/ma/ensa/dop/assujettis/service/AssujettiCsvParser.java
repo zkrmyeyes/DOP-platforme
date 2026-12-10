@@ -4,6 +4,8 @@ import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
 import ma.ensa.dop.assujettis.dto.AssujettiRequest;
 import ma.ensa.dop.assujettis.dto.RowError;
+import ma.ensa.dop.assujettis.entity.Categorie;
+import ma.ensa.dop.assujettis.entity.Ressort;
 import ma.ensa.dop.assujettis.exception.CsvImportException;
 import ma.ensa.dop.assujettis.exception.InvalidFileException;
 import org.apache.commons.csv.CSVFormat;
@@ -21,18 +23,20 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.time.format.ResolverStyle;
 import java.util.*;
+import java.util.function.Function;
 
 /**
  * S11 - Lit un fichier CSV et le transforme en liste de AssujettiRequest VALIDÉS.
  * Format attendu (en-tête obligatoire, séparateur "," ou ";" détecté automatiquement) :
- *   cin,nom,prenom,email,fonction,organisme,date_entree_fonction
+ *   cin,nom,prenom,email,fonction,organisme,date_entree_fonction,categorie,ressort
+ * categorie (S69) et ressort (juridiction compétente) : codes de Categorie / Ressort, casse indifférente.
  * Règle "tout ou rien" : si une seule ligne est invalide, rien n'est importé.
  */
 @Component
 public class AssujettiCsvParser {
 
     static final List<String> COLONNES =
-        List.of("cin", "nom", "prenom", "email", "fonction", "organisme", "date_entree_fonction");
+        List.of("cin", "nom", "prenom", "email", "fonction", "organisme", "date_entree_fonction", "categorie", "ressort");
 
     private static final DateTimeFormatter DATE_FR =
         DateTimeFormatter.ofPattern("dd/MM/uuuu").withResolverStyle(ResolverStyle.STRICT);
@@ -71,16 +75,20 @@ public class AssujettiCsvParser {
                     throw new InvalidFileException("Trop de lignes (maximum " + maxLignes + ")");
 
                 int avant = erreurs.size();
-                LocalDate date = lireDate(rec, ligne, erreurs);
-                boolean dateMalFormee = erreurs.size() > avant;   // déjà signalée, inutile de la signaler 2 fois
+                Set<String> dejaSignales = new HashSet<>();      // valeur illisible : signalée une seule fois
+                LocalDate date = lireDate(rec, ligne, erreurs, dejaSignales);
+                Categorie categorie = lireCode(rec, "categorie", Categorie::lire, Categorie.codesAcceptes(),
+                    ligne, erreurs, dejaSignales);
+                Ressort ressort = lireCode(rec, "ressort", Ressort::lire, Ressort.codesAcceptes(),
+                    ligne, erreurs, dejaSignales);
 
                 AssujettiRequest req = new AssujettiRequest(
                     val(rec, "cin"), val(rec, "nom"), val(rec, "prenom"), val(rec, "email"),
-                    val(rec, "fonction"), val(rec, "organisme"), date);
+                    val(rec, "fonction"), val(rec, "organisme"), date, categorie, ressort);
 
                 for (ConstraintViolation<AssujettiRequest> v : validator.validate(req)) {
                     String champ = nomColonne(v.getPropertyPath().toString());
-                    if (dateMalFormee && champ.equals("date_entree_fonction")) continue;
+                    if (dejaSignales.contains(champ)) continue;
                     erreurs.add(new RowError(ligne, champ, v.getMessage()));
                 }
 
@@ -146,7 +154,7 @@ public class AssujettiCsvParser {
     }
 
     /** Accepte 2026-03-15 (ISO) ou 15/03/2026 (format français). */
-    private static LocalDate lireDate(CSVRecord rec, int ligne, List<RowError> erreurs) {
+    private static LocalDate lireDate(CSVRecord rec, int ligne, List<RowError> erreurs, Set<String> dejaSignales) {
         String brut = val(rec, "date_entree_fonction");
         if (brut == null || brut.isBlank()) return null;   // @NotNull signalera l'erreur
         try {
@@ -156,8 +164,22 @@ public class AssujettiCsvParser {
                 return LocalDate.parse(brut, DATE_FR);
             } catch (DateTimeParseException e2) {
                 erreurs.add(new RowError(ligne, "date_entree_fonction", "format attendu : yyyy-MM-dd ou dd/MM/yyyy"));
+                dejaSignales.add("date_entree_fonction");
                 return null;
             }
         }
+    }
+
+    /** Code d'une liste fermée (catégorie, ressort) : une valeur inconnue est signalée avec les valeurs acceptées. */
+    private static <E> E lireCode(CSVRecord rec, String colonne, Function<String, Optional<E>> lecteur, String acceptes,
+                                  int ligne, List<RowError> erreurs, Set<String> dejaSignales) {
+        String brut = val(rec, colonne);
+        if (brut == null || brut.isBlank()) return null;   // @NotNull signalera l'erreur
+        Optional<E> code = lecteur.apply(brut);
+        if (code.isEmpty()) {
+            erreurs.add(new RowError(ligne, colonne, "valeur inconnue, valeurs acceptées : " + acceptes));
+            dejaSignales.add(colonne);
+        }
+        return code.orElse(null);
     }
 }

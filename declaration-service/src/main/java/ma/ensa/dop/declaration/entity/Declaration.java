@@ -63,6 +63,12 @@ public class Declaration {
     @Column(name = "pre_remplie_depuis")
     private Long preRemplieDepuis;              // S66 : déclaration soumise reprise par ce renouvellement
 
+    @Column(name = "categorie_assujetti", length = 40)
+    private String categorieAssujetti;          // S69/S70 : catégorie de l'agent au dépôt (liste validée)
+
+    @Column(length = 30)
+    private String ressort;                     // S25 : juridiction compétente au dépôt (Cour des comptes ou CRC)
+
     protected Declaration() {}                  // exigé par JPA
 
     public Declaration(String declarantEmail, TypeDeclaration type, Instant maintenant) {
@@ -85,7 +91,14 @@ public class Declaration {
      * Le numéro de dépôt est unique ("DOP-2026-000042") car construit à partir de l'identifiant.
      */
     public void soumettre(Instant maintenant) {
+        soumettre(maintenant, null, null);
+    }
+
+    /** S70/S25 - Dépôt par un agent d'une liste validée : sa catégorie et sa juridiction sont figées sur la déclaration. */
+    public void soumettre(Instant maintenant, String categorieAssujetti, String ressort) {
         if (!estBrouillon()) throw new IllegalStateException("Déclaration déjà soumise");
+        this.categorieAssujetti = categorieAssujetti;
+        this.ressort = ressort;
         this.statut = StatutDeclaration.SOUMISE;
         this.soumiseLe = maintenant;
         this.updatedAt = maintenant;
@@ -119,6 +132,8 @@ public class Declaration {
     public Long getVersion() { return version; }
     public Instant getSoumiseLe() { return soumiseLe; }
     public String getNumeroDepot() { return numeroDepot; }
+    public String getCategorieAssujetti() { return categorieAssujetti; }
+    public String getRessort() { return ressort; }
     public LocalDate getDateCessation() { return dateCessation; }
     public LocalDate getEcheanceDepot() { return echeanceDepot; }
     public Boolean getHorsDelai() { return horsDelai; }
