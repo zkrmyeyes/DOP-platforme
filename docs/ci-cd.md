@@ -14,6 +14,7 @@ Pipeline aligné sur le schéma OWASP DevSecOps : chaque étape est un workflow 
 | 8 | Infra scanning | `dast.yml` | contrôle des ports, utilisateurs, Docker Bench | port non autorisé, conteneur root | NF-03 |
 | 9 | Compliance / PaC | `compliance.yml` | OPA Conftest (`infra/policies/*.rego`) | toute règle `deny` | NF-01/03/04/10 |
 | - | Test d'intégration | `dast.yml` (`scripts/smoke-test.sh`) | curl | routage, JWT, 401, 429 | S4 |
+| - | Données synthétiques | `ci.yml` (job scripts) + `dast.yml` (`scripts/donnees-synthetiques.py`) | unittest, chargement par l'API puis relance | test en échec, erreur d'API, doublon à la relance, lettre morte | S63 |
 | - | Qualité du front | `frontend.yml` | ESLint (TypeScript, hooks React, accessibilité JSX), Vitest + Testing Library, `tsc`, `npm audit` | erreur ou avertissement ESLint, test en échec, erreur de types, vulnérabilité HIGH/CRITICAL | S84 |
 
 ## Déclenchement
@@ -47,7 +48,7 @@ cp .env.example .env && docker compose up -d --build --wait
 Pull request obligatoire, 1 approbation, branche à jour, et checks requis :
 `Build and test (Java 21)`, `Test scoring-service (Python 3.12)`, `SonarCloud analysis`, `gitleaks`,
 `OWASP Dependency-Check`, `Trivy`, `Trivy config`, `Lint des workflows`, `Conftest`, `Compose up, smoke test, infra check, ZAP`,
-`Lint, tests, build, audit (Node 22)` (frontend).
+`Lint, tests, build, audit (Node 22)` (frontend), `Test des scripts (Python 3.12)`.
 
 ## En cas d'échec
 
@@ -58,6 +59,7 @@ Pull request obligatoire, 1 approbation, branche à jour, et checks requis :
 | Sonar | Quality Gate | corriger les issues ou la couverture sur le nouveau code |
 | Conftest | règle `deny` | corriger le Dockerfile / compose selon le message (NF cité) |
 | dast | healthcheck, port, 401/429 | `compose.log` dans l'artefact `dast-infra-reports` |
+| scripts / données synthétiques | test du générateur, ou API qui refuse une étape du chargement | `python3 -m unittest discover -s scripts/tests -v` ; le message `ERREUR - <méthode> <chemin> : HTTP <code>` de l'étape DAST nomme l'appel refusé (`docs/donnees-synthetiques.md`) |
 | frontend | ESLint, test, types, `npm audit` | `npm run lint`, `npm test`, `npm run build` ou `npm audit` dans `frontend/` ; une vulnérabilité se corrige par `npm audit fix` ou la montée de la dépendance |
 
 ## Limites connues / suite

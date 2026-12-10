@@ -52,6 +52,15 @@ docker compose up -d --build
 curl http://localhost:8080/actuator/health          # gateway ; interface web : http://localhost:3000
 ```
 
+Pour une démonstration, `scripts/donnees-synthetiques.py` remplit la plateforme par son API avec des données
+inventées (S63) : liste des assujettis validée, comptes (autorité de tutelle, magistrats, déclarants), déclarations
+en brouillon ou déposées, dossiers de suivi à différentes étapes. Les comptes créés sont écrits hors du dépôt, voir
+`docs/donnees-synthetiques.md`.
+
+```bash
+python3 scripts/donnees-synthetiques.py --env-file .env    # 40 agents par défaut, --assujettis pour en changer
+```
+
 Chaque service a sa propre base PostgreSQL, créée au premier démarrage, et son schéma est versionné par Flyway
 (S59, `docs/bases-de-donnees.md`). Pour lancer un seul service hors Docker, il faut lui donner sa base
 (`DB_URL`, `DB_USER`, `DB_PASSWORD`) :
@@ -90,4 +99,4 @@ docker build -t dop/auth-service auth-service
 
 ## Documents
 
-Voir `docs/` et le cahier des charges du projet, notamment `docs/workflow.md` (cycle de contrôle), `docs/parametres-legaux.md` (délais légaux modifiables), `docs/evenements.md` (RabbitMQ, journal d'audit), `docs/bases-de-donnees.md` (PostgreSQL et migrations Flyway, S59), `docs/resilience.md` (redémarrage indépendant des services et test de pannes, S58), `docs/securite.md` et `docs/rbac-abac.md` (matrice des accès et ses tests, S54).
+Voir `docs/` et le cahier des charges du projet, notamment `docs/workflow.md` (cycle de contrôle), `docs/parametres-legaux.md` (délais légaux modifiables), `docs/evenements.md` (RabbitMQ, journal d'audit), `docs/bases-de-donnees.md` (PostgreSQL et migrations Flyway, S59), `docs/resilience.md` (redémarrage indépendant des services et test de pannes, S58), `docs/donnees-synthetiques.md` (jeu de données de démonstration, S63), `docs/securite.md` et `docs/rbac-abac.md` (matrice des accès et ses tests, S54).

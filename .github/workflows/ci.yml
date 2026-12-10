@@ -115,3 +115,21 @@ jobs:
 
       - name: Run Python tests
         run: python -m pytest -v
+
+  scripts-tests:
+    name: Test des scripts (Python 3.12)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      # S63 : generateur de donnees synthetiques (bibliotheque standard seulement, aucune dependance a installer)
+      - name: Tests de scripts/donnees-synthetiques.py
+        run: python -m unittest discover -s scripts/tests -v
