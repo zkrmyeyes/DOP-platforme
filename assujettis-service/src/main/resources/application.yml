@@ -5,9 +5,16 @@ spring:
   application:
     name: assujettis-service
   # ===== AJOUTÉ (DODP-21/22/23) =====
+  # S59 : base PostgreSQL propre au service (docker compose : DB_URL, DB_USER, DB_PASSWORD) ; sans DB_URL, refus de démarrer
+  datasource:
+    url: ${DB_URL:}
+    username: ${DB_USER:}
+    password: ${DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX:5}
   jpa:
     hibernate:
-      ddl-auto: create-drop      # démonstrateur : base H2 en mémoire recréée à chaque démarrage
+      ddl-auto: validate   # S59 : schéma créé par les migrations Flyway (db/migration), vérifié au démarrage
     open-in-view: false
   servlet:
     multipart:

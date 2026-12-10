@@ -44,10 +44,20 @@ mvn -pl declaration-service -am clean verify
 mvn clean package -DskipTests
 ```
 
-## Lancer un service
+## Lancer la plateforme
 
 ```bash
-mvn -pl auth-service spring-boot:run
+cp .env.example .env      # puis remplacer chaque valeur de DEV (voir les commentaires du fichier)
+docker compose up -d --build
+curl http://localhost:8080/actuator/health          # gateway ; interface web : http://localhost:3000
+```
+
+Chaque service a sa propre base PostgreSQL, créée au premier démarrage, et son schéma est versionné par Flyway
+(S59, `docs/bases-de-donnees.md`). Pour lancer un seul service hors Docker, il faut lui donner sa base
+(`DB_URL`, `DB_USER`, `DB_PASSWORD`) :
+
+```bash
+DB_URL=jdbc:postgresql://localhost:5432/auth DB_USER=auth DB_PASSWORD=... mvn -pl auth-service spring-boot:run
 curl http://localhost:8081/actuator/health
 ```
 
@@ -76,4 +86,4 @@ docker build -t dop/auth-service auth-service
 
 ## Documents
 
-Voir `docs/` et le cahier des charges du projet, notamment `docs/workflow.md` (cycle de contrôle), `docs/parametres-legaux.md` (délais légaux modifiables), `docs/evenements.md` (RabbitMQ, journal d'audit), `docs/securite.md` et `docs/rbac-abac.md` (matrice des accès et ses tests, S54).
+Voir `docs/` et le cahier des charges du projet, notamment `docs/workflow.md` (cycle de contrôle), `docs/parametres-legaux.md` (délais légaux modifiables), `docs/evenements.md` (RabbitMQ, journal d'audit), `docs/bases-de-donnees.md` (PostgreSQL et migrations Flyway, S59), `docs/securite.md` et `docs/rbac-abac.md` (matrice des accès et ses tests, S54).
