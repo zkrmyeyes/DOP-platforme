@@ -1,6 +1,7 @@
 package ma.ensa.dop.declaration.service;
 
 import ma.ensa.dop.declaration.dto.DeclarationResponse;
+import ma.ensa.dop.declaration.dto.HistoriqueEntree;
 import ma.ensa.dop.declaration.dto.UpdateBrouillonRequest;
 import ma.ensa.dop.declaration.entity.Declaration;
 import ma.ensa.dop.declaration.entity.StatutDeclaration;
@@ -14,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 
@@ -42,6 +44,20 @@ public class DeclarationService {
     public List<DeclarationResponse> lister(String email) {
         return declarations.findByDeclarantEmailOrderByUpdatedAtDesc(normaliser(email))
             .stream().map(DeclarationResponse::from).toList();
+    }
+
+    /**
+     * S21 - Historique chronologique de MES déclarations (brouillons et dépôts), avec le statut de chacune.
+     * Par défaut la plus récente d'abord ; "croissant" = la plus ancienne d'abord.
+     */
+    @Transactional(readOnly = true)
+    public List<HistoriqueEntree> historique(String email, boolean croissant) {
+        Comparator<HistoriqueEntree> ordre = Comparator.comparing(HistoriqueEntree::date)
+            .thenComparing(HistoriqueEntree::id);
+        return declarations.findByDeclarantEmailOrderByUpdatedAtDesc(normaliser(email)).stream()
+            .map(HistoriqueEntree::from)
+            .sorted(croissant ? ordre : ordre.reversed())
+            .toList();
     }
 
     /** Reprise : recharge un brouillon pour continuer à le remplir. */

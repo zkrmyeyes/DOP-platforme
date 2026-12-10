@@ -3,8 +3,10 @@ package ma.ensa.dop.declaration.controller;
 import jakarta.validation.Valid;
 import ma.ensa.dop.declaration.dto.CreateDeclarationRequest;
 import ma.ensa.dop.declaration.dto.DeclarationResponse;
+import ma.ensa.dop.declaration.dto.HistoriqueEntree;
 import ma.ensa.dop.declaration.dto.UpdateBrouillonRequest;
 import ma.ensa.dop.declaration.dto.SoumissionRequest;
+import ma.ensa.dop.declaration.exception.ChampInvalideException;
 import ma.ensa.dop.declaration.service.DeclarationService;
 import ma.ensa.dop.declaration.service.SoumissionService;
 import org.springframework.http.HttpStatus;
@@ -37,6 +39,15 @@ public class DeclarationController {
     @GetMapping
     public List<DeclarationResponse> mesDeclarations(Authentication auth) {
         return service.lister(auth.getName());
+    }
+
+    /** S21 - Historique : ?ordre=desc (défaut, la plus récente d'abord) ou ?ordre=asc. */
+    @GetMapping("/historique")
+    public List<HistoriqueEntree> historique(@RequestParam(defaultValue = "desc") String ordre, Authentication auth) {
+        if (!ordre.equalsIgnoreCase("asc") && !ordre.equalsIgnoreCase("desc")) {
+            throw new ChampInvalideException("ordre", "valeurs acceptées : asc ou desc");
+        }
+        return service.historique(auth.getName(), ordre.equalsIgnoreCase("asc"));
     }
 
     @GetMapping("/{id}")
