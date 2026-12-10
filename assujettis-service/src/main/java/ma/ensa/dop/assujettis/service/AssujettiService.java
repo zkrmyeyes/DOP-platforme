@@ -1,5 +1,7 @@
 package ma.ensa.dop.assujettis.service;
 
+import ma.ensa.dop.assujettis.config.ParametresLegauxConfig;
+import ma.ensa.dop.commons.parametres.ParametresLegaux;
 import ma.ensa.dop.assujettis.dto.AssujettiRequest;
 import ma.ensa.dop.assujettis.dto.AssujettiResponse;
 import ma.ensa.dop.assujettis.dto.ConformiteResponse;
@@ -34,13 +36,16 @@ public class AssujettiService {
     private final AssujettiRepository assujettis;
     private final ListeImportRepository imports;
     private final AssujettiCsvParser parser;
+    private final ParametresLegaux parametres;
     private final Clock clock;
     private final ConformiteService conformite;
 
     public AssujettiService(AssujettiRepository assujettis, ListeImportRepository imports,
-                            AssujettiCsvParser parser, ConformiteService conformite, Clock clock) {
+                            AssujettiCsvParser parser, ParametresLegaux parametres,
+                            ConformiteService conformite, Clock clock) {
         this.assujettis = assujettis; this.conformite = conformite;
-        this.imports = imports; this.parser = parser; this.clock = clock;
+        this.imports = imports; this.parser = parser; this.parametres = parametres;
+        this.clock = clock;
     }
 
     // ---------- S11 : import ----------
@@ -59,6 +64,7 @@ public class AssujettiService {
     /** Insère les nouveaux CIN, met à jour ceux qui existent déjà (upsert), et trace l'import. */
     private ImportResultResponse enregistrer(List<AssujettiRequest> lignes, String source, String par) {
         Instant maintenant = clock.instant();
+        int delaiDeclarationMois = parametres.valeur(ParametresLegauxConfig.DELAI_DECLARATION_INITIALE);   // S73
         ListeImport imp = imports.save(new ListeImport(source, maintenant, par, lignes.size()));
 
         int crees = 0, misAJour = 0;
@@ -66,7 +72,7 @@ public class AssujettiService {
             Assujetti a = assujettis.findByCin(l.cin()).orElse(null);
             if (a == null) { a = new Assujetti(l.cin()); crees++; } else { misAJour++; }
             a.remplir(l.nom(), l.prenom(), l.email(), l.fonction(), l.organisme(),
-                      l.dateEntreeFonction(), l.categorie(), l.ressort(),
+                      l.dateEntreeFonction(), l.categorie(), l.ressort(), delaiDeclarationMois,
                       maintenant, par, imp.getId());   // recalcule aussi les échéances (S13)
             assujettis.save(a);
         }
