@@ -35,6 +35,7 @@ public class ParametresLegauxController {
     public ParametresLegauxController(ParametresLegaux parametres) { this.parametres = parametres; }
 
     @GetMapping
+    @PreAuthorize("isAuthenticated()")   // S54 : règle explicite, consultation par tout utilisateur connecté
     public List<ParametreLegalResponse> lister() { return parametres.lister(); }
 
     @PutMapping("/{code}")

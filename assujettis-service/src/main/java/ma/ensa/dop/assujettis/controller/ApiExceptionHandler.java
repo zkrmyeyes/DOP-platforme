@@ -6,6 +6,7 @@ import ma.ensa.dop.assujettis.exception.CsvImportException;
 import ma.ensa.dop.assujettis.exception.InvalidFileException;
 import ma.ensa.dop.assujettis.exception.ListeDejaValideeException;
 import ma.ensa.dop.assujettis.exception.ListeIntrouvableException;
+import ma.ensa.dop.assujettis.exception.RessortManquantException;
 import jakarta.validation.ConstraintViolationException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -25,6 +26,12 @@ import java.util.stream.Collectors;
 public class ApiExceptionHandler {
 
     /** CSV lisible mais lignes invalides : 422, rien n'est importé. */
+    /** S74 / S54 - Magistrat sans ressort affecté : tableau de bord refusé, avec l'explication. */
+    @ExceptionHandler(RessortManquantException.class)
+    ResponseEntity<Map<String, String>> sansRessort(RessortManquantException e) {
+        return ResponseEntity.status(403).body(Map.of("error", e.getMessage()));
+    }
+
     @ExceptionHandler(CsvImportException.class)
     ResponseEntity<Map<String, Object>> csvInvalide(CsvImportException e) {
         List<Map<String, Object>> details = e.getErreurs().stream()
