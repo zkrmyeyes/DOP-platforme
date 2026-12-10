@@ -5,12 +5,14 @@ import { ApiError } from '../../api/errors'
 import type { CreationCompteResponse, Ressort, Role } from '../../api/types'
 import { Alert, Button, Card, Field, Input, Select } from '../../design-system'
 import { RESSORT_LABELS, RESSORTS, ROLE_LABELS, ROLES } from './libelles'
+import { riche, useT } from '../../i18n'
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 // S48 : création d'un compte (magistrat, autorité de tutelle, administrateur…) avec un mot de passe provisoire.
 // Le mot de passe n'est affiché qu'une fois ; l'utilisateur en choisit un nouveau à sa première connexion.
 export function CreationCompte({ onCree }: { onCree: () => void }) {
+  const t = useT()
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<Role>('MAGISTRAT')
   const [ressort, setRessort] = useState<'' | Ressort>('')
@@ -22,8 +24,8 @@ export function CreationCompte({ onCree }: { onCree: () => void }) {
   async function soumettre(e: FormEvent) {
     e.preventDefault()
     const champs: typeof erreurs = {}
-    if (!EMAIL.test(email.trim())) champs.email = 'Saisissez une adresse e-mail valide.'
-    if (role === 'MAGISTRAT' && ressort === '') champs.ressort = 'Choisissez le ressort du magistrat.'
+    if (!EMAIL.test(email.trim())) champs.email = t('creationCompte.saisissezUneAdresseEMailValide')
+    if (role === 'MAGISTRAT' && ressort === '') champs.ressort = t('creationCompte.choisissezLeRessortDuMagistrat')
     setErreurs(champs)
     if (Object.keys(champs).length > 0) return
     setEnvoi(true)
@@ -36,7 +38,7 @@ export function CreationCompte({ onCree }: { onCree: () => void }) {
       setRessort('')
       onCree()
     } catch (error) {
-      setErreur(error instanceof ApiError ? error.message : 'Création impossible. Réessayez.')
+      setErreur(error instanceof ApiError ? error.message : t('creationCompte.creationImpossibleReessayez'))
     } finally {
       setEnvoi(false)
     }
@@ -44,45 +46,44 @@ export function CreationCompte({ onCree }: { onCree: () => void }) {
 
   return (
     <Card>
-      <h2 id="titre-creation">Créer un compte</h2>
+      <h2 id="titre-creation">{t('creationCompte.creerUnCompte')}</h2>
       {cree && (
-        <Alert tone="success" title={`Compte créé : ${cree.utilisateur.email}`}>
+        <Alert tone="success" title={t('creationCompte.compteCree', { email: cree.utilisateur.email })}>
           <p>
-            Mot de passe provisoire : <code className="dop-secret">{cree.motDePasseProvisoire}</code>
+            {riche(t('creationCompte.motDePasseProvisoire', { motDePasseProvisoire: cree.motDePasseProvisoire }), [(c) => <code className="dop-secret">{c}</code>])}
           </p>
           <p>
-            Transmettez-le par un canal sûr, hors de la plateforme. Il ne sera plus affiché : l'utilisateur choisira son
-            propre mot de passe à la première connexion
+            {t('creationCompte.transmettezLeParUnCanalSur')}
             {cree.utilisateur.role === 'MAGISTRAT' || cree.utilisateur.role === 'ADMIN'
-              ? ', puis activera la double authentification.'
+              ? t('creationCompte.puisActiveraLaDoubleAuthentification')
               : '.'}
           </p>
           <Button variant="secondary" onClick={() => setCree(null)}>
-            J'ai transmis le mot de passe
+            {t('creationCompte.jAiTransmisLeMotDe')}
           </Button>
         </Alert>
       )}
       {erreur && <Alert tone="danger">{erreur}</Alert>}
       <form noValidate onSubmit={(e) => void soumettre(e)} aria-labelledby="titre-creation" className="dop-filters">
-        <Field label="Adresse e-mail" error={erreurs.email}>
+        <Field label={t('creationCompte.adresseEMail')} error={erreurs.email}>
           <Input type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} />
         </Field>
-        <Field label="Rôle">
+        <Field label={t('creationCompte.role')}>
           <Select value={role} onChange={(e) => setRole(e.target.value as Role)}>
             {ROLES.map((r) => (
               <option key={r} value={r}>
-                {ROLE_LABELS[r]}
+                {t(ROLE_LABELS[r])}
               </option>
             ))}
           </Select>
         </Field>
         {role === 'MAGISTRAT' && (
-          <Field label="Ressort" error={erreurs.ressort}>
+          <Field label={t('creationCompte.ressort')} error={erreurs.ressort}>
             <Select value={ressort} onChange={(e) => setRessort(e.target.value as '' | Ressort)}>
-              <option value="">Choisir…</option>
+              <option value="">{t('creationCompte.choisir')}</option>
               {RESSORTS.map((r) => (
                 <option key={r} value={r}>
-                  {RESSORT_LABELS[r]}
+                  {t(RESSORT_LABELS[r])}
                 </option>
               ))}
             </Select>
@@ -90,7 +91,7 @@ export function CreationCompte({ onCree }: { onCree: () => void }) {
         )}
         <div>
           <Button type="submit" disabled={envoi}>
-            {envoi ? 'Création…' : 'Créer le compte'}
+            {envoi ? t('creationCompte.creation') : t('creationCompte.creerLeCompte')}
           </Button>
         </div>
       </form>

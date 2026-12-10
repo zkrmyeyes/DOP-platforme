@@ -6,39 +6,47 @@ import type {
   StatutDeclaration,
   TypeDeclaration,
 } from '../../api/types'
+import type { Cle } from '../../i18n'
 
-export const TYPE_LABELS: Record<TypeDeclaration, string> = {
-  INITIALE: 'Déclaration initiale',
-  RENOUVELLEMENT: 'Renouvellement',
-  CESSATION: 'Cessation de fonctions',
+// Libellés des énumérations de la déclaration : clés du catalogue de traductions (S85), traduites à l'affichage.
+export const TYPE_LABELS: Record<TypeDeclaration, Cle> = {
+  INITIALE: 'libelles.typeDeclaration.INITIALE',
+  RENOUVELLEMENT: 'libelles.typeDeclaration.RENOUVELLEMENT',
+  CESSATION: 'libelles.typeDeclaration.CESSATION',
 }
 
-export const STATUT_DECLARATION_LABELS: Record<StatutDeclaration, string> = { BROUILLON: 'Brouillon', SOUMISE: 'Déposée' }
-
-export const MODE_ACQUISITION_LABELS: Record<ModeAcquisition, string> = {
-  ACHAT: 'Achat',
-  HERITAGE: 'Héritage',
-  DONATION: 'Donation',
-  ECHANGE: 'Échange',
-  AUTRE: 'Autre',
+export const STATUT_DECLARATION_LABELS: Record<StatutDeclaration, Cle> = {
+  BROUILLON: 'libelles.statutDeclaration.BROUILLON',
+  SOUMISE: 'libelles.statutDeclaration.SOUMISE',
 }
 
-export const CATEGORIE_MOBILIER_LABELS: Record<CategorieBienMobilier, string> = {
-  VEHICULE: 'Véhicule',
-  VALEURS_MOBILIERES: 'Valeurs mobilières (actions, obligations, parts)',
-  COMPTE_BANCAIRE: 'Compte bancaire ou épargne',
-  BIJOUX_OBJETS_PRECIEUX: 'Bijoux, œuvres et objets précieux',
-  MOBILIER: 'Mobilier de valeur',
-  AUTRE: 'Autre',
+export const MODE_ACQUISITION_LABELS: Record<ModeAcquisition, Cle> = {
+  ACHAT: 'libelles.modeAcquisition.ACHAT',
+  HERITAGE: 'libelles.modeAcquisition.HERITAGE',
+  DONATION: 'libelles.modeAcquisition.DONATION',
+  ECHANGE: 'libelles.modeAcquisition.ECHANGE',
+  AUTRE: 'libelles.modeAcquisition.AUTRE',
 }
 
-export const CATEGORIE_REVENU_LABELS: Record<CategorieRevenu, string> = {
-  TRAITEMENT_SALAIRE: 'Traitement, salaire, primes',
-  PENSION_RETRAITE: 'Pension, retraite, rente',
-  REVENU_FONCIER: 'Revenus fonciers (loyers)',
-  REVENU_CAPITAUX_MOBILIERS: 'Revenus de capitaux mobiliers',
-  ACTIVITE_PROFESSIONNELLE: 'Activité professionnelle',
-  AUTRE: 'Autre',
+export const CATEGORIE_MOBILIER_LABELS: Record<CategorieBienMobilier, Cle> = {
+  VEHICULE: 'libelles.categorieMobilier.VEHICULE',
+  VALEURS_MOBILIERES: 'libelles.categorieMobilier.VALEURS_MOBILIERES',
+  COMPTE_BANCAIRE: 'libelles.categorieMobilier.COMPTE_BANCAIRE',
+  BIJOUX_OBJETS_PRECIEUX: 'libelles.categorieMobilier.BIJOUX_OBJETS_PRECIEUX',
+  MOBILIER: 'libelles.categorieMobilier.MOBILIER',
+  AUTRE: 'libelles.categorieMobilier.AUTRE',
 }
 
-export const LIEN_PARENTE_LABELS: Record<LienParente, string> = { CONJOINT: 'Conjoint', ENFANT_MINEUR: 'Enfant mineur' }
+export const CATEGORIE_REVENU_LABELS: Record<CategorieRevenu, Cle> = {
+  TRAITEMENT_SALAIRE: 'libelles.categorieRevenu.TRAITEMENT_SALAIRE',
+  PENSION_RETRAITE: 'libelles.categorieRevenu.PENSION_RETRAITE',
+  REVENU_FONCIER: 'libelles.categorieRevenu.REVENU_FONCIER',
+  REVENU_CAPITAUX_MOBILIERS: 'libelles.categorieRevenu.REVENU_CAPITAUX_MOBILIERS',
+  ACTIVITE_PROFESSIONNELLE: 'libelles.categorieRevenu.ACTIVITE_PROFESSIONNELLE',
+  AUTRE: 'libelles.categorieRevenu.AUTRE',
+}
+
+export const LIEN_PARENTE_LABELS: Record<LienParente, Cle> = {
+  CONJOINT: 'libelles.lienParente.CONJOINT',
+  ENFANT_MINEUR: 'libelles.lienParente.ENFANT_MINEUR',
+}

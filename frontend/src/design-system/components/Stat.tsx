@@ -9,7 +9,10 @@ interface StatProps {
 export function Stat({ value, label }: StatProps) {
   return (
     <div className="ds-stat">
-      <p className="ds-stat__value">{value}</p>
+      {/* bdi : « 1 250 » reste dans cet ordre dans une page écrite de droite à gauche (arabe) */}
+      <p className="ds-stat__value">
+        <bdi>{value}</bdi>
+      </p>
       <p className="ds-stat__label">{label}</p>
     </div>
   )

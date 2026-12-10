@@ -5,6 +5,7 @@ import { Chargement } from '../components/Chargement'
 import { Alert, Banner, Breadcrumb, Card, StatusBadge, Tile, TileGrid } from '../design-system'
 import { formatDate } from '../format'
 import { STATUT_LABELS, STATUT_TONES } from './libelles'
+import { useT } from '../i18n'
 
 const iconProps = { viewBox: '0 0 40 40', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinejoin: 'round', strokeLinecap: 'round' } as const
 const DocumentIcon = (
@@ -22,23 +23,24 @@ const UserIcon = (
 
 // Espace du déclarant (S43) : sa situation sur la liste des assujettis et ses échéances (GET /assujettis/me/verification).
 function Declarant() {
+  const t = useT()
   const verification = useApi(verifierMonStatut)
   return (
     <>
-      <Breadcrumb items={[{ label: 'Accueil', href: '#/' }, { label: 'Espace déclarant' }]} />
-      <Banner title="Mon espace déclarant" subtitle="Votre situation et votre échéance" />
+      <Breadcrumb items={[{ label: t('navigation.accueil'), href: '#/' }, { label: t('espaceDeclarant.espaceDeclarant') }]} />
+      <Banner title={t('espaceDeclarant.monEspaceDeclarant')} subtitle={t('espaceDeclarant.votreSituationEtVotreEcheance')} />
       <main className="ds-container">
-        <Chargement etat={verification} recharger={verification.recharger} libelle="Vérification de votre situation…">
+        <Chargement etat={verification} recharger={verification.recharger} libelle={t('espaceDeclarant.verificationDeVotreSituation')}>
           {(v) => <Situation v={v} />}
         </Chargement>
 
-        <h2>Mes démarches</h2>
+        <h2>{t('espaceDeclarant.mesDemarches')}</h2>
         <TileGrid>
-          <Tile title="Mes déclarations" icon={DocumentIcon} href="#/declarations" moreLabel="Ouvrir">
-            Créer, reprendre ou consulter vos déclarations de patrimoine et télécharger vos récépissés.
+          <Tile title={t('espaceDeclarant.mesDeclarations')} icon={DocumentIcon} href="#/declarations" moreLabel={t('espaceDeclarant.ouvrir')}>
+            {t('espaceDeclarant.creerReprendreOuConsulterVosDeclarations')}
           </Tile>
-          <Tile title="Mon profil" icon={UserIcon}>
-            Disponible prochainement.
+          <Tile title={t('espaceDeclarant.monProfil')} icon={UserIcon}>
+            {t('espaceDeclarant.disponibleProchainement')}
           </Tile>
         </TileGrid>
       </main>
@@ -47,23 +49,24 @@ function Declarant() {
 }
 
 function Situation({ v }: { v: VerificationResponse }) {
+  const t = useT()
   const tone = !v.assujetti ? 'info' : v.depotAutorise ? 'success' : 'warning'
   return (
     <>
-      <Alert tone={tone} title="Votre situation">
-        {v.message ?? (v.assujetti ? 'Vous figurez sur la liste des assujettis.' : 'Vous ne figurez sur aucune liste d’assujettis.')}
+      <Alert tone={tone} title={t('espaceDeclarant.votreSituation')}>
+        {v.message ?? (v.assujetti ? t('espaceDeclarant.vousFigurezSurLaListeDes') : t('espaceDeclarant.vousNeFigurezSurAucuneListe'))}
       </Alert>
       {v.assujetti && (
         <>
-          <h2>Échéances</h2>
+          <h2>{t('espaceDeclarant.echeances')}</h2>
           <Card>
             <dl className="dop-dl">
-              <dt>Déclaration à déposer avant le</dt>
+              <dt>{t('espaceDeclarant.declarationADeposerAvantLe')}</dt>
               <dd>
                 {formatDate(v.echeanceDeclaration)}{' '}
-                {v.statutEcheance && <StatusBadge tone={STATUT_TONES[v.statutEcheance]}>{STATUT_LABELS[v.statutEcheance]}</StatusBadge>}
+                {v.statutEcheance && <StatusBadge tone={STATUT_TONES[v.statutEcheance]}>{t(STATUT_LABELS[v.statutEcheance])}</StatusBadge>}
               </dd>
-              <dt>Renouvellement</dt>
+              <dt>{t('espaceDeclarant.renouvellement')}</dt>
               <dd>{formatDate(v.echeanceRenouvellement)}</dd>
             </dl>
           </Card>

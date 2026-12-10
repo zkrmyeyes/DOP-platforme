@@ -5,15 +5,21 @@
 // l'entrée en fonction, « proche » à 30 jours ou moins, renouvellement fin février 3 ans après.
 import type {
   AssujettiResponse,
+  AuditEventResponse,
   Categorie,
   Conformite,
   ConformiteResponse,
+  DeclarationResponse,
+  DossierResume,
   ImportResultResponse,
   LigneTableauDeBord,
+  PageDossiers,
   Ressort,
   Role,
+  StatutDossier,
   StatutEcheance,
   TableauDeBordResponse,
+  VerificationResponse,
 } from '../api/types'
 
 export const DOMAINE = 'dop-demo.test'
@@ -227,4 +233,105 @@ export function tableauDeBord(ressort: Ressort | null, aujourdHui = new Date()):
     global: ligne(null, 'Ensemble', perimetre),
     parCategorie: categories.map((c) => ligne(c, LIBELLES_CATEGORIES[c], perimetre.filter((a) => a.categorie === c))),
   }
+}
+
+// ----- S85 : espaces de chaque rôle, pour les montrer (et les auditer) sans backend -----
+
+/** Situation du déclarant de démonstration (GET /assujettis/me/verification). */
+export function verificationDeclarant(aujourdHui = new Date()): VerificationResponse {
+  const today = jour(aujourdHui)
+  const echeance = new Date(today.getTime() + 20 * JOUR_MS)
+  return {
+    assujetti: true,
+    accesFormulaire: true,
+    depotAutorise: true,
+    echeanceDeclaration: iso(echeance),
+    echeanceRenouvellement: iso(new Date(Date.UTC(echeance.getUTCFullYear() + 3, 2, 0))),
+    statutEcheance: 'PROCHE',
+    categorie: 'FONCTIONNAIRE_ETAT',
+    ressort: 'CRC_RABAT',
+  }
+}
+
+/** Déclarations du déclarant de démonstration (GET /declarations) : une déposée, un brouillon. */
+export function declarations(aujourdHui = new Date()): DeclarationResponse[] {
+  const today = jour(aujourdHui)
+  const il_y_a = (jours: number, heure = 10) => new Date(today.getTime() - jours * JOUR_MS + heure * 3_600_000).toISOString()
+  const annee = today.getUTCFullYear()
+  const commun = { observations: null, dateCessation: null, categorieAssujetti: 'FONCTIONNAIRE_ETAT', ressort: 'CRC_RABAT' }
+  return [
+    { ...commun, id: 41, type: 'INITIALE', statut: 'SOUMISE', anneeReference: annee - 1, createdAt: il_y_a(60),
+      derniereSauvegarde: il_y_a(45), version: 4, soumiseLe: il_y_a(45, 11), numeroDepot: `DOP-${annee}-000041`,
+      echeanceDepot: iso(new Date(today.getTime() - 30 * JOUR_MS)), horsDelai: false, preRemplieDepuis: null },
+    { ...commun, id: 57, type: 'RENOUVELLEMENT', statut: 'BROUILLON', anneeReference: annee, createdAt: il_y_a(3),
+      derniereSauvegarde: il_y_a(1), version: 2, soumiseLe: null, numeroDepot: null,
+      echeanceDepot: iso(new Date(today.getTime() + 20 * JOUR_MS)), horsDelai: null, preRemplieDepuis: 41 },
+  ]
+}
+
+const LIBELLES_STATUTS_DOSSIER: Record<StatutDossier, string> = {
+  OUVERT: 'Ouvert',
+  EN_EXAMEN: 'En examen',
+  OBSERVATION_EMISE: 'Observation émise, en attente de réponse',
+  REPONSE_RECUE: 'Réponse reçue',
+  MISE_EN_DEMEURE: 'Mise en demeure',
+  TRANSMIS_PARQUET: 'Transmis au parquet',
+  CLOTURE: 'Clôturé',
+}
+
+/** Dossiers de suivi d'un ressort (GET /workflow/dossiers), filtrables par statut. */
+export function dossiers(ressort: Ressort, statut: StatutDossier | null, aujourdHui = new Date()): PageDossiers {
+  const today = jour(aujourdHui)
+  const annee = today.getUTCFullYear()
+  const le = (jours: number) => new Date(today.getTime() - jours * JOUR_MS + 9 * 3_600_000).toISOString()
+  const tous: DossierResume[] = (
+    [
+      [101, 'BENNANI', 'salma.bennani', 'EN_EXAMEN', 12],
+      [102, 'FILALI', 'hind.filali', 'OBSERVATION_EMISE', 30],
+      [103, 'GUERRAOUI', 'mehdi.guerraoui', 'OUVERT', 2],
+    ] as const
+  ).map(([id, , courriel, s, jours]) => ({
+    id,
+    declarationId: id - 40,
+    numeroDepot: `DOP-${annee}-${String(id - 40).padStart(6, '0')}`,
+    typeDeclaration: 'INITIALE',
+    anneeReference: annee - 1,
+    declarantEmail: `${courriel}@${DOMAINE}`,
+    categorieAssujetti: 'FONCTIONNAIRE_ETAT',
+    ressort,
+    statut: s,
+    libelleStatut: LIBELLES_STATUTS_DOSSIER[s],
+    soumiseLe: le(jours + 1),
+    ouvertLe: le(jours),
+  }))
+  const liste = statut ? tous.filter((d) => d.statut === statut) : tous
+  return { dossiers: liste, page: 0, taille: 20, total: liste.length }
+}
+
+/** Journal d'audit (GET /audit/events) : événements chaînés par empreinte, du plus récent au plus ancien. */
+export function journal(aujourdHui = new Date()): AuditEventResponse[] {
+  const today = jour(aujourdHui)
+  const empreinte = (graine: number) =>
+    Array.from({ length: 8 }, (_, i) => ((graine * 2_654_435_761 + i * 40_503) >>> 0).toString(16).padStart(8, '0')).join('')
+  const evenements = [
+    [`tutelle@${DOMAINE}`, 'AUTORITE_TUTELLE', 'LOGIN', null, 'auth-service'],
+    [`tutelle@${DOMAINE}`, 'AUTORITE_TUTELLE', 'LISTE_VALIDEE', 'liste:1', 'assujettis-service'],
+    [`declarant@${DOMAINE}`, 'DECLARANT', 'LOGIN', null, 'auth-service'],
+    [`declarant@${DOMAINE}`, 'DECLARANT', 'DECLARATION_SOUMISE', 'declaration:41', 'declaration-service'],
+    [`magistrat@${DOMAINE}`, 'MAGISTRAT', 'CONSULTATION', 'declaration:41', 'declaration-service'],
+    [`admin@${DOMAINE}`, 'ADMIN', 'ROLE_CHANGE', 'utilisateur:3', 'auth-service'],
+  ] as const
+  let precedent = '0'.repeat(64)
+  const chaine = evenements.map(([actor, actorRole, action, resource, service], i) => {
+    const hash = empreinte(i + 1)
+    const e: AuditEventResponse = {
+      sequence: i + 1,
+      occurredAt: new Date(today.getTime() - (evenements.length - i) * 3_600_000).toISOString(),
+      actor, actorRole, action, resource, outcome: 'SUCCES', sourceIp: '192.0.2.10', service, details: null,
+      previousHash: precedent, hash,
+    }
+    precedent = hash
+    return e
+  })
+  return chaine.reverse()
 }

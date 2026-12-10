@@ -3,7 +3,7 @@
 // assujettis-service) ; les autres appels partent vers le vrai backend s'il tourne. Actives seulement en
 // développement avec VITE_USE_MOCKS=true (voir main.tsx), jamais dans le build de production.
 import { http, HttpResponse } from 'msw'
-import type { LoginRequest, LoginResponse, RegisterRequest, Ressort, Role, UserResponse } from '../api/types'
+import type { LoginRequest, LoginResponse, RegisterRequest, Ressort, Role, StatutDossier, UserResponse } from '../api/types'
 import * as donnees from './donnees'
 
 /** Préfixe vu par le navigateur (client.ts) : en développement, Vite relaie /api vers la gateway. */
@@ -71,12 +71,15 @@ const erreur = (status: number, message: string) => HttpResponse.json({ error: m
 const nonAuthentifie = () => new HttpResponse(null, { status: 401 })
 const interdit = () => new HttpResponse(null, { status: 403 })
 
-/** Lecture réservée à l'autorité de tutelle (S43, S65 : l'administrateur n'a pas accès au contenu métier). */
-function tutelleSeulement(request: Request): Response | null {
+/** Réponse de refus si la requête n'a pas de jeton valide (401) ou pas ce rôle (403), sinon null. */
+function seulement(request: Request, role: Role): Response | null {
   const p = porteur(request)
   if (!p) return nonAuthentifie()
-  return p.role === 'AUTORITE_TUTELLE' ? null : interdit()
+  return p.role === role ? null : interdit()
 }
+
+/** Lecture réservée à l'autorité de tutelle (S43, S65 : l'administrateur n'a pas accès au contenu métier). */
+const tutelleSeulement = (request: Request) => seulement(request, 'AUTORITE_TUTELLE')
 
 export const handlers = [
   http.post(`${API}/auth/login`, async ({ request }) => {
@@ -114,6 +117,52 @@ export const handlers = [
 
   http.get(`${API}/assujettis/imports`, ({ request }) =>
     tutelleSeulement(request) ?? HttpResponse.json(donnees.imports())),
+
+  // ----- S85 : pages d'accueil des autres rôles (lecture seule), pour les montrer et les auditer sans backend -----
+
+  http.get(`${API}/assujettis/me/verification`, ({ request }) =>
+    seulement(request, 'DECLARANT') ?? HttpResponse.json(donnees.verificationDeclarant())),
+
+  http.get(`${API}/declarations`, ({ request }) =>
+    seulement(request, 'DECLARANT') ?? HttpResponse.json(donnees.declarations())),
+
+  http.get(`${API}/workflow/dossiers`, ({ request }) => {
+    const refus = seulement(request, 'MAGISTRAT')
+    if (refus) return refus
+    const p = porteur(request)
+    if (!p?.ressort)
+      return erreur(403, "Aucun ressort n'est affecté à ce compte magistrat : demander à l'administrateur de l'affecter")
+    const statut = new URL(request.url).searchParams.get('statut') as StatutDossier | null
+    return HttpResponse.json(donnees.dossiers(p.ressort, statut))
+  }),
+
+  http.get(`${API}/auth/users`, ({ request }) => {
+    const refus = seulement(request, 'ADMIN')
+    if (refus) return refus
+    const liste: UserResponse[] = [...comptes.values()].map((c) => ({
+      id: c.id, email: c.email, role: c.role, ressort: c.ressort, actif: true, motDePasseProvisoire: false,
+      mfaActif: c.role === 'MAGISTRAT' || c.role === 'ADMIN',
+    }))
+    return HttpResponse.json(liste)
+  }),
+
+  http.get(`${API}/audit/events/verify`, ({ request }) => {
+    const refus = seulement(request, 'ADMIN')
+    if (refus) return refus
+    const journal = donnees.journal()
+    return HttpResponse.json({ valid: true, checked: journal.length, firstBrokenSequence: null, reason: null,
+      headHash: journal[0].hash })
+  }),
+
+  http.get(`${API}/audit/events`, ({ request }) => {
+    const refus = seulement(request, 'ADMIN')
+    if (refus) return refus
+    const params = new URL(request.url).searchParams
+    const acteur = params.get('actor')?.toLowerCase()
+    const action = params.get('action')?.toUpperCase()
+    return HttpResponse.json(donnees.journal().filter((e) =>
+      (!acteur || e.actor.toLowerCase().includes(acteur)) && (!action || e.action === action)))
+  }),
 
   // Cloche des notifications (S49), présente sur toutes les pages d'un utilisateur connecté : sans maquette, elle
   // appellerait le backend absent chaque minute. Aucune notification dans les maquettes.

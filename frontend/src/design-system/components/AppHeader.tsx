@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { LogoMark } from './LogoMark'
+import { useT } from '../../i18n'
 
 export interface NavLink {
   href: string
@@ -23,16 +24,17 @@ interface AppHeaderProps {
 export function AppHeader({
   links = [],
   current,
-  utilityMessage = 'Démonstrateur académique : cette plateforme ne représente aucune institution officielle.',
-  tagline = 'Déclaration obligatoire du patrimoine',
+  utilityMessage,
+  tagline,
   languageSwitch,
   account,
 }: AppHeaderProps) {
+  const t = useT()
   return (
     <>
       <div className="ds-utility">
         <div className="ds-utility__inner">
-          <p>{utilityMessage}</p>
+          <p>{utilityMessage ?? t('entete.bandeau')}</p>
           {languageSwitch}
         </div>
       </div>
@@ -41,12 +43,12 @@ export function AppHeader({
           <a className="ds-header__brand" href={links[0]?.href ?? '/'}>
             <LogoMark className="ds-header__logo" />
             <span>
-              <span className="ds-header__name">DOP Platform</span>
-              <span className="ds-header__tag">{tagline}</span>
+              <span className="ds-header__name">{t('entete.dopPlatform')}</span>
+              <span className="ds-header__tag">{tagline ?? t('entete.slogan')}</span>
             </span>
           </a>
           {links.length > 0 && (
-            <nav className="ds-nav" aria-label="Navigation principale">
+            <nav className="ds-nav" aria-label={t('entete.navigationPrincipale')}>
               {links.map((link) => (
                 <a key={link.href} href={link.href} aria-current={link.href === current ? 'page' : undefined}>
                   {link.label}

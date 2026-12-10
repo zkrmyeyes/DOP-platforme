@@ -7,6 +7,7 @@ import type { LoginResponse, MfaSetupResponse } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import { QrCode } from '../components/QrCode'
 import { Alert, Banner, Breadcrumb, Button, Card, Field, Input, Spinner } from '../design-system'
+import { riche, texte, useT } from '../i18n'
 
 // Connexion (S42) en une à deux étapes : mot de passe, puis code à 6 chiffres si le MFA est actif (S86), ou
 // activation du MFA à la première connexion d'un magistrat ou d'un administrateur (S64), ou choix du mot de passe
@@ -26,13 +27,6 @@ export interface LoginState {
 }
 
 const CODE_VALIDE = /^\d{6}$/
-const CODE_MAL_FORME = 'Saisissez les 6 chiffres affichés par votre application d’authentification.'
-const DELAI_EXPIRE = 'Le délai de saisie du code a expiré. Reconnectez-vous avec votre mot de passe.'
-const CODE_INCORRECT =
-  'Code incorrect. Saisissez le code affiché en ce moment par votre application (il change toutes les 30 secondes).'
-const DELAI_EXPIRE_MDP = 'Le délai pour choisir votre mot de passe a expiré. Reconnectez-vous avec le mot de passe provisoire.'
-const REPONSE_INATTENDUE = 'Connexion impossible : réponse inattendue du serveur. Réessayez.'
-
 /** Erreur d'une étape « code » : code faux (on reste), délai expiré (retour au mot de passe), ou autre message. */
 type ResultatCode = { type: 'code-faux' } | { type: 'expire' } | { type: 'message'; texte: string }
 
@@ -45,10 +39,11 @@ function analyserErreurCode(error: unknown): ResultatCode {
     }
     return { type: 'message', texte: error.message }
   }
-  return { type: 'message', texte: REPONSE_INATTENDUE }
+  return { type: 'message', texte: texte('connexion.reponseInattendue') }
 }
 
 function Login() {
+  const t = useT()
   const { signIn, notice, clearNotice } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
@@ -58,13 +53,13 @@ function Login() {
 
   function terminer(reponse: LoginResponse) {
     if (!reponse.accessToken) {
-      setErreur(REPONSE_INATTENDUE)
+      setErreur(t('connexion.reponseInattendue'))
       return
     }
     try {
       signIn(reponse.accessToken, reponse.expiresIn)
     } catch {
-      setErreur(REPONSE_INATTENDUE)
+      setErreur(t('connexion.reponseInattendue'))
       return
     }
     navigate(state.from ?? '/', { replace: true })
@@ -91,26 +86,26 @@ function Login() {
 
   const titre =
     etape.type === 'enrolement'
-      ? 'Activer la double authentification'
+      ? t('connexion.activerLaDoubleAuthentification')
       : etape.type === 'mot-de-passe'
-        ? 'Choisir votre mot de passe'
-        : 'Connexion'
+        ? t('connexion.choisirVotreMotDePasse')
+        : t('connexion.connexion')
 
   return (
     <>
-      <Breadcrumb items={[{ label: 'Accueil', href: '#/' }, { label: 'Connexion' }]} />
-      <Banner title={titre} subtitle="Accédez à votre espace" />
+      <Breadcrumb items={[{ label: t('navigation.accueil'), href: '#/' }, { label: t('connexion.connexion') }]} />
+      <Banner title={titre} subtitle={t('connexion.accedezAVotreEspace')} />
       <main className="ds-container" style={{ maxWidth: '36rem' }}>
         <div className="dop-stack">
           {notice && <Alert tone="warning">{notice}</Alert>}
           {state.inscrit && etape.type === 'identifiants' && !erreur && (
-            <Alert tone="success" title="Compte créé">
-              Connectez-vous avec votre adresse e-mail et votre mot de passe.
+            <Alert tone="success" title={t('connexion.compteCree')}>
+              {t('connexion.connectezVousAvecVotreAdresseE')}
             </Alert>
           )}
           {state.reinitialise && etape.type === 'identifiants' && !erreur && (
-            <Alert tone="success" title="Mot de passe modifié">
-              Connectez-vous avec votre nouveau mot de passe.
+            <Alert tone="success" title={t('connexion.motDePasseModifie')}>
+              {t('connexion.connectezVousAvecVotreNouveauMot')}
             </Alert>
           )}
           {erreur && <Alert tone="danger">{erreur}</Alert>}
@@ -119,10 +114,10 @@ function Login() {
               <FormulaireIdentifiants emailInitial={state.inscrit ?? ''} onReponse={apresMotDePasse} onErreur={setErreur} />
             )}
             {etape.type === 'mot-de-passe' && (
-              <NouveauMotDePasse etape={etape} onReponse={apresMotDePasse} onExpire={() => retourIdentifiants(DELAI_EXPIRE_MDP)} />
+              <NouveauMotDePasse etape={etape} onReponse={apresMotDePasse} onExpire={() => retourIdentifiants(t('connexion.delaiExpireMotDePasse'))} />
             )}
             {etape.type === 'code' && (
-              <FormulaireCode etape={etape} onAcces={terminer} onExpire={() => retourIdentifiants(DELAI_EXPIRE)} />
+              <FormulaireCode etape={etape} onAcces={terminer} onExpire={() => retourIdentifiants(t('connexion.delaiExpire'))} />
             )}
             {etape.type === 'enrolement' && (
               <Enrolement etape={etape} onAcces={terminer} onExpire={retourIdentifiants} />
@@ -143,6 +138,7 @@ function FormulaireIdentifiants({
   onReponse: (reponse: LoginResponse) => void
   onErreur: (message: string | null) => void
 }) {
+  const t = useT()
   const [erreurs, setErreurs] = useState<{ email?: string; password?: string }>({})
   const [envoi, setEnvoi] = useState(false)
 
@@ -152,8 +148,8 @@ function FormulaireIdentifiants({
     const email = String(form.get('email') ?? '').trim()
     const password = String(form.get('password') ?? '')
     const suivantes = {
-      email: email ? undefined : 'Saisissez votre adresse e-mail.',
-      password: password ? undefined : 'Saisissez votre mot de passe.',
+      email: email ? undefined : t('connexion.saisissezVotreAdresseEMail'),
+      password: password ? undefined : t('connexion.saisissezVotreMotDePasse'),
     }
     setErreurs(suivantes)
     if (suivantes.email || suivantes.password) return
@@ -162,7 +158,7 @@ function FormulaireIdentifiants({
     try {
       onReponse(await login({ email, password }))
     } catch (error) {
-      onErreur(error instanceof ApiError ? error.message : REPONSE_INATTENDUE)
+      onErreur(error instanceof ApiError ? error.message : t('connexion.reponseInattendue'))
       setEnvoi(false)
     }
   }
@@ -170,21 +166,21 @@ function FormulaireIdentifiants({
   return (
     <>
       <form onSubmit={soumettre} noValidate>
-        <Field label="Adresse e-mail" error={erreurs.email}>
+        <Field label={t('connexion.adresseEMail')} error={erreurs.email}>
           <Input name="email" type="email" autoComplete="username" defaultValue={emailInitial} />
         </Field>
-        <Field label="Mot de passe" error={erreurs.password}>
+        <Field label={t('connexion.motDePasse')} error={erreurs.password}>
           <Input name="password" type="password" autoComplete="current-password" />
         </Field>
         <Button type="submit" disabled={envoi}>
-          {envoi ? 'Connexion…' : 'Se connecter'}
+          {envoi ? t('connexion.connexion2') : t('connexion.seConnecter')}
         </Button>
       </form>
       <p style={{ marginTop: 'var(--space-4)', marginBottom: 0 }}>
-        <a href="#/mot-de-passe-oublie">Mot de passe oublié ?</a>
+        <a href="#/mot-de-passe-oublie">{t('connexion.motDePasseOublie')}</a>
       </p>
       <p style={{ marginTop: 'var(--space-2)', marginBottom: 0 }}>
-        Pas encore de compte ? <a href="#/inscription">Créer un compte</a>
+        {riche(t('connexion.pasEncoreDeCompteCreerUn'), [(c) => <a href="#/inscription">{c}</a>])}
       </p>
     </>
   )
@@ -203,6 +199,7 @@ function NouveauMotDePasse({
   onReponse: (reponse: LoginResponse) => void
   onExpire: () => void
 }) {
+  const t = useT()
   const [erreurs, setErreurs] = useState<{ nouveau?: string; confirmation?: string }>({})
   const [refus, setRefus] = useState<string | null>(null)
   const [envoi, setEnvoi] = useState(false)
@@ -213,8 +210,8 @@ function NouveauMotDePasse({
     const nouveau = String(form.get('nouveau') ?? '')
     const confirmation = String(form.get('confirmation') ?? '')
     const suivantes = {
-      nouveau: nouveau.length < 8 ? 'Au moins 8 caractères.' : nouveau.length > 72 ? '72 caractères au plus.' : undefined,
-      confirmation: confirmation !== nouveau ? 'Les deux mots de passe ne sont pas identiques.' : undefined,
+      nouveau: nouveau.length < 8 ? t('connexion.auMoins8Caracteres') : nouveau.length > 72 ? t('connexion.n72CaracteresAuPlus') : undefined,
+      confirmation: confirmation !== nouveau ? t('connexion.lesDeuxMotsDePasseNe') : undefined,
     }
     setErreurs(suivantes)
     if (suivantes.nouveau || suivantes.confirmation) return
@@ -225,7 +222,7 @@ function NouveauMotDePasse({
       onReponse(await choisirMotDePasse(etape.mfaToken, nouveau))
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) return onExpire()
-      setRefus(error instanceof ApiError ? error.message : REPONSE_INATTENDUE)
+      setRefus(error instanceof ApiError ? error.message : t('connexion.reponseInattendue'))
       setEnvoi(false)
     }
   }
@@ -233,19 +230,18 @@ function NouveauMotDePasse({
   return (
     <form onSubmit={soumettre} noValidate>
       <p style={{ marginTop: 0 }}>
-        Votre compte a été créé par un administrateur avec un mot de passe provisoire. Choisissez maintenant votre
-        propre mot de passe : vous l'utiliserez à chaque connexion.
+        {t('connexion.votreCompteAEteCreePar')}
       </p>
       {refus && <Alert tone="danger">{refus}</Alert>}
-      <Field label="Nouveau mot de passe" help="8 à 72 caractères, différent du mot de passe provisoire." error={erreurs.nouveau}>
+      <Field label={t('connexion.nouveauMotDePasse')} help={t('connexion.n8A72CaracteresDifferentDu')} error={erreurs.nouveau}>
         {/* eslint-disable-next-line jsx-a11y-x/no-autofocus -- étape affichée après l'envoi du mot de passe provisoire, pas au chargement de la page */}
         <Input name="nouveau" type="password" autoComplete="new-password" autoFocus />
       </Field>
-      <Field label="Confirmer le mot de passe" error={erreurs.confirmation}>
+      <Field label={t('connexion.confirmerLeMotDePasse')} error={erreurs.confirmation}>
         <Input name="confirmation" type="password" autoComplete="new-password" />
       </Field>
       <Button type="submit" disabled={envoi}>
-        {envoi ? 'Enregistrement…' : 'Enregistrer et continuer'}
+        {envoi ? t('connexion.enregistrement') : t('connexion.enregistrerEtContinuer')}
       </Button>
     </form>
   )
@@ -253,8 +249,9 @@ function NouveauMotDePasse({
 
 /** Champ du code à 6 chiffres, commun au défi MFA et à l'activation. */
 function ChampCode({ erreur, focusInitial = false }: { erreur?: string; focusInitial?: boolean }) {
+  const t = useT()
   return (
-    <Field label="Code à 6 chiffres" help="Affiché par votre application d’authentification." error={erreur}>
+    <Field label={t('connexion.codeA6Chiffres')} help={t('connexion.afficheParVotreApplicationD')} error={erreur}>
       <Input
         name="code"
         inputMode="numeric"
@@ -281,6 +278,7 @@ function useEnvoiCode(
   onAcces: (reponse: LoginResponse) => void,
   onExpire: (message: string) => void,
 ) {
+  const t = useT()
   const [erreur, setErreur] = useState<string | undefined>()
   const [envoi, setEnvoi] = useState(false)
 
@@ -289,11 +287,11 @@ function useEnvoiCode(
     const form = event.currentTarget
     const code = lireCode(event)
     if (!code) {
-      setErreur(CODE_MAL_FORME)
+      setErreur(t('connexion.codeMalForme'))
       return
     }
     if (Date.now() >= etape.expireLe) {
-      onExpire(DELAI_EXPIRE)
+      onExpire(t('connexion.delaiExpire'))
       return
     }
     setEnvoi(true)
@@ -303,10 +301,10 @@ function useEnvoiCode(
     } catch (error) {
       const resultat = analyserErreurCode(error)
       if (resultat.type === 'expire') {
-        onExpire(DELAI_EXPIRE)
+        onExpire(t('connexion.delaiExpire'))
         return
       }
-      setErreur(resultat.type === 'code-faux' ? CODE_INCORRECT : resultat.texte)
+      setErreur(resultat.type === 'code-faux' ? t('connexion.codeIncorrect') : resultat.texte)
       form.reset()
       setEnvoi(false)
     }
@@ -324,6 +322,7 @@ function FormulaireCode({
   onAcces: (reponse: LoginResponse) => void
   onExpire: (message: string) => void
 }) {
+  const t = useT()
   const { erreur, envoi, soumettre } = useEnvoiCode(
     etape,
     (code) => verifierCodeMfa(etape.mfaToken, code),
@@ -333,12 +332,11 @@ function FormulaireCode({
   return (
     <form onSubmit={soumettre} noValidate>
       <p>
-        Votre compte est protégé par la double authentification. Ouvrez votre application d’authentification et
-        saisissez le code affiché pour <strong>DOP</strong> (délai : {etape.delaiMinutes} min).
+        {riche(t('connexion.votreCompteEstProtegeParLa', { delaiMinutes: etape.delaiMinutes }), [(c) => <strong>{c}</strong>])}
       </p>
       <ChampCode erreur={erreur} focusInitial />
       <Button type="submit" disabled={envoi}>
-        {envoi ? 'Vérification…' : 'Valider le code'}
+        {envoi ? t('connexion.verification') : t('connexion.validerLeCode')}
       </Button>
     </form>
   )
@@ -354,6 +352,7 @@ function Enrolement({
   onAcces: (reponse: LoginResponse) => void
   onExpire: (message: string) => void
 }) {
+  const t = useT()
   const [setup, setSetup] = useState<MfaSetupResponse | null>(null)
   const [erreurSetup, setErreurSetup] = useState<string | null>(null)
   const demande = useRef(false)
@@ -372,37 +371,35 @@ function Enrolement({
       .then(setSetup)
       .catch((error: unknown) => {
         const resultat = analyserErreurCode(error)
-        if (resultat.type === 'expire') onExpire(DELAI_EXPIRE)
+        if (resultat.type === 'expire') onExpire(t('connexion.delaiExpire'))
         else if (error instanceof ApiError && error.status === 409)
-          onExpire('La double authentification est déjà activée pour ce compte. Reconnectez-vous.')
-        else setErreurSetup(resultat.type === 'message' ? resultat.texte : REPONSE_INATTENDUE)
+          onExpire(t('connexion.laDoubleAuthentificationEstDejaActivee'))
+        else setErreurSetup(resultat.type === 'message' ? resultat.texte : t('connexion.reponseInattendue'))
       })
-  }, [etape.mfaToken, onExpire])
+  }, [etape.mfaToken, onExpire, t])
 
   if (erreurSetup) return <Alert tone="danger">{erreurSetup}</Alert>
-  if (!setup) return <Spinner label="Préparation de la double authentification…" />
+  if (!setup) return <Spinner label={t('connexion.preparationDeLaDoubleAuthentification')} />
 
   return (
     <form onSubmit={soumettre} noValidate>
       <p>
-        La double authentification est <strong>obligatoire</strong> pour les magistrats et les administrateurs.
-        Configurez-la maintenant : le code vous sera demandé à chaque connexion.
+        {riche(t('connexion.laDoubleAuthentificationEstObligatoire'), [(c) => <strong>{c}</strong>])}
       </p>
       <ol className="dop-steps">
-        <li>Installez une application d’authentification sur votre téléphone (par exemple FreeOTP, Aegis, Google ou Microsoft Authenticator).</li>
+        <li>{t('connexion.installezUneApplicationDAuthentification')}</li>
         <li>
-          Scannez ce QR code avec l’application.
+          {t('connexion.scannezCeQrCodeAvecL')}
           <div className="dop-qrcode-box">
-            <QrCode value={setup.otpauthUri} label="QR code à scanner avec votre application d’authentification" />
+            <QrCode value={setup.otpauthUri} label={t('connexion.qrCodeAScannerAvecVotre')} />
           </div>
-          Impossible de scanner ? Saisissez cette clé dans l’application :{' '}
-          <code className="dop-secret">{setup.secret.replace(/(.{4})/g, '$1 ').trim()}</code>
+          {riche(t('connexion.impossibleDeScannerSaisissezCetteCle', { secret: setup.secret.replace(/(.{4})/g, '$1 ').trim() }), [(c) => <code className="dop-secret">{c}</code>])}
         </li>
-        <li>Saisissez le code à 6 chiffres affiché par l’application.</li>
+        <li>{t('connexion.saisissezLeCodeA6Chiffres')}</li>
       </ol>
       <ChampCode erreur={erreur} />
       <Button type="submit" disabled={envoi}>
-        {envoi ? 'Activation…' : 'Activer et me connecter'}
+        {envoi ? t('connexion.activation') : t('connexion.activerEtMeConnecter')}
       </Button>
     </form>
   )

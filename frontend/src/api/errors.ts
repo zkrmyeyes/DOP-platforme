@@ -1,3 +1,6 @@
+import { texte } from '../i18n'
+import type { Cle } from '../i18n'
+
 // Catégories d'erreurs que les écrans peuvent distinguer sans connaître HTTP.
 export type ApiErrorKind =
   | 'network' // serveur injoignable
@@ -23,14 +26,22 @@ export class ApiError extends Error {
   }
 }
 
-// Messages par défaut en français. Un message renvoyé par le backend (champ "error")
-// est utilisé en priorité pour les erreurs 4xx : il est déjà en français et plus précis.
-export const MESSAGES = {
-  network: 'Serveur injoignable. Vérifiez votre connexion et réessayez.',
-  timeout: 'Le serveur met trop de temps à répondre. Réessayez dans un instant.',
-  sessionExpired: 'Votre session a expiré. Veuillez vous reconnecter.',
-  unauthorized: 'Identifiants invalides.',
-  forbidden: "Vous n'avez pas les droits nécessaires pour effectuer cette action.",
-  server: 'Le service est momentanément indisponible. Réessayez plus tard.',
-  client: 'La requête a été refusée.',
-} as const
+// Messages par défaut, dans la langue affichée (catalogue de traductions, S85) : chaque lecture de MESSAGES.x
+// renvoie le texte du moment. Un message renvoyé par le backend (champ "error") est utilisé en priorité pour les
+// erreurs 4xx : il est plus précis.
+const CLES_MESSAGES = {
+  network: 'erreursApi.reseau',
+  timeout: 'erreursApi.delai',
+  sessionExpired: 'erreursApi.sessionExpiree',
+  unauthorized: 'erreursApi.nonAutorise',
+  forbidden: 'erreursApi.interdit',
+  server: 'erreursApi.serveur',
+  client: 'erreursApi.client',
+} as const satisfies Record<string, Cle>
+
+export type MessageApi = keyof typeof CLES_MESSAGES
+
+export const MESSAGES = {} as { readonly [K in MessageApi]: string }
+for (const [nom, cle] of Object.entries(CLES_MESSAGES)) {
+  Object.defineProperty(MESSAGES, nom, { get: () => texte(cle), enumerable: true })
+}

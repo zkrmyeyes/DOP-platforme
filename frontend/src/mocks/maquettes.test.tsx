@@ -5,7 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setTokenProvider } from '../api/client'
 import { listerAssujettis, login, register } from '../api/endpoints'
 import { ApiError } from '../api/errors'
-import type { AssujettiResponse, TableauDeBordResponse } from '../api/types'
+import type {
+  AssujettiResponse,
+  AuditEventResponse,
+  DeclarationResponse,
+  PageDossiers,
+  TableauDeBordResponse,
+  UserResponse,
+} from '../api/types'
 import { AuthProvider } from '../auth/AuthContext'
 import { readAccessToken } from '../auth/jwt'
 import Assujettis from '../pages/Assujettis'
@@ -198,6 +205,58 @@ describe('Maquettes /assujettis (S83)', () => {
     expect(refus.status).toBe(403)
     expect((refus.corps as { error: string }).error).toMatch(/Aucun ressort/)
     expect((await appeler('GET', '/assujettis/tableau-de-bord', { jeton: jeton(DECLARANT) })).status).toBe(403)
+  })
+})
+
+describe("Maquettes des espaces de chaque rôle (S85)", () => {
+  it('déclarant : sa situation et ses déclarations, réservées au rôle DECLARANT', async () => {
+    expect((await appeler('GET', '/assujettis/me/verification')).status).toBe(401)
+    expect((await appeler('GET', '/declarations', { jeton: jeton(TUTELLE) })).status).toBe(403)
+
+    const situation = await appeler('GET', '/assujettis/me/verification', { jeton: jeton(DECLARANT) })
+    expect(situation.status).toBe(200)
+    expect(situation.corps).toMatchObject({ assujetti: true, depotAutorise: true, statutEcheance: 'PROCHE', ressort: 'CRC_RABAT' })
+
+    const liste = await appeler('GET', '/declarations', { jeton: jeton(DECLARANT) })
+    expect((liste.corps as DeclarationResponse[]).map((d) => [d.id, d.type, d.statut])).toEqual([
+      [41, 'INITIALE', 'SOUMISE'],
+      [57, 'RENOUVELLEMENT', 'BROUILLON'],
+    ])
+  })
+
+  it('magistrat : dossiers de sa juridiction, filtrables par statut ; 403 sans juridiction ou pour un autre rôle', async () => {
+    expect((await appeler('GET', '/workflow/dossiers', { jeton: jeton(DECLARANT) })).status).toBe(403)
+    const sansRessort = jetonMaquette({ email: `magistrat2@${donnees.DOMAINE}`, role: 'MAGISTRAT', ressort: null })
+    expect((await appeler('GET', '/workflow/dossiers', { jeton: sansRessort })).status).toBe(403)
+
+    const page = (await appeler('GET', '/workflow/dossiers', { jeton: jeton(MAGISTRAT) })).corps as PageDossiers
+    expect(page.total).toBe(3)
+    expect(page.dossiers.every((d) => d.ressort === 'CRC_RABAT' && d.declarantEmail.endsWith(`@${donnees.DOMAINE}`))).toBe(true)
+
+    const ouverts = (await appeler('GET', '/workflow/dossiers?statut=OUVERT', { jeton: jeton(MAGISTRAT) })).corps as PageDossiers
+    expect(ouverts.dossiers.map((d) => d.id)).toEqual([103])
+  })
+
+  it("administrateur : comptes (inscriptions comprises) et journal d'audit chaîné, filtrable", async () => {
+    expect((await appeler('GET', '/auth/users', { jeton: jeton(TUTELLE) })).status).toBe(403)
+    expect((await appeler('GET', '/audit/events', { jeton: jeton(MAGISTRAT) })).status).toBe(403)
+
+    const email = `inscrit@${donnees.DOMAINE}`
+    await appeler('POST', '/auth/register', { corps: { email, password: 'MotDePasse-1' } })
+    const comptes = (await appeler('GET', '/auth/users', { jeton: jeton(ADMIN) })).corps as UserResponse[]
+    expect(comptes.map((c) => c.email)).toEqual([DECLARANT, TUTELLE, MAGISTRAT, ADMIN, email])
+    expect(comptes.filter((c) => c.mfaActif).map((c) => c.role)).toEqual(['MAGISTRAT', 'ADMIN'])
+
+    const evenements = (await appeler('GET', '/audit/events', { jeton: jeton(ADMIN) })).corps as AuditEventResponse[]
+    expect(evenements.map((e) => e.sequence)).toEqual([6, 5, 4, 3, 2, 1])
+    const chronologique = [...evenements].reverse()
+    chronologique.slice(1).forEach((e, i) => expect(e.previousHash).toBe(chronologique[i].hash))
+    expect((await appeler('GET', '/audit/events/verify', { jeton: jeton(ADMIN) })).corps)
+      .toEqual({ valid: true, checked: 6, firstBrokenSequence: null, reason: null, headHash: evenements[0].hash })
+
+    const filtres = (await appeler('GET', '/audit/events?actor=DECLARANT&action=login', { jeton: jeton(ADMIN) }))
+      .corps as AuditEventResponse[]
+    expect(filtres.map((e) => [e.actor, e.action])).toEqual([[DECLARANT, 'LOGIN']])
   })
 })
 

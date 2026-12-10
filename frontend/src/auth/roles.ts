@@ -1,8 +1,10 @@
 import type { Role } from '../api/types'
+import type { Cle } from '../i18n'
 
-export const ROLE_LABELS: Record<Role, string> = {
-  DECLARANT: 'Déclarant',
-  MAGISTRAT: 'Magistrat',
-  AUTORITE_TUTELLE: 'Autorité de tutelle',
-  ADMIN: 'Administrateur',
+// Libellé de chaque rôle : clé du catalogue de traductions (S85), traduite à l'affichage.
+export const ROLE_LABELS: Record<Role, Cle> = {
+  DECLARANT: 'libelles.role.DECLARANT',
+  MAGISTRAT: 'libelles.role.MAGISTRAT',
+  AUTORITE_TUTELLE: 'libelles.role.AUTORITE_TUTELLE',
+  ADMIN: 'libelles.role.ADMIN',
 }

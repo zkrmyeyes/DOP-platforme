@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { useT } from '../../i18n'
 
 interface TileProps {
   title: string
@@ -11,7 +12,8 @@ interface TileProps {
 }
 
 // Carte de service à la manière des portails de l'administration : pastille d'icône, titre, description.
-export function Tile({ title, children, icon, href, moreLabel = 'Voir plus' }: TileProps) {
+export function Tile({ title, children, icon, href, moreLabel }: TileProps) {
+  const t = useT()
   const content = (
     <>
       {icon && (
@@ -23,7 +25,7 @@ export function Tile({ title, children, icon, href, moreLabel = 'Voir plus' }: T
       <p className="ds-tile__text">{children}</p>
       {href && (
         <span className="ds-tile__more">
-          {moreLabel}
+          {moreLabel ?? t('commun.voirPlus')}
           <svg className="ds-tile__arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M4 12h16M14 6l6 6-6 6" />
           </svg>

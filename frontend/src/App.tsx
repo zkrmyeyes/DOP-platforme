@@ -20,7 +20,7 @@ import {
   Spinner,
 } from './design-system'
 import type { FooterColumn, NavLink } from './design-system'
-import { LangContext, useLang, useT } from './i18n'
+import { definirLangueAffichee, LangContext, useLang, useT } from './i18n'
 import type { Lang } from './i18n'
 import type { Role } from './api/types'
 import ErrorPage from './pages/ErrorPage'
@@ -136,35 +136,35 @@ function Shell() {
 
   const account = session && (
     <>
-      <ClocheNotifications page={path} libelle={t('notifications')} nonLuesLibelle={t('notificationsNonLues')} />
+      <ClocheNotifications page={path} libelle={t('entete.notifications')} nonLuesLibelle={t('entete.nonLues')} />
       <span className="ds-header__user">
         <span className="ds-header__email">{session.email}</span>
-        <span className="ds-header__role">{ROLE_LABELS[session.role]}</span>
+        <span className="ds-header__role">{t(ROLE_LABELS[session.role])}</span>
       </span>
       <Button variant="secondary" onClick={seDeconnecter}>
-        {t('logout')}
+        {t('entete.seDeconnecter')}
       </Button>
     </>
   )
   const columns: FooterColumn[] = [
-    { title: t('footerUseful'), items: links.slice(0, 3) },
+    { title: t('pied.liensUtiles'), items: links.slice(0, 3) },
     {
-      title: t('footerInfo'),
+      title: t('pied.informations'),
       items: [
-        { href: '#/aide', label: t('footerHelp') },
-        { href: '#/mentions-legales', label: t('footerLegal') },
-        { href: '#/confidentialite', label: t('footerPrivacy') },
-        { href: '#/conditions', label: t('footerTerms') },
-        { href: '#/cookies', label: t('footerCookies') },
-        { href: '#/licences', label: t('footerLicenses') },
+        { href: '#/aide', label: t('pied.aideContact') },
+        { href: '#/mentions-legales', label: t('pied.mentionsLegales') },
+        { href: '#/confidentialite', label: t('pied.confidentialite') },
+        { href: '#/conditions', label: t('pied.conditions') },
+        { href: '#/cookies', label: t('pied.cookies') },
+        { href: '#/licences', label: t('pied.licences') },
       ],
     },
     {
-      title: t('footerMyData'),
+      title: t('pied.mesDonnees'),
       items: [
-        { href: '#/desabonnement', label: t('footerUnsubscribe') },
-        { href: '#/suppression-donnees', label: t('footerDeletion') },
-        { label: t('footerManageCookies'), onClick: consent.reopen },
+        { href: '#/desabonnement', label: t('pied.desabonnement') },
+        { href: '#/suppression-donnees', label: t('pied.suppression') },
+        { label: t('pied.gererCookies'), onClick: consent.reopen },
       ],
     },
   ]
@@ -172,16 +172,16 @@ function Shell() {
   return (
     <>
       <SkipLink href={`#${path}`} onActivate={() => contentRef.current?.focus()}>
-        {t('skip')}
+        {t('commun.allerAuContenu')}
       </SkipLink>
       {consent.bannerOpen && (
         <CookieBanner
           labels={{
-            title: t('cookieTitle'),
-            text: t('cookieText'),
-            accept: t('cookieAccept'),
-            refuse: t('cookieRefuse'),
-            more: t('cookieMore'),
+            title: t('bandeauCookies.titre'),
+            text: t('bandeauCookies.texte'),
+            accept: t('bandeauCookies.accepter'),
+            refuse: t('bandeauCookies.refuser'),
+            more: t('bandeauCookies.enSavoirPlus'),
           }}
           policyHref="#/cookies"
           onAccept={consent.accept}
@@ -191,35 +191,35 @@ function Shell() {
       <AppHeader
         links={links}
         current={`#${path}`}
-        utilityMessage={t('utility')}
-        tagline={t('tagline')}
+        utilityMessage={t('entete.bandeau')}
+        tagline={t('entete.slogan')}
         languageSwitch={<LanguageSwitch lang={lang} onChange={setLang} />}
         account={account}
       />
       {notice && path !== '/connexion' && (
         <div className="ds-container ds-notice">
           <Alert tone="warning">
-            {notice} <a href="#/connexion" onClick={clearNotice}>{t('navLogin')}</a>
+            {notice} <a href="#/connexion" onClick={clearNotice}>{t('navigation.connexion')}</a>
           </Alert>
         </div>
       )}
       {navigation.state === 'loading' && (
         <div className="ds-route-loading">
-          <Spinner label={t('loading')} />
+          <Spinner label={t('commun.chargementPage')} />
         </div>
       )}
       <div id="contenu" ref={contentRef} tabIndex={-1} className="ds-content">
         <Outlet />
       </div>
-      <AppFooter about={t('footerAbout')} columns={columns} note={t('footerNote')} />
+      <AppFooter about={t('pied.aPropos')} columns={columns} note={t('pied.note')} />
       <AccessibilityMenu
         labels={{
-          title: t('a11yTitle'),
-          open: t('a11yOpen'),
-          textSize: t('a11yTextSize'),
-          contrast: t('a11yContrast'),
-          reset: t('a11yReset'),
-          help: t('help'),
+          title: t('menuAccessibilite.titre'),
+          open: t('menuAccessibilite.ouvrir'),
+          textSize: t('menuAccessibilite.tailleTexte'),
+          contrast: t('menuAccessibilite.contraste'),
+          reset: t('menuAccessibilite.reinitialiser'),
+          help: t('menuAccessibilite.aide'),
         }}
         helpHref="#/aide"
         size={a11y.size}
@@ -239,6 +239,7 @@ function App() {
   useEffect(() => {
     document.documentElement.lang = lang
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr'
+    definirLangueAffichee(lang)
   }, [lang])
 
   const value = useMemo(() => ({ lang, setLang }), [lang])

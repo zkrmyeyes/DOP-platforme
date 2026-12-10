@@ -1,3 +1,4 @@
+import { useT } from '../../i18n'
 interface LanguageSwitchProps {
   lang: 'fr' | 'ar'
   onChange: (lang: 'fr' | 'ar') => void
@@ -5,13 +6,14 @@ interface LanguageSwitchProps {
 
 // Sélecteur de langue de la barre utilitaire.
 export function LanguageSwitch({ lang, onChange }: LanguageSwitchProps) {
+  const t = useT()
   return (
-    <div className="ds-lang" role="group" aria-label="Langue">
+    <div className="ds-lang" role="group" aria-label={t('langue.langue')}>
       <button type="button" lang="fr" aria-pressed={lang === 'fr'} onClick={() => onChange('fr')}>
-        FR
+        {t('langue.francais')}
       </button>
       <button type="button" lang="ar" aria-pressed={lang === 'ar'} onClick={() => onChange('ar')}>
-        العربية
+        {t('langue.arabe')}
       </button>
     </div>
   )

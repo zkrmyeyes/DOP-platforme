@@ -8,12 +8,14 @@ import { useApi } from '../../api/useApi'
 import { Chargement } from '../../components/Chargement'
 import { Alert, Banner, Breadcrumb, Button, Field, Input, StatusBadge, Table } from '../../design-system'
 import { formatDateHeure } from '../../format'
+import { useT } from '../../i18n'
 
 const TAILLE_PAGE = 50
 
 // Journal d'audit (S48, S30) : qui a fait quoi, quand, d'où, avec quel résultat, et contrôle d'intégrité de la
 // chaîne de hachages. Aucun contenu métier n'y figure (S65).
 function JournalAudit() {
+  const t = useT()
   const [filtre, setFiltre] = useState<FiltreJournal>({ page: 0, size: TAILLE_PAGE })
   const [saisie, setSaisie] = useState({ actor: '', action: '' })
   const evenements = useApi(() => journalAudit(filtre), [filtre])
@@ -25,47 +27,47 @@ function JournalAudit() {
 
   return (
     <>
-      <Breadcrumb items={[{ label: 'Accueil', href: '#/' }, { label: "Journal d'audit" }]} />
-      <Banner title="Journal d'audit" subtitle="Traçabilité des accès et des actions, protégée par chaînage" />
+      <Breadcrumb items={[{ label: t('navigation.accueil'), href: '#/' }, { label: t('journalAudit.journalDAudit') }]} />
+      <Banner title={t('journalAudit.journalDAudit')} subtitle={t('journalAudit.tracabiliteDesAccesEtDesActions')} />
       <main className="ds-container dop-stack">
         <Integrite />
         <section aria-labelledby="titre-evenements">
-          <h2 id="titre-evenements">Événements</h2>
-          <form className="dop-filters" onSubmit={rechercher} aria-label="Filtrer le journal">
-            <Field label="Auteur (adresse e-mail)">
+          <h2 id="titre-evenements">{t('journalAudit.evenements')}</h2>
+          <form className="dop-filters" onSubmit={rechercher} aria-label={t('journalAudit.filtrerLeJournal')}>
+            <Field label={t('journalAudit.auteurAdresseEMail')}>
               <Input type="search" value={saisie.actor} onChange={(e) => setSaisie({ ...saisie, actor: e.target.value })} />
             </Field>
-            <Field label="Action">
+            <Field label={t('journalAudit.action')}>
               <Input
                 type="search"
                 value={saisie.action}
                 onChange={(e) => setSaisie({ ...saisie, action: e.target.value })}
-                placeholder="ex. LOGIN, ROLE_CHANGE"
+                placeholder={t('journalAudit.exLoginRoleChange')}
               />
             </Field>
             <div>
-              <Button type="submit">Filtrer</Button>
+              <Button type="submit">{t('journalAudit.filtrer')}</Button>
             </div>
           </form>
-          <Chargement etat={evenements} recharger={evenements.recharger} libelle="Chargement du journal…">
+          <Chargement etat={evenements} recharger={evenements.recharger} libelle={t('journalAudit.chargementDuJournal')}>
             {(liste) => (
               <>
                 <TableEvenements liste={liste} />
-                <nav className="dop-actions" aria-label="Pages du journal">
+                <nav className="dop-actions" aria-label={t('journalAudit.pagesDuJournal')}>
                   <Button
                     variant="secondary"
                     disabled={filtre.page === 0}
                     onClick={() => setFiltre({ ...filtre, page: filtre.page - 1 })}
                   >
-                    Page précédente
+                    {t('journalAudit.pagePrecedente')}
                   </Button>
-                  <span>Page {filtre.page + 1}</span>
+                  <span>{t('journalAudit.page')} {filtre.page + 1}</span>
                   <Button
                     variant="secondary"
                     disabled={liste.length < filtre.size}
                     onClick={() => setFiltre({ ...filtre, page: filtre.page + 1 })}
                   >
-                    Page suivante
+                    {t('journalAudit.pageSuivante')}
                   </Button>
                 </nav>
               </>
@@ -78,18 +80,19 @@ function JournalAudit() {
 }
 
 function TableEvenements({ liste }: { liste: AuditEventResponse[] }) {
-  if (liste.length === 0) return <p>Aucun événement pour ces critères.</p>
+  const t = useT()
+  if (liste.length === 0) return <p>{t('journalAudit.aucunEvenementPourCesCriteres')}</p>
   return (
-    <Table caption={`${liste.length} événement(s), du plus récent au plus ancien`}>
+    <Table caption={t('journalAudit.evenementSDuPlusRecentAu', { nombre: liste.length })}>
       <thead>
         <tr>
-          <th scope="col">N°</th>
-          <th scope="col">Date</th>
-          <th scope="col">Auteur</th>
-          <th scope="col">Action</th>
-          <th scope="col">Ressource</th>
-          <th scope="col">Résultat</th>
-          <th scope="col">Origine</th>
+          <th scope="col">{t('journalAudit.n')}</th>
+          <th scope="col">{t('journalAudit.date')}</th>
+          <th scope="col">{t('journalAudit.auteur')}</th>
+          <th scope="col">{t('journalAudit.action')}</th>
+          <th scope="col">{t('journalAudit.ressource')}</th>
+          <th scope="col">{t('journalAudit.resultat')}</th>
+          <th scope="col">{t('journalAudit.origine')}</th>
         </tr>
       </thead>
       <tbody>
@@ -127,6 +130,7 @@ function tonResultat(outcome: string) {
 
 // Recalcul de la chaîne : signale la première entrée modifiée ou supprimée.
 function Integrite() {
+  const t = useT()
   const [resultat, setResultat] = useState<VerificationJournal | null>(null)
   const [erreur, setErreur] = useState<string | null>(null)
   const [envoi, setEnvoi] = useState(false)
@@ -137,7 +141,7 @@ function Integrite() {
     try {
       setResultat(await verifierJournal())
     } catch (error) {
-      setErreur(error instanceof ApiError ? error.message : 'Vérification impossible. Réessayez.')
+      setErreur(error instanceof ApiError ? error.message : t('journalAudit.verificationImpossibleReessayez'))
     } finally {
       setEnvoi(false)
     }
@@ -145,26 +149,24 @@ function Integrite() {
 
   return (
     <section aria-labelledby="titre-integrite">
-      <h2 id="titre-integrite">Intégrité du journal</h2>
-      <p>Chaque entrée contient l'empreinte de la précédente : toute modification ou suppression casse la chaîne.</p>
+      <h2 id="titre-integrite">{t('journalAudit.integriteDuJournal')}</h2>
+      <p>{t('journalAudit.chaqueEntreeContientLEmpreinteDe')}</p>
       <Button onClick={() => void verifier()} disabled={envoi}>
-        {envoi ? 'Vérification…' : "Vérifier l'intégrité"}
+        {envoi ? t('journalAudit.verification') : t('journalAudit.verifierLIntegrite')}
       </Button>
       {erreur && <Alert tone="danger">{erreur}</Alert>}
       {resultat &&
         (resultat.valid ? (
-          <Alert tone="success" title="Journal intègre">
+          <Alert tone="success" title={t('journalAudit.journalIntegre')}>
             <p>
-              {resultat.checked} entrée(s) vérifiée(s). Empreinte de la dernière entrée :{' '}
-              <code>{resultat.headHash ?? '—'}</code> (à conserver hors de la plateforme pour détecter aussi une
-              suppression des dernières entrées).
+              {t('journalAudit.entreeSVerifieeSEmpreinteDe', { checked: resultat.checked })}{' '}
+              <code>{resultat.headHash ?? '—'}</code> {t('journalAudit.aConserverHorsDeLaPlateforme')}
             </p>
           </Alert>
         ) : (
-          <Alert tone="danger" title="Anomalie détectée dans le journal">
+          <Alert tone="danger" title={t('journalAudit.anomalieDetecteeDansLeJournal')}>
             <p>
-              Première entrée en anomalie : n° {resultat.firstBrokenSequence}. {resultat.reason} ({resultat.checked}{' '}
-              entrée(s) valides avant elle.)
+              {t('journalAudit.premiereEntreeEnAnomalieN')} {resultat.firstBrokenSequence}. {resultat.reason} {t('journalAudit.entreeSValidesAvantElle', { checked: resultat.checked })}
             </p>
           </Alert>
         ))}
