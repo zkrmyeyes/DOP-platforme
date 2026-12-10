@@ -131,6 +131,27 @@ export interface ConformiteResponse {
   tauxDepot: number // pourcentage arrondi
 }
 
+/** S74 : une ligne du tableau de bord de conformité (ensemble ou une catégorie). */
+export interface LigneTableauDeBord {
+  categorie: Categorie | null
+  libelle: string
+  assujettis: number
+  deposees: number
+  enAttente: number
+  defaillants: number
+  tauxDepot: number // pourcentage arrondi ; 100 si aucun assujetti
+  declarations: number
+  misesEnDemeure: number
+}
+
+/** S74 : tableau de bord ; ressort renseigné quand il est limité à la juridiction d'un magistrat. */
+export interface TableauDeBordResponse {
+  ressort: Ressort | null
+  libelleRessort: string | null
+  global: LigneTableauDeBord
+  parCategorie: LigneTableauDeBord[]
+}
+
 // ----- Import CSV et historique des listes (S11, S70) -----
 export interface ImportResultResponse {
   importId: number
@@ -341,4 +362,17 @@ export interface DeclarationExamen {
   biensMobiliers: { biens: BienMobilier[]; total: number }
   revenus: { revenus: Revenu[]; total: number }
   beneficiaires: Beneficiaire[]
+}
+
+// S38/S71/S49 : centre de notifications (notification-service)
+export type TypeNotification = 'DEPOT_CONFIRME' | 'OBSERVATION' | 'MISE_EN_DEMEURE'
+
+export interface NotificationResponse {
+  id: number
+  type: TypeNotification
+  titre: string
+  message: string
+  lien: string | null
+  creeLe: string
+  lue: boolean
 }

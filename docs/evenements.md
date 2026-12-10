@@ -21,6 +21,7 @@ services ──(table d'envoi + relais)──▶ échange topic "dop.evenements"
                                          ├─ "declaration.soumise" ──▶ file "dop.document.recepisses" ──▶ document-service (S24)
                                          ├─ "declaration.soumise" ──▶ file "dop.workflow.dossiers"   ──▶ workflow-service (S25)
                                          ├─ "declaration.soumise" ──▶ file "dop.assujettis.depots"   ──▶ assujettis-service (S47)
+                                         ├─ "dossier.mise-en-demeure" ──▶ file "dop.assujettis.mises-en-demeure" ──▶ assujettis-service (S74)
                                          ├─ "declaration.soumise" ──▶ file "dop.notification.depots"          ──▶ notification-service (S38)
                                          ├─ "dossier.observation.emise" ──▶ file "dop.notification.observations" ──▶ notification-service (S71)
                                          └─ "dossier.mise-en-demeure" ──▶ file "dop.notification.mises-en-demeure" ──▶ notification-service (S71)
@@ -37,6 +38,7 @@ messages refusés ──▶ échange "dop.evenements.dlx" ──▶ files "<file
 | `declaration.soumise` | declaration-service, au dépôt (S19) | `dop.assujettis.depots` (`.dlq`) | assujettis-service : indicateur de conformité de l'autorité de tutelle (S47) ; seules les références du dépôt sont gardées |
 | `declaration.soumise` | declaration-service, au dépôt (S19) | `dop.notification.depots` (`.dlq`) | notification-service : confirmation immédiate au déclarant (S38) |
 | `dossier.observation.emise` | workflow-service, à l'observation (S27) | `dop.notification.observations` (`.dlq`) | notification-service : notification et courriel au déclarant, avec le délai de réponse (S71) |
+| `dossier.mise-en-demeure` | workflow-service, contrôle quotidien des délais (S29) | `dop.assujettis.mises-en-demeure` (`.dlq`) | assujettis-service : tableau de bord de conformité (S74) ; seules les références sont gardées |
 | `dossier.mise-en-demeure` | workflow-service, contrôle quotidien des délais (S29) | `dop.notification.mises-en-demeure` (`.dlq`) | notification-service : notification et courriel au déclarant, avec le délai de régularisation (S71) |
 - Le broker n'est joignable que sur le réseau interne `dop-net` : aucun port n'est publié. Ses identifiants viennent de `.env` (`RABBITMQ_USER`, `RABBITMQ_PASSWORD`), et la CI en tire de nouveaux au hasard à chaque exécution.
 

@@ -3,6 +3,7 @@ import { ApiError } from './errors'
 import type {
   AssujettiResponse,
   ConformiteResponse,
+  TableauDeBordResponse,
   ImportResultResponse,
   Beneficiaire,
   BienImmobilier,
@@ -28,6 +29,7 @@ import type {
   Role,
   Ressort,
   VerificationJournal,
+  NotificationResponse,
   VerificationResponse,
 } from './types'
 
@@ -79,6 +81,11 @@ export function listerAssujettis(): Promise<AssujettiResponse[]> {
 
 // Réservé au rôle DECLARANT (sinon 403).
 /** S47 : indicateur de conformité (déposées, en attente, en retard). */
+/** S74 : tableau de bord de conformité (autorité de tutelle : toute la liste ; magistrat : son ressort). */
+export function tableauDeBord(): Promise<TableauDeBordResponse> {
+  return request<TableauDeBordResponse>('/assujettis/tableau-de-bord')
+}
+
 export function indicateurConformite(): Promise<ConformiteResponse> {
   return request<ConformiteResponse>('/assujettis/conformite')
 }
@@ -304,4 +311,22 @@ export function journalAudit(filtre: FiltreJournal): Promise<AuditEventResponse[
 
 export function verifierJournal(): Promise<VerificationJournal> {
   return request<VerificationJournal>('/audit/events/verify')
+}
+
+// ---------- S49 : centre de notifications (tout utilisateur connecté, ses notifications seulement) ----------
+
+export function mesNotifications(limite = 50): Promise<NotificationResponse[]> {
+  return request<NotificationResponse[]>(`/notification/mes-notifications?limite=${limite}`)
+}
+
+export function nombreNotificationsNonLues(): Promise<{ nombre: number }> {
+  return request<{ nombre: number }>('/notification/mes-notifications/non-lues')
+}
+
+export function marquerNotificationLue(id: number): Promise<void> {
+  return request<void>(`/notification/mes-notifications/${id}/lue`, { method: 'POST' })
+}
+
+export function marquerToutesNotificationsLues(): Promise<void> {
+  return request<void>('/notification/mes-notifications/lues', { method: 'POST' })
 }
