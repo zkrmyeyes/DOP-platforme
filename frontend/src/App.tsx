@@ -64,6 +64,13 @@ const routes = [
             element: <EspaceProtege roles={['AUTORITE_TUTELLE', 'MAGISTRAT']} />,
             children: [{ path: 'tableau-de-bord', lazy: page(() => import('./pages/TableauDeBord')) }],
           },
+          {
+            element: <EspaceProtege roles={['ADMIN']} />,
+            children: [
+              { path: 'comptes', lazy: page(() => import('./pages/admin/Comptes')) },
+              { path: 'journal-audit', lazy: page(() => import('./pages/admin/JournalAudit')) },
+            ],
+          },
           { path: 'connexion', lazy: page(() => import('./pages/Login')) },
           { path: 'inscription', lazy: page(() => import('./pages/Register')) },
           { path: 'aide', lazy: page(() => import('./pages/Aide')) },

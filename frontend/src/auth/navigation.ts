@@ -22,7 +22,10 @@ const ESPACES: Record<Role, Entree[]> = {
     { path: '/dossiers', label: 'navDossiers' },
     { path: '/tableau-de-bord', label: 'navTableauDeBord' },
   ],
-  ADMIN: [],
+  ADMIN: [
+    { path: '/comptes', label: 'navComptes' },
+    { path: '/journal-audit', label: 'navJournal' },
+  ],
 }
 
 /** Page d'accueil de chaque rôle, après la connexion ou depuis l'écran « accès refusé ». */

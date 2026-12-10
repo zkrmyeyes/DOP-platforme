@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router'
-import { activerEnrolementMfa, demarrerEnrolementMfa, login, verifierCodeMfa } from '../api/endpoints'
+import { activerEnrolementMfa, choisirMotDePasse, demarrerEnrolementMfa, login, verifierCodeMfa } from '../api/endpoints'
 import { ApiError } from '../api/errors'
 import type { LoginResponse, MfaSetupResponse } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
@@ -9,9 +9,11 @@ import { QrCode } from '../components/QrCode'
 import { Alert, Banner, Breadcrumb, Button, Card, Field, Input, Spinner } from '../design-system'
 
 // Connexion (S42) en une à deux étapes : mot de passe, puis code à 6 chiffres si le MFA est actif (S86), ou
-// activation du MFA à la première connexion d'un magistrat ou d'un administrateur (S64).
+// activation du MFA à la première connexion d'un magistrat ou d'un administrateur (S64), ou choix du mot de passe
+// d'un compte créé par un administrateur (S48).
 type Etape =
   | { type: 'identifiants' }
+  | { type: 'mot-de-passe'; mfaToken: string; expireLe: number }
   | { type: 'code'; mfaToken: string; expireLe: number }
   | { type: 'enrolement'; mfaToken: string; expireLe: number }
 
@@ -26,6 +28,7 @@ const CODE_MAL_FORME = 'Saisissez les 6 chiffres affichés par votre application
 const DELAI_EXPIRE = 'Le délai de saisie du code a expiré. Reconnectez-vous avec votre mot de passe.'
 const CODE_INCORRECT =
   'Code incorrect. Saisissez le code affiché en ce moment par votre application (il change toutes les 30 secondes).'
+const DELAI_EXPIRE_MDP = 'Le délai pour choisir votre mot de passe a expiré. Reconnectez-vous avec le mot de passe provisoire.'
 const REPONSE_INATTENDUE = 'Connexion impossible : réponse inattendue du serveur. Réessayez.'
 
 /** Erreur d'une étape « code » : code faux (on reste), délai expiré (retour au mot de passe), ou autre message. */
@@ -69,7 +72,9 @@ function Login() {
     clearNotice()
     setErreur(null)
     const expireLe = Date.now() + (reponse.expiresIn ?? 300) * 1000
-    if (reponse.mfaRequired && reponse.mfaToken) setEtape({ type: 'code', mfaToken: reponse.mfaToken, expireLe })
+    if (reponse.passwordChangeRequired && reponse.mfaToken)
+      setEtape({ type: 'mot-de-passe', mfaToken: reponse.mfaToken, expireLe })
+    else if (reponse.mfaRequired && reponse.mfaToken) setEtape({ type: 'code', mfaToken: reponse.mfaToken, expireLe })
     else if (reponse.mfaSetupRequired && reponse.mfaToken)
       setEtape({ type: 'enrolement', mfaToken: reponse.mfaToken, expireLe })
     else terminer(reponse)
@@ -80,7 +85,12 @@ function Login() {
     setErreur(message)
   }
 
-  const titre = etape.type === 'enrolement' ? 'Activer la double authentification' : 'Connexion'
+  const titre =
+    etape.type === 'enrolement'
+      ? 'Activer la double authentification'
+      : etape.type === 'mot-de-passe'
+        ? 'Choisir votre mot de passe'
+        : 'Connexion'
 
   return (
     <>
@@ -98,6 +108,9 @@ function Login() {
           <Card>
             {etape.type === 'identifiants' && (
               <FormulaireIdentifiants emailInitial={state.inscrit ?? ''} onReponse={apresMotDePasse} onErreur={setErreur} />
+            )}
+            {etape.type === 'mot-de-passe' && (
+              <NouveauMotDePasse etape={etape} onReponse={apresMotDePasse} onExpire={() => retourIdentifiants(DELAI_EXPIRE_MDP)} />
             )}
             {etape.type === 'code' && (
               <FormulaireCode etape={etape} onAcces={terminer} onExpire={() => retourIdentifiants(DELAI_EXPIRE)} />
@@ -162,6 +175,66 @@ function FormulaireIdentifiants({
         Pas encore de compte ? <a href="#/inscription">Créer un compte</a>
       </p>
     </>
+  )
+}
+
+/**
+ * S48 : compte créé par un administrateur. Le mot de passe provisoire ne sert qu'une fois : la personne choisit le
+ * sien, puis la connexion continue (activation du MFA pour un magistrat ou un administrateur).
+ */
+function NouveauMotDePasse({
+  etape,
+  onReponse,
+  onExpire,
+}: {
+  etape: { mfaToken: string; expireLe: number }
+  onReponse: (reponse: LoginResponse) => void
+  onExpire: () => void
+}) {
+  const [erreurs, setErreurs] = useState<{ nouveau?: string; confirmation?: string }>({})
+  const [refus, setRefus] = useState<string | null>(null)
+  const [envoi, setEnvoi] = useState(false)
+
+  async function soumettre(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const nouveau = String(form.get('nouveau') ?? '')
+    const confirmation = String(form.get('confirmation') ?? '')
+    const suivantes = {
+      nouveau: nouveau.length < 8 ? 'Au moins 8 caractères.' : nouveau.length > 72 ? '72 caractères au plus.' : undefined,
+      confirmation: confirmation !== nouveau ? 'Les deux mots de passe ne sont pas identiques.' : undefined,
+    }
+    setErreurs(suivantes)
+    if (suivantes.nouveau || suivantes.confirmation) return
+    if (Date.now() >= etape.expireLe) return onExpire()
+    setEnvoi(true)
+    setRefus(null)
+    try {
+      onReponse(await choisirMotDePasse(etape.mfaToken, nouveau))
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) return onExpire()
+      setRefus(error instanceof ApiError ? error.message : REPONSE_INATTENDUE)
+      setEnvoi(false)
+    }
+  }
+
+  return (
+    <form onSubmit={soumettre} noValidate>
+      <p style={{ marginTop: 0 }}>
+        Votre compte a été créé par un administrateur avec un mot de passe provisoire. Choisissez maintenant votre
+        propre mot de passe : vous l'utiliserez à chaque connexion.
+      </p>
+      {refus && <Alert tone="danger">{refus}</Alert>}
+      <Field label="Nouveau mot de passe" help="8 à 72 caractères, différent du mot de passe provisoire." error={erreurs.nouveau}>
+        <Input name="nouveau" type="password" autoComplete="new-password" autoFocus />
+      </Field>
+      <Field label="Confirmer le mot de passe" error={erreurs.confirmation}>
+        <Input name="confirmation" type="password" autoComplete="new-password" />
+      </Field>
+      <Button type="submit" disabled={envoi}>
+        {envoi ? 'Enregistrement…' : 'Enregistrer et continuer'}
+      </Button>
+    </form>
   )
 }
 

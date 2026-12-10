@@ -158,4 +158,51 @@ describe('Connexion (S42, S86, S64)', () => {
     expect(screen.getByText('Compte créé')).toBeDefined()
     expect((screen.getByLabelText('Adresse e-mail') as HTMLInputElement).value).toBe('nouveau@test.ma')
   })
+
+  it('compte créé par un administrateur : mot de passe définitif, puis enrôlement MFA (S48)', async () => {
+    const appels = mockApi({
+      '/auth/login': [{ status: 200, body: { passwordChangeRequired: true, mfaToken: intermediaire('mot-de-passe'), expiresIn: 600 } }],
+      '/auth/mot-de-passe/initial': [
+        { status: 400, body: { error: 'Le nouveau mot de passe doit être différent du mot de passe provisoire' } },
+        { status: 200, body: { mfaSetupRequired: true, mfaToken: intermediaire('mfa-enrolement'), expiresIn: 600 } },
+      ],
+      '/auth/mfa/enrolement': [{ status: 200, body: { secret: 'JBSWY3DPEHPK3PXP', otpauthUri: 'otpauth://totp/DOP:juge@test.ma?secret=JBSWY3DPEHPK3PXP' } }],
+    })
+    afficherConnexion()
+    seConnecter()
+    expect(await screen.findByRole('heading', { name: 'Choisir votre mot de passe' })).toBeDefined()
+
+    saisir('Nouveau mot de passe', 'court')
+    saisir('Confirmer le mot de passe', 'autre')
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer et continuer' }))
+    expect(screen.getByText('Au moins 8 caractères.')).toBeDefined()
+    expect(screen.getByText('Les deux mots de passe ne sont pas identiques.')).toBeDefined()
+
+    saisir('Nouveau mot de passe', 'Password123')
+    saisir('Confirmer le mot de passe', 'Password123')
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer et continuer' }))
+    expect(await screen.findByText('Le nouveau mot de passe doit être différent du mot de passe provisoire')).toBeDefined()
+
+    saisir('Nouveau mot de passe', 'MonSecret2026')
+    saisir('Confirmer le mot de passe', 'MonSecret2026')
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer et continuer' }))
+    await waitFor(() => expect(appels.some((a) => a.path === '/auth/mfa/enrolement')).toBe(true))
+    const choix = appels.filter((a) => a.path === '/auth/mot-de-passe/initial')
+    expect(choix[1].body).toEqual({ mfaToken: intermediaire('mot-de-passe'), nouveauMotDePasse: 'MonSecret2026' })
+  })
+
+  it('mot de passe provisoire : jeton intermédiaire expiré, retour au formulaire de connexion', async () => {
+    mockApi({
+      '/auth/login': [{ status: 200, body: { passwordChangeRequired: true, mfaToken: intermediaire('mot-de-passe'), expiresIn: 600 } }],
+      '/auth/mot-de-passe/initial': [{ status: 401, body: { error: 'Jeton expiré' } }],
+    })
+    afficherConnexion()
+    seConnecter()
+    await screen.findByLabelText('Nouveau mot de passe')
+    saisir('Nouveau mot de passe', 'MonSecret2026')
+    saisir('Confirmer le mot de passe', 'MonSecret2026')
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer et continuer' }))
+    expect(await screen.findByText(/Le délai pour choisir votre mot de passe a expiré/)).toBeDefined()
+    expect(screen.getByLabelText('Mot de passe')).toBeDefined()
+  })
 })

@@ -123,4 +123,17 @@ class JournalAccesFilterTest {
         assertThat(JournalAccesFilter.action("PUT", "/parametres-legaux/DELAI_REPONSE_OBSERVATION")).isEqualTo("PARAMETRE_LEGAL");
         assertThat(JournalAccesFilter.action("DELETE", "/declarations/1/revenus/2")).isEqualTo("SUPPRESSION");
     }
+
+    @Test void account_administration_and_password_actions_are_named() {
+        assertThat(JournalAccesFilter.action("POST", "/auth/users")).isEqualTo("CREATION");
+        assertThat(JournalAccesFilter.action("PUT", "/auth/users/4/statut")).isEqualTo("STATUT_COMPTE");
+        assertThat(JournalAccesFilter.action("PUT", "/auth/users/4/role")).isEqualTo("ROLE_COMPTE");
+        assertThat(JournalAccesFilter.action("PUT", "/auth/users/4/ressort")).isEqualTo("RESSORT_COMPTE");
+        assertThat(JournalAccesFilter.action("PUT", "/auth/users/4/mot-de-passe")).isEqualTo("REINITIALISATION_MOT_DE_PASSE");
+        assertThat(JournalAccesFilter.action("DELETE", "/auth/users/4/mfa")).isEqualTo("REINITIALISATION_MFA");
+        assertThat(JournalAccesFilter.action("POST", "/auth/mot-de-passe/oubli")).isEqualTo("MOT_DE_PASSE_OUBLIE");
+        assertThat(JournalAccesFilter.action("POST", "/auth/mot-de-passe/reinitialisation"))
+            .isEqualTo("REINITIALISATION_MOT_DE_PASSE");
+        assertThat(JournalAccesFilter.action("POST", "/auth/mot-de-passe/initial")).isEqualTo("CHANGEMENT_MOT_DE_PASSE");
+    }
 }

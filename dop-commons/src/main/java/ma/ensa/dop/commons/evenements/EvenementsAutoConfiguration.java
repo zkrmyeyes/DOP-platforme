@@ -132,6 +132,13 @@ public class EvenementsAutoConfiguration {
             TopologieAmqp.FILE_TABLEAU_MISES_EN_DEMEURE_DLQ, TopologieAmqp.CLE_MISE_EN_DEMEURE);
     }
 
+    /** S68 - Notifications : courriel du lien de réinitialisation du mot de passe. */
+    @Bean
+    Declarables dopFileNotificationsReinitialisations() {
+        return fileAvecLettresMortes(TopologieAmqp.FILE_NOTIF_REINITIALISATIONS,
+            TopologieAmqp.FILE_NOTIF_REINITIALISATIONS_DLQ, TopologieAmqp.CLE_REINITIALISATION);
+    }
+
     /** Une file durable liée à l'échange commun, et sa DLQ liée à l'échange des lettres mortes. */
     static Declarables fileAvecLettresMortes(String file, String dlq, String cleRoutage) {
         Queue principale = QueueBuilder.durable(file)

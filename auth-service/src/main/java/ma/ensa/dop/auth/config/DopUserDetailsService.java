@@ -46,7 +46,7 @@ public class DopUserDetailsService implements UserDetailsService {
                     .withUsername(u.getEmail())
                     .password(u.getPasswordHash())
                     .authorities(authorities)
-                    .disabled(motDePasseSeulInterdit)
+                    .disabled(motDePasseSeulInterdit || !u.isActif() || u.isMotDePasseProvisoire())   // S48
                     .build();
             })
             .orElseThrow(() -> new UsernameNotFoundException("Utilisateur introuvable"));

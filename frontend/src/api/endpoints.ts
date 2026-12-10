@@ -24,6 +24,11 @@ import type {
   MfaSetupResponse,
   RegisterRequest,
   UserResponse,
+  AuditEventResponse,
+  CreationCompteResponse,
+  Role,
+  Ressort,
+  VerificationJournal,
   VerificationResponse,
 } from './types'
 
@@ -43,6 +48,15 @@ export function login(data: LoginRequest): Promise<LoginResponse> {
 /** Défi MFA : jeton intermédiaire (mfaRequired) + code à 6 chiffres contre le jeton d'accès. */
 export function verifierCodeMfa(mfaToken: string, code: string): Promise<LoginResponse> {
   return request<LoginResponse>('/auth/mfa/verify', { method: 'POST', body: { mfaToken, code }, authenticated: false })
+}
+
+/** S48 : mot de passe définitif d'un compte créé par un administrateur ; la connexion continue ensuite. */
+export function choisirMotDePasse(mfaToken: string, nouveauMotDePasse: string): Promise<LoginResponse> {
+  return request<LoginResponse>('/auth/mot-de-passe/initial', {
+    method: 'POST',
+    body: { mfaToken, nouveauMotDePasse },
+    authenticated: false,
+  })
 }
 
 /** Enrôlement forcé (magistrat, administrateur) : secret et URI du QR code. */
@@ -247,4 +261,53 @@ export function listerPiecesEnExamen(declarationId: number): Promise<PieceRespon
 
 export function telechargerPieceEnExamen(declarationId: number, pieceId: string) {
   return download(`/document/examen/declarations/${declarationId}/pieces/${encodeURIComponent(pieceId)}`)
+}
+
+// ---------- S48 : espace administrateur (rôle ADMIN, sinon 403) ----------
+// S65 : l'administrateur gère les comptes et consulte le journal, jamais le contenu des déclarations.
+
+export function listerComptes(): Promise<UserResponse[]> {
+  return request<UserResponse[]>('/auth/users')
+}
+
+/** Le mot de passe provisoire n'est renvoyé qu'une fois : l'écran l'affiche puis l'oublie. */
+export function creerCompte(email: string, role: Role, ressort: Ressort | null): Promise<CreationCompteResponse> {
+  return request<CreationCompteResponse>('/auth/users', { method: 'POST', body: { email, role, ressort } })
+}
+
+export function changerRoleCompte(id: number, role: Role): Promise<UserResponse> {
+  return request<UserResponse>(`/auth/users/${id}/role`, { method: 'PUT', body: { role } })
+}
+
+export function changerRessortCompte(id: number, ressort: Ressort): Promise<UserResponse> {
+  return request<UserResponse>(`/auth/users/${id}/ressort`, { method: 'PUT', body: { ressort } })
+}
+
+export function changerStatutCompte(id: number, actif: boolean): Promise<UserResponse> {
+  return request<UserResponse>(`/auth/users/${id}/statut`, { method: 'PUT', body: { actif } })
+}
+
+/** S64 : appareil perdu ; l'utilisateur se réenrôlera à sa prochaine connexion. */
+export function reinitialiserMfaCompte(id: number): Promise<void> {
+  return request<void>(`/auth/users/${id}/mfa`, { method: 'DELETE' })
+}
+
+export interface FiltreJournal {
+  actor?: string
+  action?: string
+  page: number
+  size: number
+}
+
+export function journalAudit(filtre: FiltreJournal): Promise<AuditEventResponse[]> {
+  const params = new URLSearchParams()
+  if (filtre.actor?.trim()) params.set('actor', filtre.actor.trim())
+  if (filtre.action?.trim()) params.set('action', filtre.action.trim())
+  params.set('page', String(filtre.page))
+  params.set('size', String(filtre.size))
+  return request<AuditEventResponse[]>(`/audit/events?${params.toString()}`)
+}
+
+export function verifierJournal(): Promise<VerificationJournal> {
+  return request<VerificationJournal>('/audit/events/verify')
 }
