@@ -51,7 +51,7 @@ Les CVE de score < 9 (log4j, jackson, hibernate-validator...) ne bloquent pas : 
 ## Chiffrement des donnees sensibles au repos (S53 / DODP-67)
 - Algorithme : **AES-256-GCM** (cle de 32 octets, IV aleatoire de 12 octets par ecriture, tag d'authentification de 128 bits).
 - Format en base : `v1:` + Base64(IV || chiffre || tag). Le prefixe de version prepare une future rotation de cle.
-- Implementation : `declaration-service/.../crypto/ChiffrementDonnees` + convertisseurs JPA `TexteChiffreConverter` et `MontantChiffreConverter`.
+- Implementation : `dop-commons/.../crypto/ChiffrementAesGcm` (partagé), utilisé par `declaration-service/.../crypto/ChiffrementDonnees` + convertisseurs JPA `TexteChiffreConverter` et `MontantChiffreConverter`, et par workflow-service (clé distincte `WORKFLOW_ENCRYPTION_KEY`).
 - Champs chiffres : `declarations.observations`, `biens_immobiliers.adresse`, `biens_immobiliers.valeur`, `revenus.source`, `revenus.montant_annuel`.
 - Cle : variable `DECLARATION_ENCRYPTION_KEY` (32 octets en Base64, `openssl rand -base64 32`), jamais dans le depot.
   Sans cle valide, le service refuse de demarrer. Une cle perdue rend les donnees illisibles : la sauvegarder dans le gestionnaire de secrets de l'equipe.
@@ -65,7 +65,7 @@ Règle (RG-08, art. 12-13 de la loi 54-06) : seul le déclarant accède à ses d
 | Rôle | Déclarations (`/declarations/**`) | Listes d'assujettis (`/assujettis/**`) | Journal d'audit (`/audit/events`) |
 |---|---|---|---|
 | DECLARANT | les siennes uniquement (404 pour une autre) | sa propre vérification (`/me/verification`) | écriture en son nom |
-| MAGISTRAT | 403 sur les endpoints du déclarant | 403 | écriture en son nom |
+| MAGISTRAT | 403 sur les endpoints du déclarant ; lecture seule des déclarations **déposées de son ressort** (`/declarations/examen/{id}`, S26), 404 sinon | 403 | écriture en son nom |
 | AUTORITE_TUTELLE | 403 | import, saisie, listes, échéances | écriture en son nom |
 | ADMIN | **403 partout** | **403 partout** (accès retiré par S65) | lecture et vérification de la chaîne |
 
@@ -89,3 +89,12 @@ Règle (RG-08, art. 12-13 de la loi 54-06) : seul le déclarant accède à ses d
 - **Signature électronique** : PAdES (`ETSI.CAdES.detached`), SHA-256 avec RSA 3072, attribut signé `signing-certificate-v2`, heure de signature dans le PDF (`/M`). La signature couvre **tout le fichier** : un seul octet modifié l'invalide (tests `GenerateurRecepisseTest`, vérifiable avec `pdfsig` ou Adobe Reader). L'empreinte SHA-256 du certificat est imprimée sur le récépissé et journalisée au démarrage.
 - **Certificat** : par défaut, auto-signé et **éphémère** (généré à chaque démarrage, acceptable pour le démonstrateur). Pour un certificat stable : `scripts/generer-certificat-recepisse.sh` écrit `RECEPISSE_KEYSTORE_BASE64` et `RECEPISSE_KEYSTORE_PASSWORD` dans `.env` (jamais versionné). En production : certificat délivré par une autorité de certification reconnue et horodatage qualifié RFC 3161 (PAdES B-T), non disponibles ici.
 - **Accès** : téléchargement par le déclarant uniquement (`GET /document/declarations/{id}/recepisse`), après vérification par declaration-service avec son jeton ; 409 tant que la déclaration est un brouillon. Le PDF est chiffré au repos (AES-256-GCM, AAD `recepisse:<numéro>`) et servi avec `Cache-Control: no-store`. Chaque téléchargement est journalisé (S67).
+
+## Dossiers de suivi et espace magistrat (S25, S26, S30)
+
+- **Affectation** : chaque dépôt ouvre un dossier dans workflow-service, affecté à la juridiction de l'agent (`ressort` figé au dépôt depuis sa liste validée, S70). Une annonce sans ressort valide part en DLQ : aucun dossier sans juridiction.
+- **ABAC par ressort** : le magistrat ne voit que les dossiers et les déclarations **déposées** de son ressort (claim `ressort` du JWT, attribué par l'administrateur). Pour un autre ressort, un brouillon ou un identifiant inconnu : **404**, l'existence n'est pas révélée. Sans ressort affecté : 403 avec un message explicite. Testé dans `DossiersFlowTests` (workflow-service) et `ExamenFlowTests` (declaration-service).
+- **Lecture seule** côté déclarations : le magistrat lit la déclaration complète (sections déchiffrées) mais ne peut rien y modifier (403 sur les endpoints du déclarant).
+- **Jeton MFA intermédiaire refusé** : workflow-service rejette tout jeton portant le claim `purpose` (jeton émis après le mot de passe seul, avant le code TOTP).
+- **Intégrité du cycle** : transitions contrôlées (409 sinon), un dossier clôturé n'est plus modifiable, verrou optimiste (`@Version`) si deux magistrats agissent en même temps. Chaque changement de statut est historisé (qui, quand) et chaque accès est journalisé avec l'IP (actions `EXAMEN`, `CLOTURE`...).
+- **Chiffrement** : le motif de clôture est chiffré au repos (AES-256-GCM, clé `WORKFLOW_ENCRYPTION_KEY` propre à workflow-service). Détails dans `docs/workflow.md`.

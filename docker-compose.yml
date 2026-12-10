@@ -93,6 +93,10 @@ services:
     container_name: dop-workflow
     environment:
       SERVER_PORT: 8085
+      JWT_SECRET: "${JWT_SECRET:?JWT_SECRET manquant, copier .env.example vers .env}"
+      # S27/S30 : observations, réponses et motifs chiffrés au repos (AES-256-GCM), clé propre à workflow-service
+      WORKFLOW_ENCRYPTION_KEY: "${WORKFLOW_ENCRYPTION_KEY:?WORKFLOW_ENCRYPTION_KEY manquante (32 octets Base64), copier .env.example vers .env}"
+      <<: *rabbitmq-client                              # S25 : dossiers ouverts à l'annonce des dépôts
 
   reconciliation-service:
     <<: *java-service
