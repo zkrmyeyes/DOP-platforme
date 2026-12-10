@@ -279,6 +279,7 @@ jobs:
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
             if ! trivy image "$image" --ignore-unfixed --scanners vuln \
+                 --ignorefile .trivyignore \
                  --severity "$TRIVY_FAIL_SEVERITY" --exit-code 1; then
               status=1; failed+=("scan:${name}")
               echo "::error::${name} : vulnerabilites ${TRIVY_FAIL_SEVERITY} detectees"
