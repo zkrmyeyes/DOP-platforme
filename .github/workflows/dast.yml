@@ -4,9 +4,11 @@ name: DOP Platform - DAST, Infra & Smoke
 # demarree dans le runner, verifiee (smoke test, ports, rate limiting) puis attaquee
 # par OWASP ZAP via la gateway.
 
+# Sur une branche de travail, la DAST tourne via sa pull request (même commit) :
+# pas de second lancement au push, qui doublait la charge sur Maven Central (HTTP 429).
 on:
   push:
-    branches: [main, develop, 'feature/**', 'fix/**']
+    branches: [main, develop]
   pull_request:
     branches: [main, develop]
   schedule:
