@@ -22,9 +22,11 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -161,5 +163,23 @@ public class PieceService {
         }
     }
 
-    public record FichierDechiffre(String nomFichier, String typeMime, byte[] contenu) {}
+    /**
+     * Pièce déchiffrée, prête à être servie. Égalité sur le contenu du tableau (et non sur sa référence) ;
+     * toString n'affiche ni le nom ni le contenu, pour ne rien laisser fuiter dans les journaux.
+     */
+    public record FichierDechiffre(String nomFichier, String typeMime, byte[] contenu) {
+        @Override
+        public boolean equals(Object autre) {
+            return autre instanceof FichierDechiffre f && Objects.equals(nomFichier, f.nomFichier)
+                && Objects.equals(typeMime, f.typeMime) && Arrays.equals(contenu, f.contenu);
+        }
+
+        @Override
+        public int hashCode() { return 31 * Objects.hash(nomFichier, typeMime) + Arrays.hashCode(contenu); }
+
+        @Override
+        public String toString() {
+            return "FichierDechiffre[typeMime=" + typeMime + ", taille=" + (contenu == null ? 0 : contenu.length) + " octets]";
+        }
+    }
 }
