@@ -97,6 +97,13 @@ public class EvenementsAutoConfiguration {
             TopologieAmqp.CLE_DECLARATION_SOUMISE);
     }
 
+    /** S47 - Conformité des assujettis : chaque déclaration déposée, avec sa file de lettres mortes. */
+    @Bean
+    Declarables dopFileConformite() {
+        return fileAvecLettresMortes(TopologieAmqp.FILE_CONFORMITE, TopologieAmqp.FILE_CONFORMITE_DLQ,
+            TopologieAmqp.CLE_DECLARATION_SOUMISE);
+    }
+
     /** Une file durable liée à l'échange commun, et sa DLQ liée à l'échange des lettres mortes. */
     static Declarables fileAvecLettresMortes(String file, String dlq, String cleRoutage) {
         Queue principale = QueueBuilder.durable(file)

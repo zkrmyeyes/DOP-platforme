@@ -20,6 +20,7 @@ services ──(table d'envoi + relais)──▶ échange topic "dop.evenements"
                                          ├─ "audit.#"             ──▶ file "dop.audit"               ──▶ audit-service
                                          ├─ "declaration.soumise" ──▶ file "dop.document.recepisses" ──▶ document-service (S24)
                                          ├─ "declaration.soumise" ──▶ file "dop.workflow.dossiers"   ──▶ workflow-service (S25)
+                                         ├─ "declaration.soumise" ──▶ file "dop.assujettis.depots"   ──▶ assujettis-service (S47)
                                          └─ (S38, S71 : file de notification à venir)
 messages refusés ──▶ échange "dop.evenements.dlx" ──▶ files "<file>.dlq" (à examiner)
 ```
@@ -31,6 +32,7 @@ messages refusés ──▶ échange "dop.evenements.dlx" ──▶ files "<file
 | `audit.<service>` | services avec journal des accès | `dop.audit` (`dop.audit.dlq`) | audit-service |
 | `declaration.soumise` | declaration-service, au dépôt (S19) | `dop.document.recepisses` (`.dlq`) | document-service : récépissé signé (S24) |
 | `declaration.soumise` | declaration-service, au dépôt (S19) | `dop.workflow.dossiers` (`.dlq`) | workflow-service : dossier de suivi affecté au ressort (S25) |
+| `declaration.soumise` | declaration-service, au dépôt (S19) | `dop.assujettis.depots` (`.dlq`) | assujettis-service : indicateur de conformité de l'autorité de tutelle (S47) ; seules les références du dépôt sont gardées |
 - Le broker n'est joignable que sur le réseau interne `dop-net` : aucun port n'est publié. Ses identifiants viennent de `.env` (`RABBITMQ_USER`, `RABBITMQ_PASSWORD`), et la CI en tire de nouveaux au hasard à chaque exécution.
 
 ## Envoi fiable : table d'envoi (outbox) et relais

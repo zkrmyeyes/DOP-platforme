@@ -28,6 +28,10 @@ public final class TopologieAmqp {
     public static final String FILE_DOSSIERS = "dop.workflow.dossiers";
     public static final String FILE_DOSSIERS_DLQ = "dop.workflow.dossiers.dlq";
 
+    /** S47 - assujettis-service note chaque dépôt pour l'indicateur de conformité de l'autorité de tutelle. */
+    public static final String FILE_CONFORMITE = "dop.assujettis.depots";
+    public static final String FILE_CONFORMITE_DLQ = "dop.assujettis.depots.dlq";
+
     /** S27/S71 - workflow-service : observation émise, le délai de réponse court (notification du déclarant). */
     public static final String CLE_OBSERVATION_EMISE = "dossier.observation.emise";
 
