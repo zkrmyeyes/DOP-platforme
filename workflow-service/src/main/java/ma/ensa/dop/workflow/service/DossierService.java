@@ -1,20 +1,26 @@
 package ma.ensa.dop.workflow.service;
 
+import ma.ensa.dop.commons.evenements.PublicateurEvenements;
+import ma.ensa.dop.commons.evenements.TopologieAmqp;
 import ma.ensa.dop.workflow.amqp.DepotDeclaration;
 import ma.ensa.dop.workflow.dto.DossierResponse;
 import ma.ensa.dop.workflow.dto.DossierResume;
 import ma.ensa.dop.workflow.dto.EtapeResponse;
+import ma.ensa.dop.workflow.dto.ObservationResponse;
 import ma.ensa.dop.workflow.dto.PageDossiers;
 import ma.ensa.dop.workflow.entity.Dossier;
 import ma.ensa.dop.workflow.entity.EtapeDossier;
+import ma.ensa.dop.workflow.entity.Observation;
 import ma.ensa.dop.workflow.entity.Ressort;
 import ma.ensa.dop.workflow.entity.StatutDossier;
 import ma.ensa.dop.workflow.exception.DossierIntrouvableException;
 import ma.ensa.dop.workflow.exception.ParametreInvalideException;
 import ma.ensa.dop.workflow.exception.RessortManquantException;
 import ma.ensa.dop.workflow.exception.TransitionInterditeException;
+import ma.ensa.dop.workflow.evenement.ObservationEmise;
 import ma.ensa.dop.workflow.repository.DossierRepository;
 import ma.ensa.dop.workflow.repository.EtapeDossierRepository;
+import ma.ensa.dop.workflow.repository.ObservationRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -26,6 +32,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Optional;
 
@@ -33,6 +41,8 @@ import java.util.Optional;
  * Cycle de vie d'un dossier de suivi.
  * - S25 : ouvert à la réception du dépôt, affecté à la juridiction compétente (ressort de l'agent) ;
  * - S26 : un magistrat de ce ressort ouvre l'examen (statut "En examen") ;
+ * - S27 : il émet une observation, le délai de réponse (60 jours par défaut) court dès l'émission ;
+ *   la réponse du déclarant (S28) est enregistrée par EspaceDeclarantService ;
  * - S30 : il le clôture avec sa conclusion ; le dossier n'est plus modifiable ensuite.
  * ABAC : un magistrat n'atteint que les dossiers de son ressort ; les autres répondent 404.
  * Chaque changement de statut est historisé (qui, quand) ; les accès sont journalisés par dop-commons (S67).
@@ -40,19 +50,28 @@ import java.util.Optional;
 @Service
 public class DossierService {
     static final String SYSTEME = "systeme";
+    static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final Logger log = LoggerFactory.getLogger(DossierService.class);
 
     private final DossierRepository dossiers;
     private final EtapeDossierRepository etapes;
+    private final ObservationRepository observations;
+    private final PublicateurEvenements publicateur;
     private final Clock clock;
     private final int taillePageMax;
+    private final int delaiReponseJours;
 
-    public DossierService(DossierRepository dossiers, EtapeDossierRepository etapes, Clock clock,
-                          @Value("${dop.workflow.taille-page-max:100}") int taillePageMax) {
+    public DossierService(DossierRepository dossiers, EtapeDossierRepository etapes, ObservationRepository observations,
+                          PublicateurEvenements publicateur, Clock clock,
+                          @Value("${dop.workflow.taille-page-max:100}") int taillePageMax,
+                          @Value("${dop.legal.delai-reponse-jours:60}") int delaiReponseJours) {
         this.dossiers = dossiers;
         this.etapes = etapes;
+        this.observations = observations;
+        this.publicateur = publicateur;
         this.clock = clock;
         this.taillePageMax = taillePageMax;
+        this.delaiReponseJours = delaiReponseJours;
     }
 
     /** S25 - Ouverture à la réception du dépôt. Idempotente : une annonce reçue deux fois est sans effet. */
@@ -88,7 +107,7 @@ public class DossierService {
 
     @Transactional(readOnly = true)
     public DossierResponse consulter(Magistrat m, Long id) {
-        return DossierResponse.from(dossierDuRessort(m, id));
+        return detail(dossierDuRessort(m, id));
     }
 
     @Transactional(readOnly = true)
@@ -106,20 +125,55 @@ public class DossierService {
         Instant maintenant = clock.instant();
         d.commencerExamen(m.email(), maintenant);
         historiser(d, StatutDossier.OUVERT, m.email(), maintenant, "Examen ouvert");
-        return DossierResponse.from(dossiers.saveAndFlush(d));
+        return detail(dossiers.saveAndFlush(d));
     }
 
-    /** S30 - Clôture d'un dossier en examen, avec la conclusion du magistrat (chiffrée au repos). */
+    /**
+     * S27 - Observation sur un dossier en examen (ou après une réponse) : texte enregistré (chiffré), délai de
+     * réponse déclenché (échéance = date d'émission + délai légal, heure du Maroc), déclarant prévenu (S71).
+     * Une seule observation en attente à la fois.
+     */
+    @Transactional
+    public DossierResponse observer(Magistrat m, Long id, String texte) {
+        Dossier d = dossierModifiable(m, id);
+        if (d.getStatut() == StatutDossier.OBSERVATION_EMISE)
+            throw new TransitionInterditeException(d.getStatut(), "Une observation attend déjà la réponse du déclarant");
+        if (d.getStatut() != StatutDossier.EN_EXAMEN && d.getStatut() != StatutDossier.REPONSE_RECUE)
+            throw new TransitionInterditeException(d.getStatut(), "Ouvrir l'examen du dossier avant d'émettre une observation");
+        Instant maintenant = clock.instant();
+        LocalDate echeance = LocalDate.ofInstant(maintenant, clock.getZone()).plusDays(delaiReponseJours);
+        Observation o = observations.save(new Observation(d, texte.trim(), m.email(), maintenant, delaiReponseJours, echeance));
+        StatutDossier ancien = d.getStatut();
+        d.attendreReponse(maintenant);
+        historiser(d, ancien, m.email(), maintenant,
+            "Observation émise, réponse attendue au plus tard le " + DATE.format(echeance));
+        publicateur.publier(TopologieAmqp.CLE_OBSERVATION_EMISE, new ObservationEmise(d.getId(), d.getDeclarationId(),
+            d.getNumeroDepot(), d.getDeclarantEmail(), o.getId(), maintenant, delaiReponseJours, echeance));
+        return detail(dossiers.saveAndFlush(d));
+    }
+
+    /**
+     * S30 - Clôture d'un dossier en examen, ou dont la dernière observation a reçu sa réponse, avec la conclusion
+     * du magistrat (chiffrée au repos). Pas de clôture pendant qu'une réponse est attendue.
+     */
     @Transactional
     public DossierResponse cloturer(Magistrat m, Long id, String motif) {
         Dossier d = dossierModifiable(m, id);
-        if (d.getStatut() != StatutDossier.EN_EXAMEN)
+        if (d.getStatut() == StatutDossier.OBSERVATION_EMISE)
+            throw new TransitionInterditeException(d.getStatut(),
+                "Une observation attend la réponse du déclarant : le dossier ne peut pas être clôturé");
+        if (d.getStatut() != StatutDossier.EN_EXAMEN && d.getStatut() != StatutDossier.REPONSE_RECUE)
             throw new TransitionInterditeException(d.getStatut(), "Seul un dossier en examen peut être clôturé");
         Instant maintenant = clock.instant();
         StatutDossier ancien = d.getStatut();
         d.cloturer(m.email(), motif.trim(), maintenant);
         historiser(d, ancien, m.email(), maintenant, "Dossier clôturé");
-        return DossierResponse.from(dossiers.saveAndFlush(d));
+        return detail(dossiers.saveAndFlush(d));
+    }
+
+    private DossierResponse detail(Dossier d) {
+        return DossierResponse.from(d, observations.findByDossierIdOrderByEmiseLeAscIdAsc(d.getId()).stream()
+            .map(ObservationResponse::from).toList());
     }
 
     private Dossier dossierDuRessort(Magistrat m, Long id) {
@@ -138,7 +192,7 @@ public class DossierService {
         return m.ressort();
     }
 
-    private void historiser(Dossier d, StatutDossier ancien, String acteur, Instant quand, String libelle) {
+    void historiser(Dossier d, StatutDossier ancien, String acteur, Instant quand, String libelle) {
         etapes.save(new EtapeDossier(d, ancien, d.getStatut(), acteur, quand, libelle));
     }
 }

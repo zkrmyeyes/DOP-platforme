@@ -90,11 +90,12 @@ Règle (RG-08, art. 12-13 de la loi 54-06) : seul le déclarant accède à ses d
 - **Certificat** : par défaut, auto-signé et **éphémère** (généré à chaque démarrage, acceptable pour le démonstrateur). Pour un certificat stable : `scripts/generer-certificat-recepisse.sh` écrit `RECEPISSE_KEYSTORE_BASE64` et `RECEPISSE_KEYSTORE_PASSWORD` dans `.env` (jamais versionné). En production : certificat délivré par une autorité de certification reconnue et horodatage qualifié RFC 3161 (PAdES B-T), non disponibles ici.
 - **Accès** : téléchargement par le déclarant uniquement (`GET /document/declarations/{id}/recepisse`), après vérification par declaration-service avec son jeton ; 409 tant que la déclaration est un brouillon. Le PDF est chiffré au repos (AES-256-GCM, AAD `recepisse:<numéro>`) et servi avec `Cache-Control: no-store`. Chaque téléchargement est journalisé (S67).
 
-## Dossiers de suivi et espace magistrat (S25, S26, S30)
+## Dossiers de suivi, espace magistrat et espace déclarant (S25 à S28, S30)
 
 - **Affectation** : chaque dépôt ouvre un dossier dans workflow-service, affecté à la juridiction de l'agent (`ressort` figé au dépôt depuis sa liste validée, S70). Une annonce sans ressort valide part en DLQ : aucun dossier sans juridiction.
 - **ABAC par ressort** : le magistrat ne voit que les dossiers et les déclarations **déposées** de son ressort (claim `ressort` du JWT, attribué par l'administrateur). Pour un autre ressort, un brouillon ou un identifiant inconnu : **404**, l'existence n'est pas révélée. Sans ressort affecté : 403 avec un message explicite. Testé dans `DossiersFlowTests` (workflow-service) et `ExamenFlowTests` (declaration-service).
 - **Lecture seule** côté déclarations : le magistrat lit la déclaration complète (sections déchiffrées) mais ne peut rien y modifier (403 sur les endpoints du déclarant).
 - **Jeton MFA intermédiaire refusé** : workflow-service rejette tout jeton portant le claim `purpose` (jeton émis après le mot de passe seul, avant le code TOTP).
 - **Intégrité du cycle** : transitions contrôlées (409 sinon), un dossier clôturé n'est plus modifiable, verrou optimiste (`@Version`) si deux magistrats agissent en même temps. Chaque changement de statut est historisé (qui, quand) et chaque accès est journalisé avec l'IP (actions `EXAMEN`, `CLOTURE`...).
-- **Chiffrement** : le motif de clôture est chiffré au repos (AES-256-GCM, clé `WORKFLOW_ENCRYPTION_KEY` propre à workflow-service). Détails dans `docs/workflow.md`.
+- **Espace déclarant** (`/mes-dossiers`) : le déclarant ne voit que les dossiers de ses déclarations (404 sinon), lit les observations et y répond une fois. Il ne voit ni l'identité des magistrats ni la conclusion interne de clôture. L'annonce `dossier.observation.emise` ne transporte aucun texte.
+- **Chiffrement** : motif de clôture, observations et réponses chiffrés au repos (AES-256-GCM, clé `WORKFLOW_ENCRYPTION_KEY` propre à workflow-service). Détails dans `docs/workflow.md`.

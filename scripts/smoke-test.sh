@@ -117,9 +117,10 @@ if [ -n "${ADMIN_TOKEN:-}" ]; then
   fi
   rm -f "$RECU"
 
-  # 3f. Dossier de suivi (S25, S26, S30). Le depot annonce sur RabbitMQ ouvre un dossier dans workflow-service, affecte
-  #     a la juridiction de l'agent (CRC_RABAT). Un magistrat de ce ressort ouvre l'examen, lit la declaration et clot
-  #     le dossier ; un magistrat d'un autre ressort ne voit ni le dossier ni la declaration.
+  # 3f. Dossier de suivi (S25 a S30). Le depot annonce sur RabbitMQ ouvre un dossier dans workflow-service, affecte
+  #     a la juridiction de l'agent (CRC_RABAT). Un magistrat de ce ressort ouvre l'examen, lit la declaration, emet
+  #     une observation a laquelle l'agent repond, puis clot le dossier ; un magistrat d'un autre ressort ne voit ni
+  #     le dossier ni la declaration.
   sleep 2   # le seau du rate limiting (20 requetes, 10/s) se remplit avant cette serie d'appels
   creer_magistrat() {   # $1 = ressort ; ecrit le jeton du magistrat cree
     local mail id
@@ -154,6 +155,20 @@ if [ -n "${ADMIN_TOKEN:-}" ]; then
   [ "$c" = 200 ] && ok "vue detaillee de la declaration pour le magistrat (S26)" || ko "vue magistrat de la declaration ($c)"
   c=$(code "$BASE/declarations/examen/$DECL_ID" -H "Authorization: Bearer $JUGE_FES_TOKEN")
   [ "$c" = 404 ] && ok "declaration invisible pour un autre ressort (404)" || ko "declaration vue hors ressort ($c)"
+
+  # S27/S28 : observation du magistrat (delai de 60 jours), lue et repondue par le declarant dans son espace
+  sleep 1
+  OBS_ID=$(curl -s -X POST "$BASE/workflow/dossiers/$DOSSIER_ID/observations" -H "Authorization: Bearer $JUGE_TOKEN" \
+    -H 'Content-Type: application/json' -d '{"texte":"Preciser la source du revenu declare (test de fumee)"}' \
+    | python3 -c 'import sys,json; print(json.load(sys.stdin)["observations"][-1]["id"])' 2>/dev/null)
+  [ -n "$OBS_ID" ] && ok "observation emise, delai de reponse declenche (S27)" || ko "observation sur le dossier $DOSSIER_ID"
+  ECHEANCE=$(curl -s "$BASE/workflow/mes-dossiers/$DOSSIER_ID" -H "Authorization: Bearer $TOKEN" \
+    | python3 -c 'import sys,json; print(json.load(sys.stdin)["observations"][0]["echeance"])' 2>/dev/null)
+  [ -n "$ECHEANCE" ] && ok "le declarant lit l'observation, reponse attendue au plus tard le $ECHEANCE" \
+    || ko "observation invisible dans l'espace du declarant"
+  c=$(code -X POST "$BASE/workflow/mes-dossiers/$DOSSIER_ID/observations/$OBS_ID/reponse" -H "Authorization: Bearer $TOKEN" \
+    -H 'Content-Type: application/json' -d '{"texte":"Salaire verse par le ministere (test de fumee)"}')
+  [ "$c" = 200 ] && ok "reponse horodatee du declarant (S28)" || ko "reponse a l'observation $OBS_ID ($c)"
   c=$(code -X POST "$BASE/workflow/dossiers/$DOSSIER_ID/cloture" -H "Authorization: Bearer $JUGE_TOKEN" \
     -H 'Content-Type: application/json' -d '{"motif":"Declaration conforme (test de fumee)"}')
   [ "$c" = 200 ] && ok "dossier cloture (S30)" || ko "cloture du dossier ($c)"
