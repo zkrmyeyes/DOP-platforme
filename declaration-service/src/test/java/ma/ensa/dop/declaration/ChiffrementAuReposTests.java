@@ -73,4 +73,21 @@ class ChiffrementAuReposTests {
         String stocke = jdbc.queryForObject("SELECT observations FROM declarations WHERE id = ?", String.class, decl);
         assertThat(stocke).startsWith("v1:").doesNotContain("Paris");
     }
+
+    @Test void income_source_and_amount_are_encrypted_in_the_database() throws Exception {
+        long decl = creerDeclaration();
+        mvc.perform(post("/declarations/" + decl + "/revenus").with(sara()).contentType(JSON)
+                .content("{\"categorie\":\"REVENU_FONCIER\",\"source\":\"Loyer appartement Rabat\",\"montantAnnuel\":36000.50}"))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.source").value("Loyer appartement Rabat"))
+            .andExpect(jsonPath("$.montantAnnuel").value(36000.50));
+
+        Map<String, Object> ligne = jdbc.queryForMap("SELECT source, montant_annuel FROM revenus");
+        assertThat(ligne.get("SOURCE").toString()).startsWith("v1:").doesNotContain("Rabat");
+        assertThat(ligne.get("MONTANT_ANNUEL").toString()).startsWith("v1:").doesNotContain("36000");
+
+        mvc.perform(get("/declarations/" + decl + "/revenus").with(sara()))
+            .andExpect(jsonPath("$.revenus[0].source").value("Loyer appartement Rabat"))
+            .andExpect(jsonPath("$.total").value(36000.50));
+    }
 }
