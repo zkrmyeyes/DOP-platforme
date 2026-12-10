@@ -3,6 +3,7 @@ package ma.ensa.dop.auth.controller;
 import jakarta.validation.Valid;
 import ma.ensa.dop.auth.dto.LoginRequest;
 import ma.ensa.dop.auth.dto.LoginResponse;
+import ma.ensa.dop.auth.dto.MotDePasseInitialRequest;
 import ma.ensa.dop.auth.dto.RegisterRequest;
 import ma.ensa.dop.auth.dto.UserResponse;
 import ma.ensa.dop.auth.security.MfaPolicy;
@@ -44,6 +45,22 @@ public class UserController {
     @PostMapping("/login")
     public LoginResponse login(@Valid @RequestBody LoginRequest req) {
         UserResponse u = service.login(req);
+        if (Boolean.TRUE.equals(u.motDePasseProvisoire()))     // S48 : compte créé par un administrateur
+            return LoginResponse.passwordChangeRequired(jwt.generateMotDePasseToken(u.email()), jwt.motDePasseTtlSeconds());
+        return etapeSuivante(u);
+    }
+
+    /**
+     * S48 - Mot de passe définitif choisi à la première connexion d'un compte créé par un administrateur ; la
+     * connexion continue (défi ou enrôlement MFA selon le rôle, sinon jeton d'accès).
+     */
+    @PostMapping("/mot-de-passe/initial")
+    public LoginResponse motDePasseInitial(@Valid @RequestBody MotDePasseInitialRequest req) {
+        return etapeSuivante(service.changerMotDePasseInitial(jwt.emailFromMotDePasseToken(req.mfaToken()),
+            req.nouveauMotDePasse()));
+    }
+
+    private LoginResponse etapeSuivante(UserResponse u) {
         if (mfa.isEnabled(u.id()))
             return LoginResponse.mfaChallenge(jwt.generateMfaToken(u.email()), jwt.mfaTtlSeconds());
         if (mfaPolicy.obligatoirePour(u.role()))
