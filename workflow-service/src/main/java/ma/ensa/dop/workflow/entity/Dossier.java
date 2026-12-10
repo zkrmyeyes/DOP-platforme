@@ -28,7 +28,7 @@ import java.time.Instant;
         @Index(name = "idx_dossier_ressort_statut", columnList = "ressort, statut"),
         @Index(name = "idx_dossier_declarant", columnList = "declarant_email")})
 public class Dossier {
-    /** Longueur maximale d'un motif de clôture (caractères) et colonne qui en contient le chiffré. */
+    /** Longueur maximale d'un motif (clôture, transmission au parquet) et colonne qui en contient le chiffré. */
     public static final int MOTIF_MAX = 1000;
     public static final int COLONNE_MOTIF = 5400;
 
@@ -84,6 +84,16 @@ public class Dossier {
     @Column(name = "motif_cloture", length = COLONNE_MOTIF)
     private String motifCloture;                 // S30 : conclusion du magistrat, chiffrée au repos
 
+    @Column(name = "transmis_le")
+    private Instant transmisLe;                  // S72 : transmission au parquet
+
+    @Column(name = "transmis_par", length = 254)
+    private String transmisPar;
+
+    @Convert(converter = TexteChiffreConverter.class)
+    @Column(name = "motif_transmission", length = COLONNE_MOTIF)
+    private String motifTransmission;
+
     @Column(name = "mis_a_jour_le", nullable = false)
     private Instant misAJourLe;
 
@@ -127,6 +137,21 @@ public class Dossier {
         this.misAJourLe = maintenant;
     }
 
+    /** S29 - Aucune réponse dans le délai : mise en demeure (tâche planifiée). */
+    public void mettreEnDemeure(Instant maintenant) {
+        this.statut = StatutDossier.MISE_EN_DEMEURE;
+        this.misAJourLe = maintenant;
+    }
+
+    /** S72 - Transmission au parquet après une mise en demeure restée sans régularisation (statut définitif). */
+    public void transmettreAuParquet(String magistrat, String motif, Instant maintenant) {
+        this.statut = StatutDossier.TRANSMIS_PARQUET;
+        this.transmisPar = magistrat;
+        this.motifTransmission = motif;
+        this.transmisLe = maintenant;
+        this.misAJourLe = maintenant;
+    }
+
     /** S30 - Clôture : le dossier n'est plus modifiable ensuite. */
     public void cloturer(String magistrat, String motif, Instant maintenant) {
         this.statut = StatutDossier.CLOTURE;
@@ -152,6 +177,9 @@ public class Dossier {
     public Instant getClotureLe() { return clotureLe; }
     public String getCloturePar() { return cloturePar; }
     public String getMotifCloture() { return motifCloture; }
+    public Instant getTransmisLe() { return transmisLe; }
+    public String getTransmisPar() { return transmisPar; }
+    public String getMotifTransmission() { return motifTransmission; }
     public Instant getMisAJourLe() { return misAJourLe; }
     public Long getVersion() { return version; }
 }
