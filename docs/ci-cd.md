@@ -15,6 +15,12 @@ Pipeline aligné sur le schéma OWASP DevSecOps : chaque étape est un workflow 
 | 9 | Compliance / PaC | `compliance.yml` | OPA Conftest (`infra/policies/*.rego`) | toute règle `deny` | NF-01/03/04/10 |
 | - | Test d'intégration | `dast.yml` (`scripts/smoke-test.sh`) | curl | routage, JWT, 401, 429 | S4 |
 
+## Déclenchement
+
+- `main` et `develop` : tous les workflows à chaque push (et chaque semaine pour SCA et DAST, nouvelles CVE).
+- Branches de travail (`feature/**`, `fix/**`) : la CI complète tourne **une fois par commit**, via la pull request vers `develop`. Seul le scan de secrets (`secrets-scan.yml`) tourne aussi à chaque push, avant même l'ouverture de la PR. Les deux lancements par commit doublaient les téléchargements Maven Central, d'où des échecs HTTP 429.
+- Maven réessaie 6 fois, toutes les 15 s, un téléchargement refusé (`.mvn/maven.config`).
+
 ## Tests locaux
 
 ```bash
