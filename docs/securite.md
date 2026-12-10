@@ -57,3 +57,18 @@ Les CVE de score < 9 (log4j, jackson, hibernate-validator...) ne bloquent pas : 
   Sans cle valide, le service refuse de demarrer. Une cle perdue rend les donnees illisibles : la sauvegarder dans le gestionnaire de secrets de l'equipe.
 - Une valeur alteree en base est detectee a la lecture (GCM) ; les messages d'erreur ne contiennent jamais la valeur.
 - Limite connue : les colonnes chiffrees ne sont plus filtrables ni triables en SQL (les totaux sont calcules en Java).
+
+## Confidentialité des déclarations (S65 / DODP-79)
+
+Règle (RG-08, art. 12-13 de la loi 54-06) : seul le déclarant accède à ses déclarations. Le magistrat compétent les consulte dans le cadre du contrôle (S26 et S46, filtrage par ressort). L'administrateur gère les comptes et le journal, mais **aucun contenu métier**.
+
+| Rôle | Déclarations (`/declarations/**`) | Listes d'assujettis (`/assujettis/**`) | Journal d'audit (`/audit/events`) |
+|---|---|---|---|
+| DECLARANT | les siennes uniquement (404 pour une autre) | sa propre vérification (`/me/verification`) | écriture en son nom |
+| MAGISTRAT | 403 sur les endpoints du déclarant | 403 | écriture en son nom |
+| AUTORITE_TUTELLE | 403 | import, saisie, listes, échéances | écriture en son nom |
+| ADMIN | **403 partout** | **403 partout** (accès retiré par S65) | lecture et vérification de la chaîne |
+
+- Le refus d'un autre déclarant renvoie **404** et non 403 : l'existence d'une déclaration n'est même pas révélée.
+- Les tests `ConfidentialiteTests` (declaration-service et assujettis-service) **découvrent automatiquement tous les endpoints** du service et vérifient ces refus. Un endpoint ajouté plus tard est donc couvert sans test supplémentaire. Ils s'exécutent dans la CI à chaque pull request.
+- Chaque accès, refusé ou non, est tracé dans le journal d'audit avec l'IP d'origine (S67, voir `docs/evenements.md`).

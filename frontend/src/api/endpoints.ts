@@ -20,7 +20,7 @@ export function login(data: LoginRequest): Promise<LoginResponse> {
   return request<LoginResponse>('/auth/login', { method: 'POST', body: data, authenticated: false })
 }
 
-// Réservé aux rôles AUTORITE_TUTELLE et ADMIN (sinon 403).
+// Réservé au rôle AUTORITE_TUTELLE (sinon 403). S65 : l'administrateur n'a aucun accès au contenu métier.
 export function listerAssujettis(): Promise<AssujettiResponse[]> {
   return request<AssujettiResponse[]>('/assujettis')
 }

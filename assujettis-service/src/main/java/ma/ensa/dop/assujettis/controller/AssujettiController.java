@@ -44,16 +44,16 @@ public class AssujettiController {
 
     // ----- S11 : liste visible et horodatée -----
     @GetMapping
-    @PreAuthorize("hasAnyRole('AUTORITE_TUTELLE','ADMIN')")
+    @PreAuthorize("hasRole('AUTORITE_TUTELLE')")   // S65 : l'administrateur n'a aucun accès au contenu métier
     public List<AssujettiResponse> lister() { return service.lister(); }
 
     @GetMapping("/imports")
-    @PreAuthorize("hasAnyRole('AUTORITE_TUTELLE','ADMIN')")
+    @PreAuthorize("hasRole('AUTORITE_TUTELLE')")   // S65 : l'administrateur n'a aucun accès au contenu métier
     public List<ImportResultResponse> historique() { return service.historiqueImports(); }
 
     // ----- S13 : échéances à venir / dépassées (utile pour les notifications) -----
     @GetMapping("/echeances")
-    @PreAuthorize("hasAnyRole('AUTORITE_TUTELLE','ADMIN')")
+    @PreAuthorize("hasRole('AUTORITE_TUTELLE')")   // S65 : l'administrateur n'a aucun accès au contenu métier
     public List<AssujettiResponse> echeances(@RequestParam(defaultValue = "30") @Min(0) @Max(365) int jours) {
         return service.echeancesAvant(jours);
     }
