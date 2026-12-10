@@ -4,9 +4,31 @@ server:
 spring:
   application:
     name: document-service
+  # ===== AJOUTÉ (DODP-32/33) =====
+  jpa:
+    hibernate:
+      ddl-auto: create-drop      # démonstrateur : base H2 en mémoire (PostgreSQL prévu au ticket S59)
+    open-in-view: false
+  servlet:
+    multipart:
+      max-file-size: 5MB         # S22 : taille maximale d'une pièce (même valeur que dop.document.taille-max)
+      max-request-size: 25MB     # plusieurs pièces par envoi
 
 management:
   endpoints:
     web:
       exposure:
         include: health,info
+
+dop:
+  jwt:
+    secret: ${JWT_SECRET:}       # MÊME secret que auth-service (jamais dans le dépôt)
+    issuer: dop-auth-service
+  document:
+    encryption-key: ${DOCUMENT_ENCRYPTION_KEY:}   # S23 : AES-256, 32 octets en Base64 (jamais dans le dépôt)
+    taille-max: 5MB              # S22 : contrôlée à chaque dépôt (413 au-delà)
+    pieces-max: 20
+  services:
+    declaration-url: ${DECLARATION_URL:http://localhost:8083}
+  journal:
+    chemins: /declarations/**    # S67/S39 : dépôts, téléchargements et suppressions journalisés

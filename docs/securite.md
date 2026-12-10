@@ -72,3 +72,12 @@ Règle (RG-08, art. 12-13 de la loi 54-06) : seul le déclarant accède à ses d
 - Le refus d'un autre déclarant renvoie **404** et non 403 : l'existence d'une déclaration n'est même pas révélée.
 - Les tests `ConfidentialiteTests` (declaration-service et assujettis-service) **découvrent automatiquement tous les endpoints** du service et vérifient ces refus. Un endpoint ajouté plus tard est donc couvert sans test supplémentaire. Ils s'exécutent dans la CI à chaque pull request.
 - Chaque accès, refusé ou non, est tracé dans le journal d'audit avec l'IP d'origine (S67, voir `docs/evenements.md`).
+
+## Pièces justificatives (S22 / DODP-32, S23 / DODP-33)
+
+- **Types acceptés** : PDF, PNG et JPEG, reconnus par leur **signature** (premiers octets) et non par l'extension ou le type annoncé par le navigateur. Un exécutable renommé `facture.pdf` est refusé (415).
+- **Taille** : 5 Mo maximum par fichier (`dop.document.taille-max`, 413 au-delà) et 20 pièces par déclaration. Un envoi qui contient un seul fichier refusé est rejeté en entier. nginx accepte 25 Mo par requête.
+- **Chiffrement au repos** : AES-256-GCM, avec une clé `DOCUMENT_ENCRYPTION_KEY` propre à document-service. Le contenu **et le nom d'origine** sont chiffrés. Chaque chiffré est lié à sa pièce (AAD `piece:<uuid>`) : un contenu recopié sur une autre fiche ne se déchiffre pas. Un fichier altéré en base n'est jamais servi (contrôle d'intégrité GCM, erreur journalisée « ALERTE INTÉGRITÉ »).
+- **Déchiffrement uniquement via un accès autorisé** : à chaque requête, document-service demande à declaration-service, avec le jeton de l'utilisateur, si la déclaration lui est accessible. Il relaie aussi l'IP du client pour le journal. Il ne déchiffre qu'après cette vérification. Après le dépôt de la déclaration (S20), plus aucun ajout ni suppression n'est possible (409).
+- Téléchargement en `Content-Disposition: attachment`, avec `Cache-Control: no-store` et `X-Content-Type-Options: nosniff`.
+- Défense en profondeur : chaque pièce reste liée à son **déposant** (e-mail du JWT au dépôt). Même si un identifiant de déclaration était réutilisé (base H2 de declaration-service réinitialisée seule), un autre agent ne verrait ni ne supprimerait les pièces.
