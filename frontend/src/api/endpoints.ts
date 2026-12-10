@@ -28,6 +28,7 @@ import type {
   Role,
   Ressort,
   VerificationJournal,
+  NotificationResponse,
   VerificationResponse,
 } from './types'
 
@@ -304,4 +305,22 @@ export function journalAudit(filtre: FiltreJournal): Promise<AuditEventResponse[
 
 export function verifierJournal(): Promise<VerificationJournal> {
   return request<VerificationJournal>('/audit/events/verify')
+}
+
+// ---------- S49 : centre de notifications (tout utilisateur connecté, ses notifications seulement) ----------
+
+export function mesNotifications(limite = 50): Promise<NotificationResponse[]> {
+  return request<NotificationResponse[]>(`/notification/mes-notifications?limite=${limite}`)
+}
+
+export function nombreNotificationsNonLues(): Promise<{ nombre: number }> {
+  return request<{ nombre: number }>('/notification/mes-notifications/non-lues')
+}
+
+export function marquerNotificationLue(id: number): Promise<void> {
+  return request<void>(`/notification/mes-notifications/${id}/lue`, { method: 'POST' })
+}
+
+export function marquerToutesNotificationsLues(): Promise<void> {
+  return request<void>('/notification/mes-notifications/lues', { method: 'POST' })
 }

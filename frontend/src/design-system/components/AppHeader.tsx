@@ -23,7 +23,7 @@ interface AppHeaderProps {
 export function AppHeader({
   links = [],
   current,
-  utilityMessage = 'Projet académique : cette plateforme ne représente aucune institution officielle.',
+  utilityMessage = 'Démonstrateur académique : cette plateforme ne représente aucune institution officielle.',
   tagline = 'Déclaration obligatoire du patrimoine',
   languageSwitch,
   account,

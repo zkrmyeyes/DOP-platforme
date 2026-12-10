@@ -5,6 +5,7 @@ import { useAccessibility } from './accessibility'
 import { AuthProvider, useAuth } from './auth/AuthContext'
 import { liensNavigation } from './auth/navigation'
 import { RequireAuth } from './auth/RequireAuth'
+import { ClocheNotifications } from './components/ClocheNotifications'
 import { ROLE_LABELS } from './auth/roles'
 import { ConsentProvider, useConsent } from './consent'
 import {
@@ -67,6 +68,10 @@ const routes = [
               { path: 'journal-audit', lazy: page(() => import('./pages/admin/JournalAudit')) },
             ],
           },
+          {
+            element: <EspaceProtege roles={['DECLARANT', 'AUTORITE_TUTELLE', 'MAGISTRAT', 'ADMIN']} />,
+            children: [{ path: 'notifications', lazy: page(() => import('./pages/notifications/Notifications')) }],
+          },
           { path: 'connexion', lazy: page(() => import('./pages/Login')) },
           { path: 'inscription', lazy: page(() => import('./pages/Register')) },
           { path: 'aide', lazy: page(() => import('./pages/Aide')) },
@@ -125,6 +130,7 @@ function Shell() {
 
   const account = session && (
     <>
+      <ClocheNotifications page={path} libelle={t('notifications')} nonLuesLibelle={t('notificationsNonLues')} />
       <span className="ds-header__user">
         <span className="ds-header__email">{session.email}</span>
         <span className="ds-header__role">{ROLE_LABELS[session.role]}</span>

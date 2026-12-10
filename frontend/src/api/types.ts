@@ -342,3 +342,16 @@ export interface DeclarationExamen {
   revenus: { revenus: Revenu[]; total: number }
   beneficiaires: Beneficiaire[]
 }
+
+// S38/S71/S49 : centre de notifications (notification-service)
+export type TypeNotification = 'DEPOT_CONFIRME' | 'OBSERVATION' | 'MISE_EN_DEMEURE'
+
+export interface NotificationResponse {
+  id: number
+  type: TypeNotification
+  titre: string
+  message: string
+  lien: string | null
+  creeLe: string
+  lue: boolean
+}
