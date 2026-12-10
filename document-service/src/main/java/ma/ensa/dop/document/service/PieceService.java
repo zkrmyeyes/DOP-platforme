@@ -33,6 +33,7 @@ import java.util.UUID;
  * S22 - Dépôt de plusieurs pièces (PDF, PNG, JPEG) sur un brouillon, taille maximale contrôlée.
  * S23 - Chiffrement au repos ; déchiffrement seulement pour le propriétaire de la déclaration, dont l'accès
  *       est vérifié par declaration-service à chaque requête (relais du jeton).
+ * S46 - Lecture seule pour le magistrat du ressort d'une déclaration déposée (vérifié de même).
  */
 @Service
 public class PieceService {
@@ -98,8 +99,34 @@ public class PieceService {
     @Transactional(readOnly = true)
     public FichierDechiffre telecharger(long declarationId, String pieceId, Appelant appelant) {
         accessible(declarationId, appelant);
-        PieceJustificative p = pieces.findByIdAndDeclarationIdAndDeclarantEmail(pieceId, declarationId, appelant.email())
-            .orElseThrow(PieceIntrouvableException::new);
+        return dechiffrer(pieces.findByIdAndDeclarationIdAndDeclarantEmail(pieceId, declarationId, appelant.email())
+            .orElseThrow(PieceIntrouvableException::new));
+    }
+
+    // ================= S46 : consultation par le magistrat du ressort =================
+
+    /** Le magistrat ne voit les pièces que d'une déclaration déposée de son ressort (contrôlé par declaration-service). */
+    private String declarantEnExamen(long declarationId, Appelant magistrat) {
+        return declarations.declarantEnExamen(declarationId, magistrat.jeton(), magistrat.ip())
+            .map(e -> e.trim().toLowerCase(Locale.ROOT))
+            .orElseThrow(DeclarationIntrouvableException::new);
+    }
+
+    @Transactional(readOnly = true)
+    public List<PieceResponse> listerPourExamen(long declarationId, Appelant magistrat) {
+        String declarant = declarantEnExamen(declarationId, magistrat);
+        return pieces.findByDeclarationIdAndDeclarantEmailOrderByDeposeeLeAsc(declarationId, declarant).stream()
+            .map(this::metadonnees).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public FichierDechiffre telechargerPourExamen(long declarationId, String pieceId, Appelant magistrat) {
+        String declarant = declarantEnExamen(declarationId, magistrat);
+        return dechiffrer(pieces.findByIdAndDeclarationIdAndDeclarantEmail(pieceId, declarationId, declarant)
+            .orElseThrow(PieceIntrouvableException::new));
+    }
+
+    private FichierDechiffre dechiffrer(PieceJustificative p) {
         return new FichierDechiffre(chiffrement.dechiffrerTexte(p.getNomChiffre(), PieceJustificative.contexte(p.getId())),
             p.getTypeMime(), chiffrement.dechiffrer(p.getContenuChiffre(), PieceJustificative.contexte(p.getId())));
     }
