@@ -1,18 +1,12 @@
 package ma.ensa.dop.document.amqp;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import jakarta.validation.ConstraintViolation;
-import jakarta.validation.Validator;
+import ma.ensa.dop.commons.evenements.LecteurAnnonces;
 import ma.ensa.dop.commons.evenements.TopologieAmqp;
 import ma.ensa.dop.document.recepisse.DepotDeclaration;
 import ma.ensa.dop.document.service.RecepisseService;
-import org.springframework.amqp.AmqpRejectAndDontRequeueException;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.stereotype.Component;
-
-import java.io.IOException;
-import java.util.Set;
 
 /**
  * S24 - Chaque dépôt annoncé par declaration-service ("declaration.soumise") reçoit aussitôt son récépissé.
@@ -22,26 +16,15 @@ import java.util.Set;
 @Component
 public class ConsommateurDepots {
     private final RecepisseService recepisses;
-    private final ObjectMapper json;
-    private final Validator validateur;
+    private final LecteurAnnonces lecteur;
 
-    public ConsommateurDepots(RecepisseService recepisses, ObjectMapper json, Validator validateur) {
+    public ConsommateurDepots(RecepisseService recepisses, LecteurAnnonces lecteur) {
         this.recepisses = recepisses;
-        this.json = json;
-        this.validateur = validateur;
+        this.lecteur = lecteur;
     }
 
     @RabbitListener(queues = TopologieAmqp.FILE_RECEPISSES)
     public void recevoir(Message message) {
-        DepotDeclaration depot;
-        try {
-            depot = json.readValue(message.getBody(), DepotDeclaration.class);
-        } catch (IOException e) {
-            throw new AmqpRejectAndDontRequeueException("Annonce de dépôt illisible", e);
-        }
-        Set<ConstraintViolation<DepotDeclaration>> erreurs = validateur.validate(depot);
-        if (!erreurs.isEmpty())
-            throw new AmqpRejectAndDontRequeueException("Annonce de dépôt invalide : " + erreurs.iterator().next().getPropertyPath());
-        recepisses.obtenir(depot);
+        recepisses.obtenir(lecteur.lire(message, DepotDeclaration.class));
     }
 }

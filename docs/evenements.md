@@ -19,7 +19,8 @@ Plusieurs services doivent réagir à ce qui se passe ailleurs sans s'appeler di
 services ──(table d'envoi + relais)──▶ échange topic "dop.evenements"
                                          ├─ "audit.#"             ──▶ file "dop.audit"               ──▶ audit-service
                                          ├─ "declaration.soumise" ──▶ file "dop.document.recepisses" ──▶ document-service (S24)
-                                         └─ (S25, S38 : files de workflow et notification à venir)
+                                         ├─ "declaration.soumise" ──▶ file "dop.workflow.dossiers"   ──▶ workflow-service (S25)
+                                         └─ (S38, S71 : file de notification à venir)
 messages refusés ──▶ échange "dop.evenements.dlx" ──▶ files "<file>.dlq" (à examiner)
 ```
 
@@ -29,6 +30,9 @@ messages refusés ──▶ échange "dop.evenements.dlx" ──▶ files "<file
 |---|---|---|---|
 | `audit.<service>` | services avec journal des accès | `dop.audit` (`dop.audit.dlq`) | audit-service |
 | `declaration.soumise` | declaration-service, au dépôt (S19) | `dop.document.recepisses` (`.dlq`) | document-service : récépissé signé (S24) |
+| `declaration.soumise` | declaration-service, au dépôt (S19) | `dop.workflow.dossiers` (`.dlq`) | workflow-service : dossier de suivi affecté au ressort (S25) |
+| `dossier.observation.emise` | workflow-service, à l'observation (S27) | file de notification à venir (S71) | notification du déclarant |
+| `dossier.mise-en-demeure` | workflow-service, contrôle quotidien des délais (S29) | file de notification à venir (S71) | notification du déclarant |
 - Le broker n'est joignable que sur le réseau interne `dop-net` : aucun port n'est publié. Ses identifiants viennent de `.env` (`RABBITMQ_USER`, `RABBITMQ_PASSWORD`), et la CI en tire de nouveaux au hasard à chaque exécution.
 
 ## Envoi fiable : table d'envoi (outbox) et relais
@@ -74,7 +78,9 @@ Dans chaque service métier, le filtre `JournalAccesFilter` de `dop-commons` enr
  "categorieAssujetti": "FONCTIONNAIRE_ETAT", "ressort": "CRC_RABAT"}
 ```
 
-Aucun contenu métier (biens, revenus, bénéficiaires) : seulement les références du dépôt, la catégorie de l'agent (S69) et la juridiction compétente (`ressort`, S25), lues sur sa liste validée (S70). Un message invalide part en DLQ ; un message reçu deux fois est sans effet (un seul récépissé par dépôt).
+Aucun contenu métier (biens, revenus, bénéficiaires) : seulement les références du dépôt, la catégorie de l'agent (S69) et la juridiction compétente (`ressort`, S25), lues sur sa liste validée (S70). Un message invalide part en DLQ ; un message reçu deux fois est sans effet (un seul récépissé et un seul dossier de suivi par dépôt). Pour workflow-service, un `ressort` absent ou inconnu rend le message invalide : le dossier ne serait affecté à aucune juridiction.
+
+Les consommateurs lisent les annonces avec `LecteurAnnonces` (dop-commons) : JSON vers record, contrôle des contraintes, refus sans remise en file (donc DLQ) si l'annonce est illisible ou invalide.
 
 ## Contrat JSON d'une entrée de journal (clé `audit.<service>`)
 
@@ -85,6 +91,24 @@ Aucun contenu métier (biens, revenus, bénéficiaires) : seulement les référe
 ```
 
 Propriétés AMQP : `messageId` (UUID, dédoublonnage), `appId` (service émetteur), `content_type=application/json`, livraison persistante.
+
+Une action menée par le service lui-même, sans requête HTTP, est journalisée avec `MessageAudit.systeme(...)` : acteur `systeme`, sans rôle ni IP, résultat `SUCCES`. Exemple, la mise en demeure automatique (S29) :
+
+```json
+{"service":"workflow-service","actor":"systeme","actorRole":null,"action":"MISE_EN_DEMEURE",
+ "resource":"/dossiers/7","outcome":"SUCCES","sourceIp":null,
+ "occurredAt":"2027-02-09T01:00:00Z","details":"observation=3"}
+```
+
+## Contrat JSON d'une mise en demeure (clé `dossier.mise-en-demeure`)
+
+```json
+{"dossierId": 7, "declarationId": 43, "numeroDepot": "DOP-2026-000043", "declarantEmail": "sara@test.ma",
+ "observationId": 3, "echeanceObservation": "2027-02-08", "miseEnDemeureLe": "2027-02-09T01:00:00Z",
+ "echeanceRegularisation": "2027-04-10"}
+```
+
+Écrit dans la table d'envoi dans la transaction de la mise en demeure. Comme `dossier.observation.emise`, il ne contient ni le texte de l'observation ni l'identité du magistrat : le déclarant les lit dans son espace.
 
 ## Ajouter le journal à un autre service
 

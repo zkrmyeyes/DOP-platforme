@@ -14,6 +14,8 @@ interface AppHeaderProps {
   tagline?: string
   /** Emplacement du sélecteur de langue, à droite de la barre utilitaire. */
   languageSwitch?: ReactNode
+  /** Emplacement du compte connecté (nom, déconnexion), à droite de la navigation. */
+  account?: ReactNode
 }
 
 // En-tête commun : barre utilitaire (précise le statut du projet), identité de la plateforme, navigation.
@@ -24,6 +26,7 @@ export function AppHeader({
   utilityMessage = 'Projet académique : cette plateforme ne représente aucune institution officielle.',
   tagline = 'Déclaration obligatoire du patrimoine',
   languageSwitch,
+  account,
 }: AppHeaderProps) {
   return (
     <>
@@ -51,6 +54,7 @@ export function AppHeader({
               ))}
             </nav>
           )}
+          {account && <div className="ds-header__account">{account}</div>}
         </div>
       </header>
     </>

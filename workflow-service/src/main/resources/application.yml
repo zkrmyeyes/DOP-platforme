@@ -4,9 +4,39 @@ server:
 spring:
   application:
     name: workflow-service
+  jpa:
+    hibernate:
+      ddl-auto: create-drop      # démonstrateur : base H2 en mémoire (PostgreSQL prévu au ticket S59)
+    open-in-view: false
+  rabbitmq:
+    listener:
+      simple:
+        default-requeue-rejected: false   # annonce refusée = lettre morte (dop.workflow.dossiers.dlq)
+        retry:
+          enabled: true                   # 3 essais espacés avant la DLQ
+          max-attempts: 3
+          initial-interval: 1s
+          multiplier: 2
 
 management:
   endpoints:
     web:
       exposure:
         include: health,info
+
+dop:
+  jwt:
+    secret: ${JWT_SECRET:}       # MÊME secret que auth-service (jamais dans le dépôt)
+    issuer: dop-auth-service
+  workflow:
+    # Motifs, observations et réponses chiffrés au repos (AES-256-GCM), 32 octets en Base64 (jamais dans le dépôt)
+    encryption-key: ${WORKFLOW_ENCRYPTION_KEY:}
+    taille-page-max: 100
+    controle-delais:
+      cron: "0 0 2 * * *"        # S29 : contrôle quotidien des délais à 2 h (heure du Maroc) ; "-" le désactive
+  legal:
+    delai-reponse-jours: 60      # S27 : délai de réponse à une observation (loi 54-06), rendu modifiable par S73
+    delai-regularisation-jours: 60 # S29/S72 : délai pour régulariser après une mise en demeure (à confirmer)
+  journal:
+    # S67/S39 : chaque accès aux dossiers (magistrats et déclarants) est journalisé : qui, quoi, quand, IP
+    chemins: /dossiers/**,/mes-dossiers/**

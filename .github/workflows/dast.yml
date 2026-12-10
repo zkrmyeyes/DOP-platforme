@@ -38,6 +38,7 @@ jobs:
           sed -i "s|^MFA_ENCRYPTION_KEY=.*|MFA_ENCRYPTION_KEY=$(openssl rand -base64 32)|" .env
           sed -i "s|^DECLARATION_ENCRYPTION_KEY=.*|DECLARATION_ENCRYPTION_KEY=$(openssl rand -base64 32)|" .env
           sed -i "s|^DOCUMENT_ENCRYPTION_KEY=.*|DOCUMENT_ENCRYPTION_KEY=$(openssl rand -base64 32)|" .env
+          sed -i "s|^WORKFLOW_ENCRYPTION_KEY=.*|WORKFLOW_ENCRYPTION_KEY=$(openssl rand -base64 32)|" .env
           sed -i "s|^RABBITMQ_PASSWORD=.*|RABBITMQ_PASSWORD=$(openssl rand -hex 24)|" .env
 
       - name: Demarrer la stack (build des images + attente des healthchecks)
@@ -69,7 +70,7 @@ jobs:
           (cd /tmp/dbs && sudo ./docker-bench-security.sh -c container_runtime,docker_security_operations -l "$GITHUB_WORKSPACE/docker-bench.log") || true
 
       # ---- Test d'integration ----
-      - name: Smoke test (routage, JWT, 401, ports, journal d'audit, pieces, recepisse, rate limiting)
+      - name: Smoke test (routage, JWT, 401, ports, journal d'audit, pieces, recepisse, dossier de suivi, rate limiting)
         run: |
           # Compte admin de test (valeurs de .env.example) : lecture du journal d'audit (S67)
           DOP_ADMIN_EMAIL="$(grep '^DOP_ADMIN_EMAIL=' .env | cut -d= -f2-)"
@@ -81,7 +82,7 @@ jobs:
         run: |
           docker compose exec -T rabbitmq rabbitmqctl -q list_queues name messages consumers | tee /tmp/files.txt
           bad=0
-          for f in dop.audit dop.document.recepisses; do
+          for f in dop.audit dop.document.recepisses dop.workflow.dossiers; do
             awk -v f="$f" '$1 == f && $3 >= 1 {ok = 1} END {exit !ok}' /tmp/files.txt \
               || { echo "::error::aucun consommateur sur la file $f"; bad=1; }
           done

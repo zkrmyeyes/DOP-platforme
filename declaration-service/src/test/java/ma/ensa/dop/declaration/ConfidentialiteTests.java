@@ -33,6 +33,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  * - l'administrateur, le magistrat et l'autorité de tutelle n'accèdent à aucun endpoint des déclarants (403) ;
  * - un déclarant n'atteint jamais la déclaration d'un autre (404 : l'existence n'est même pas révélée) ;
  * - sans jeton : 401.
+ * L'espace magistrat (/declarations/examen/**, S26) a ses propres refus, testés dans ExamenFlowTests.
  */
 @SpringBootTest(properties = "dop.jwt.secret=test-only-secret-0123456789-abcdefghij")
 @AutoConfigureMockMvc
@@ -86,6 +87,7 @@ class ConfidentialiteTests {
         for (RequestMappingInfo info : routes.getHandlerMethods().keySet()) {
             for (String motif : info.getPatternValues()) {
                 if (!motif.startsWith("/declarations")) continue;
+                if (motif.startsWith("/declarations/examen")) continue;   // espace magistrat (S26) : voir ExamenFlowTests
                 for (RequestMethod m : info.getMethodsCondition().getMethods()) liste.add(new Endpoint(m.asHttpMethod(), motif));
             }
         }

@@ -51,7 +51,7 @@ Les CVE de score < 9 (log4j, jackson, hibernate-validator...) ne bloquent pas : 
 ## Chiffrement des donnees sensibles au repos (S53 / DODP-67)
 - Algorithme : **AES-256-GCM** (cle de 32 octets, IV aleatoire de 12 octets par ecriture, tag d'authentification de 128 bits).
 - Format en base : `v1:` + Base64(IV || chiffre || tag). Le prefixe de version prepare une future rotation de cle.
-- Implementation : `declaration-service/.../crypto/ChiffrementDonnees` + convertisseurs JPA `TexteChiffreConverter` et `MontantChiffreConverter`.
+- Implementation : `dop-commons/.../crypto/ChiffrementAesGcm` (partagé), utilisé par `declaration-service/.../crypto/ChiffrementDonnees` + convertisseurs JPA `TexteChiffreConverter` et `MontantChiffreConverter`, et par workflow-service (clé distincte `WORKFLOW_ENCRYPTION_KEY`).
 - Champs chiffres : `declarations.observations`, `biens_immobiliers.adresse`, `biens_immobiliers.valeur`, `revenus.source`, `revenus.montant_annuel`.
 - Cle : variable `DECLARATION_ENCRYPTION_KEY` (32 octets en Base64, `openssl rand -base64 32`), jamais dans le depot.
   Sans cle valide, le service refuse de demarrer. Une cle perdue rend les donnees illisibles : la sauvegarder dans le gestionnaire de secrets de l'equipe.
@@ -65,7 +65,7 @@ Règle (RG-08, art. 12-13 de la loi 54-06) : seul le déclarant accède à ses d
 | Rôle | Déclarations (`/declarations/**`) | Listes d'assujettis (`/assujettis/**`) | Journal d'audit (`/audit/events`) |
 |---|---|---|---|
 | DECLARANT | les siennes uniquement (404 pour une autre) | sa propre vérification (`/me/verification`) | écriture en son nom |
-| MAGISTRAT | 403 sur les endpoints du déclarant | 403 | écriture en son nom |
+| MAGISTRAT | 403 sur les endpoints du déclarant ; lecture seule des déclarations **déposées de son ressort** (`/declarations/examen/{id}`, S26), 404 sinon | 403 | écriture en son nom |
 | AUTORITE_TUTELLE | 403 | import, saisie, listes, échéances | écriture en son nom |
 | ADMIN | **403 partout** | **403 partout** (accès retiré par S65) | lecture et vérification de la chaîne |
 
@@ -90,6 +90,17 @@ Règle (RG-08, art. 12-13 de la loi 54-06) : seul le déclarant accède à ses d
 - **Certificat** : par défaut, auto-signé et **éphémère** (généré à chaque démarrage, acceptable pour le démonstrateur). Pour un certificat stable : `scripts/generer-certificat-recepisse.sh` écrit `RECEPISSE_KEYSTORE_BASE64` et `RECEPISSE_KEYSTORE_PASSWORD` dans `.env` (jamais versionné). En production : certificat délivré par une autorité de certification reconnue et horodatage qualifié RFC 3161 (PAdES B-T), non disponibles ici.
 - **Accès** : téléchargement par le déclarant uniquement (`GET /document/declarations/{id}/recepisse`), après vérification par declaration-service avec son jeton ; 409 tant que la déclaration est un brouillon. Le PDF est chiffré au repos (AES-256-GCM, AAD `recepisse:<numéro>`) et servi avec `Cache-Control: no-store`. Chaque téléchargement est journalisé (S67).
 
+## Dossiers de suivi, espace magistrat et espace déclarant (S25 à S30, S72)
+
+- **Affectation** : chaque dépôt ouvre un dossier dans workflow-service, affecté à la juridiction de l'agent (`ressort` figé au dépôt depuis sa liste validée, S70). Une annonce sans ressort valide part en DLQ : aucun dossier sans juridiction.
+- **ABAC par ressort** : le magistrat ne voit que les dossiers et les déclarations **déposées** de son ressort (claim `ressort` du JWT, attribué par l'administrateur). Pour un autre ressort, un brouillon ou un identifiant inconnu : **404**, l'existence n'est pas révélée. Sans ressort affecté : 403 avec un message explicite. Testé dans `DossiersFlowTests` (workflow-service) et `ExamenFlowTests` (declaration-service).
+- **Lecture seule** côté déclarations : le magistrat lit la déclaration complète (sections déchiffrées) mais ne peut rien y modifier (403 sur les endpoints du déclarant).
+- **Jeton MFA intermédiaire refusé** : workflow-service rejette tout jeton portant le claim `purpose` (jeton émis après le mot de passe seul, avant le code TOTP).
+- **Intégrité du cycle** : transitions contrôlées (409 sinon), un dossier clôturé ou transmis au parquet n'est plus modifiable, verrou optimiste (`@Version`) si deux magistrats agissent en même temps. Chaque changement de statut est historisé (qui, quand) et chaque accès est journalisé avec l'IP (actions `EXAMEN`, `CLOTURE`, `TRANSMISSION_PARQUET`...).
+- **Mise en demeure automatique** (S29) : la tâche planifiée n'agit que sur des observations restées sans réponse après leur échéance, une seule fois par dossier, chacune dans sa propre transaction (une réponse du déclarant au même moment l'emporte grâce au verrou optimiste). Elle est historisée et journalisée dans l'audit avec l'acteur `systeme`. La transmission au parquet (S72) n'est possible qu'après la date limite de régularisation, par un magistrat du ressort.
+- **Espace déclarant** (`/mes-dossiers`) : le déclarant ne voit que les dossiers de ses déclarations (404 sinon), lit les observations et y répond une fois. Il ne voit ni l'identité des magistrats ni la conclusion interne de clôture. L'annonce `dossier.observation.emise` ne transporte aucun texte.
+- **Chiffrement** : motifs de clôture et de transmission au parquet, observations et réponses chiffrés au repos (AES-256-GCM, clé `WORKFLOW_ENCRYPTION_KEY` propre à workflow-service). Détails dans `docs/workflow.md`.
+
 ## Double authentification obligatoire (S64 / DODP-78, NF-02)
 
 Les **magistrats** et les **administrateurs** ne peuvent pas se connecter sans second facteur (TOTP, application d'authentification). Le MFA reste **facultatif** pour le déclarant (et l'autorité de tutelle). La liste des rôles concernés est réglée par `dop.mfa.roles-obligatoires` (auth-service, `MAGISTRAT,ADMIN` par défaut ; un rôle inconnu empêche le démarrage).
@@ -105,7 +116,7 @@ Activation forcée à la première connexion :
 2. `POST /auth/mfa/enrolement/activation` `{ "mfaToken": "<jeton d'enrôlement>", "code": "123456" }` : le premier code valide active le MFA et **termine la connexion** (jeton d'accès). Ensuite, chaque connexion passe par le défi MFA.
 
 Garde-fous :
-- Les jetons intermédiaires (défi MFA et enrôlement, claim `purpose`) ne donnent accès à **aucun** service : auth-service, declaration-service, assujettis-service, document-service et audit-service les refusent (401). Un jeton d'enrôlement ne sert pas au défi MFA, et inversement.
+- Les jetons intermédiaires (défi MFA et enrôlement, claim `purpose`) ne donnent accès à **aucun** service : auth-service, declaration-service, assujettis-service, document-service, workflow-service et audit-service les refusent (401). Un jeton d'enrôlement ne sert pas au défi MFA, et inversement.
 - Le mot de passe seul en HTTP Basic est refusé pour ces rôles, même avant l'enrôlement.
 - `POST /auth/mfa/disable` est refusé (409) pour ces rôles. Après activation, le jeton d'enrôlement ne permet plus ni nouveau secret ni nouvelle activation (409).
 - Appareil perdu : un administrateur appelle `DELETE /auth/users/{id}/mfa` (204). L'utilisateur se réenrôle à sa connexion suivante. Un administrateur ne peut pas réinitialiser son propre MFA (409) : un jeton d'administrateur volé ne suffit pas à retirer le second facteur de ce compte.
