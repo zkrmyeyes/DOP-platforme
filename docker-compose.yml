@@ -17,7 +17,7 @@ x-java-service: &java-service
     interval: 15s
     timeout: 5s
     retries: 10
-    start_period: 40s
+    start_period: 180s   # 10 JVM Spring demarrent ensemble apres un build : ~185 s observes
 
 services:
   auth-service:
