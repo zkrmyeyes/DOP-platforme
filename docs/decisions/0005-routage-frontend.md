@@ -1,0 +1,10 @@
+# ADR-0005 : Routage du front-end (S81 / DODP-95)
+
+- **Statut** : accepté
+- **Décision** : React Router 7 en mode « hash » (`createHashRouter`), adresses de la forme `#/connexion`. Les pages sont chargées à la demande (`lazy`) : un fichier JavaScript par page, téléchargé à la première visite. Une enveloppe commune (`Shell` : barre utilitaire, en-tête, contenu, pied de page, menu d'accessibilité) entoure toutes les pages.
+- **Pourquoi le mode hash** : le jeton d'accès reste **en mémoire** (S42, ADR-0004), jamais dans le stockage du navigateur. Un rechargement complet du document le ferait perdre. Avec le hash, changer de page ne recharge jamais le document, et les liens `<a href="#/...">` du design system fonctionnent sans dépendre du routeur (pas de composant `Link` à injecter dans chaque composant). Le site reste servi par n'importe quel hébergement statique.
+- **Erreurs** : page 404 pour toute adresse inconnue (`*`) ; page d'erreur (`errorElement`) si une page plante ou si son fichier ne se charge plus (mise à jour du site pendant la visite). L'en-tête et le pied de page restent affichés, aucun détail technique n'est montré (il part dans la console), un bouton propose de recharger.
+- **Accessibilité** : après chaque navigation, retour en haut de page et focus sur le contenu ; lien actif marqué `aria-current="page"` ; indicateur de chargement annoncé (`role="status"`).
+- **Responsive** : sous 48 rem de large, la navigation passe sous l'identité de la plateforme et la barre utilitaire se replie ; aucune barre de défilement horizontale à 375 px.
+- **Alternative écartée** : `createBrowserRouter` (adresses sans `#`). Il faudrait que chaque lien du design system passe par le composant `Link` du routeur, sinon chaque clic rechargerait la page et déconnecterait l'utilisateur. nginx renvoie déjà `index.html` pour toute route inconnue : la migration reste possible si besoin.
+- **Exception** : `/ui` (guide de style du design system) reste une adresse réelle, hors routeur, servie par le repli SPA de nginx.
