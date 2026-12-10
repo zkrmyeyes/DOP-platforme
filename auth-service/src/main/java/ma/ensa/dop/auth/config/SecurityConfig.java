@@ -36,7 +36,9 @@ public class SecurityConfig {
             .csrf(csrf -> csrf.disable())
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(a -> a
-                .requestMatchers(HttpMethod.POST, "/auth/register", "/auth/login", "/auth/mfa/verify").permitAll()
+                // étapes de connexion : le corps porte la preuve (mot de passe, ou jeton intermédiaire + code)
+                .requestMatchers(HttpMethod.POST, "/auth/register", "/auth/login", "/auth/mfa/verify",
+                    "/auth/mfa/enrolement", "/auth/mfa/enrolement/activation").permitAll()
                 .requestMatchers("/actuator/health").permitAll()
                 .anyRequest().authenticated())
             // Bearer : seul moyen d'appeler l'API pour un compte MFA (cf. DopUserDetailsService)

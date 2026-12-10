@@ -7,11 +7,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -38,11 +41,20 @@ class RoleManagementTest {
 
     private static String roleBody(String role) { return "{\"role\":\"" + role + "\"}"; }
 
+    /**
+     * Jeton d'accès de l'administrateur : depuis S64, il n'existe qu'après le second facteur (le mot de passe seul,
+     * en HTTP Basic, est refusé pour ce rôle ; cf. MfaObligatoireTests). On teste ici les règles d'autorisation.
+     */
+    private static RequestPostProcessor admin() {
+        return jwt().jwt(j -> j.subject("admin@test.ma").claim("role", "ADMIN"))
+            .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"));
+    }
+
     @Test
     void adminPeutAssignerUnRole() throws Exception {
         Long id = registerUser("juge1@test.ma");
         mvc.perform(put("/auth/users/" + id + "/role")
-                .with(httpBasic("admin@test.ma", "Admin12345"))
+                .with(admin())
                 .contentType(MediaType.APPLICATION_JSON).content(roleBody("MAGISTRAT")))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.role").value("MAGISTRAT"));
@@ -69,7 +81,7 @@ class RoleManagementTest {
     void roleInconnuRecoit400() throws Exception {
         Long id = registerUser("agent2@test.ma");
         mvc.perform(put("/auth/users/" + id + "/role")
-                .with(httpBasic("admin@test.ma", "Admin12345"))
+                .with(admin())
                 .contentType(MediaType.APPLICATION_JSON).content(roleBody("ROI")))
             .andExpect(status().isBadRequest());
     }
@@ -77,7 +89,7 @@ class RoleManagementTest {
     @Test
     void utilisateurInexistantRecoit404() throws Exception {
         mvc.perform(put("/auth/users/99999/role")
-                .with(httpBasic("admin@test.ma", "Admin12345"))
+                .with(admin())
                 .contentType(MediaType.APPLICATION_JSON).content(roleBody("MAGISTRAT")))
             .andExpect(status().isNotFound());
     }
@@ -86,7 +98,7 @@ class RoleManagementTest {
     void adminNePeutPasModifierSonPropreRole() throws Exception {
         Long adminId = users.findByEmail("admin@test.ma").orElseThrow().getId();
         mvc.perform(put("/auth/users/" + adminId + "/role")
-                .with(httpBasic("admin@test.ma", "Admin12345"))
+                .with(admin())
                 .contentType(MediaType.APPLICATION_JSON).content(roleBody("DECLARANT")))
             .andExpect(status().isConflict());
     }

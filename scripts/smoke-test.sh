@@ -8,6 +8,46 @@ ok()  { echo "OK   - $1"; }
 ko()  { echo "FAIL - $1"; fail=1; }
 code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 
+# Code TOTP courant (RFC 6238 : HMAC-SHA1, 30 s, 6 chiffres) pour un secret Base32.
+totp() {
+  python3 -c 'import base64,hmac,struct,sys,time
+s=sys.argv[1].upper(); k=base64.b32decode(s+"="*(-len(s)%8))
+h=hmac.new(k,struct.pack(">Q",int(time.time())//30),"sha1").digest(); o=h[-1]&15
+print("%06d"%((struct.unpack(">I",h[o:o+4])[0]&0x7fffffff)%1000000))' "$1"
+}
+
+# Connexion qui gere la double authentification (S64) ; ecrit le jeton d'acces (vide en cas d'echec).
+#   $1 e-mail, $2 mot de passe, $3 (facultatif) fichier ou garder le secret TOTP entre deux executions.
+# Premiere connexion d'un role a MFA obligatoire : enrolement puis activation. MFA deja actif : code calcule
+# depuis le secret garde ; sans lui, rien n'est ecrit (compte enrole ailleurs, par exemple sur un telephone).
+connexion() {
+  local rep mfa secret jeton
+  rep=$(curl -s -X POST "$BASE/auth/login" -H 'Content-Type: application/json' -d "{\"email\":\"$1\",\"password\":\"$2\"}")
+  jeton=$(printf '%s' "$rep" | python3 -c 'import sys,json; print(json.load(sys.stdin).get("accessToken") or "")' 2>/dev/null)
+  if [ -n "$jeton" ]; then echo "$jeton"; return; fi
+  mfa=$(printf '%s' "$rep" | python3 -c 'import sys,json; print(json.load(sys.stdin).get("mfaToken") or "")' 2>/dev/null)
+  [ -n "$mfa" ] || return
+  if printf '%s' "$rep" | grep -q '"mfaSetupRequired":true'; then
+    secret=$(curl -s -X POST "$BASE/auth/mfa/enrolement" -H 'Content-Type: application/json' -d "{\"mfaToken\":\"$mfa\"}" \
+      | python3 -c 'import sys,json; print(json.load(sys.stdin).get("secret") or "")' 2>/dev/null)
+    [ -n "$secret" ] || return
+    if [ -n "${3:-}" ]; then (umask 077; mkdir -p "$(dirname "$3")"; printf '%s\n' "$secret" > "$3"); fi
+    curl -s -X POST "$BASE/auth/mfa/enrolement/activation" -H 'Content-Type: application/json' \
+      -d "{\"mfaToken\":\"$mfa\",\"code\":\"$(totp "$secret")\"}" \
+      | python3 -c 'import sys,json; print(json.load(sys.stdin).get("accessToken") or "")' 2>/dev/null
+    return
+  fi
+  [ -n "${3:-}" ] && [ -s "$3" ] || return
+  secret=$(cat "$3")
+  for _ in 1 2; do   # un code deja utilise est refuse (rejeu) : on attend alors le pas de 30 s suivant
+    jeton=$(curl -s -X POST "$BASE/auth/mfa/verify" -H 'Content-Type: application/json' \
+      -d "{\"mfaToken\":\"$mfa\",\"code\":\"$(totp "$secret")\"}" \
+      | python3 -c 'import sys,json; print(json.load(sys.stdin).get("accessToken") or "")' 2>/dev/null)
+    if [ -n "$jeton" ]; then echo "$jeton"; return; fi
+    sleep $((31 - $(date +%s) % 30))
+  done
+}
+
 # 1. La gateway route vers les services (sante via StripPrefix ; /assujettis est transmis tel quel)
 c=$(code "$BASE/document/actuator/health"); [ "$c" = 200 ] && ok "gateway -> document-service (health 200)" || ko "gateway -> document health ($c)"
 c=$(code "$BASE/assujettis/me/verification"); [ "$c" = 401 ] && ok "gateway -> assujettis-service (401 sans jeton)" || ko "gateway -> assujettis ($c)"
@@ -40,18 +80,27 @@ c=$(code -X POST "$BASE/auth/mfa/setup" -H "Authorization: Bearer $TOKEN"); [ "$
 # 3c. Journal des acces (S67) transporte par RabbitMQ (S62) : la consultation de /declarations faite plus haut
 #     par le compte de test arrive dans audit-service, avec l'IP d'origine. Lecture par l'administrateur.
 if [ -n "${DOP_ADMIN_EMAIL:-}" ] && [ -n "${DOP_ADMIN_PASSWORD:-}" ]; then
-  ADMIN_TOKEN=$(curl -s -X POST "$BASE/auth/login" -H 'Content-Type: application/json' \
-    -d "{\"email\":\"$DOP_ADMIN_EMAIL\",\"password\":\"$DOP_ADMIN_PASSWORD\"}" \
-    | python3 -c 'import sys,json; print(json.load(sys.stdin).get("accessToken",""))' 2>/dev/null)
-  trouve=0
-  for _ in $(seq 1 30); do
-    n=$(curl -s "$BASE/audit/events?actor=$EMAIL" -H "Authorization: Bearer $ADMIN_TOKEN" \
-      | python3 -c 'import sys,json; print(sum(1 for e in json.load(sys.stdin) if e.get("action")=="CONSULTATION" and e.get("sourceIp")))' 2>/dev/null)
-    if [ "${n:-0}" -ge 1 ]; then trouve=1; break; fi
-    sleep 1
-  done
-  [ "$trouve" = 1 ] && ok "journal d'audit : consultation de /declarations tracee avec l'IP (via RabbitMQ)" \
-    || ko "journal d'audit : aucune consultation tracee pour le compte de test apres 30 s"
+  # S64 : l'administrateur s'enrole au MFA a sa premiere connexion ; le secret est garde hors du depot (umask 077)
+  ADMIN_TOTP="${XDG_STATE_HOME:-$HOME/.local/state}/dop-smoke/$DOP_ADMIN_EMAIL.totp"
+  ADMIN_TOKEN=$(connexion "$DOP_ADMIN_EMAIL" "$DOP_ADMIN_PASSWORD" "$ADMIN_TOTP")
+  if [ -n "$ADMIN_TOKEN" ]; then
+    ok "administrateur connecte avec la double authentification (S64)"
+  elif [ -n "${CI:-}" ]; then
+    ko "connexion de l'administrateur (mot de passe, enrolement ou code MFA)"
+  else
+    echo "INFO - administrateur non connecte (enrole au MFA hors de ce script ?) : verifications de l'administrateur ignorees"
+  fi
+  if [ -n "$ADMIN_TOKEN" ]; then
+    trouve=0
+    for _ in $(seq 1 30); do
+      n=$(curl -s "$BASE/audit/events?actor=$EMAIL" -H "Authorization: Bearer $ADMIN_TOKEN" \
+        | python3 -c 'import sys,json; print(sum(1 for e in json.load(sys.stdin) if e.get("action")=="CONSULTATION" and e.get("sourceIp")))' 2>/dev/null)
+      if [ "${n:-0}" -ge 1 ]; then trouve=1; break; fi
+      sleep 1
+    done
+    [ "$trouve" = 1 ] && ok "journal d'audit : consultation de /declarations tracee avec l'IP (via RabbitMQ)" \
+      || ko "journal d'audit : aucune consultation tracee pour le compte de test apres 30 s"
+  fi
 else
   echo "INFO - DOP_ADMIN_EMAIL / DOP_ADMIN_PASSWORD absents : verification du journal d'audit ignoree"
 fi
@@ -143,11 +192,12 @@ if [ -n "${ADMIN_TOKEN:-}" ]; then
       -H 'Content-Type: application/json' -d '{"role":"MAGISTRAT"}'
     curl -s -o /dev/null -X PUT "$BASE/auth/users/$id/ressort" -H "Authorization: Bearer $ADMIN_TOKEN" \
       -H 'Content-Type: application/json' -d "{\"ressort\":\"$1\"}"
-    curl -s -X POST "$BASE/auth/login" -H 'Content-Type: application/json' \
-      -d "{\"email\":\"$mail\",\"password\":\"$PASS\"}" | json_champ accessToken
+    connexion "$mail" "$PASS"   # premiere connexion : enrolement MFA obligatoire (S64)
   }
   JUGE_TOKEN=$(creer_magistrat CRC_RABAT)
   JUGE_FES_TOKEN=$(creer_magistrat CRC_FES)
+  [ -n "$JUGE_TOKEN" ] && [ -n "$JUGE_FES_TOKEN" ] && ok "magistrats : MFA active a la premiere connexion (S64)" \
+    || ko "magistrats : enrolement MFA a la premiere connexion"
   DOSSIER_ID=""
   for _ in $(seq 1 30); do
     DOSSIER_ID=$(curl -s "$BASE/workflow/dossiers?taille=100" -H "Authorization: Bearer $JUGE_TOKEN" | DECL="$DECL_ID" \
