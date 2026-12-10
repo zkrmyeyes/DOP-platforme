@@ -20,7 +20,7 @@ export function setUnauthorizedHandler(handler: () => void): void {
 }
 
 export interface RequestOptions {
-  method?: 'GET' | 'POST' | 'PUT' | 'DELETE'
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   body?: unknown
   timeoutMs?: number
   /**
@@ -50,10 +50,49 @@ function backendMessage(body: unknown): string | null {
 }
 
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const response = await send(path, options, 'application/json')
+  const data = await readBody(response)
+  if (response.ok) return data as T
+  throw toApiError(response.status, data, options.authenticated ?? true)
+}
+
+/** Envoi de fichiers (multipart/form-data) : réponse JSON. */
+export async function upload<T>(path: string, form: FormData, timeoutMs = 60_000): Promise<T> {
+  const response = await send(path, { method: 'POST', body: form, timeoutMs }, 'application/json')
+  const data = await readBody(response)
+  if (response.ok) return data as T
+  throw toApiError(response.status, data, true)
+}
+
+/** Téléchargement d'un fichier (PDF, pièce) : contenu et nom proposé par le serveur. */
+export async function download(path: string): Promise<{ blob: Blob; filename: string | null }> {
+  const response = await send(path, { timeoutMs: 60_000 }, '*/*')
+  if (!response.ok) throw toApiError(response.status, await readBody(response), true)
+  return { blob: await response.blob(), filename: filenameFrom(response.headers.get('Content-Disposition')) }
+}
+
+// Nom de fichier de l'en-tête Content-Disposition (RFC 6266 : filename*=UTF-8'' prioritaire sur filename).
+export function filenameFrom(header: string | null): string | null {
+  if (!header) return null
+  const utf8 = /filename\*=UTF-8''([^;]+)/i.exec(header)
+  if (utf8) {
+    try {
+      return decodeURIComponent(utf8[1])
+    } catch {
+      /* nom mal encodé : on essaie le nom simple */
+    }
+  }
+  const simple = /filename="?([^";]+)"?/i.exec(header)
+  return simple ? simple[1] : null
+}
+
+async function send(path: string, options: RequestOptions, accept: string): Promise<Response> {
   const { method = 'GET', body, timeoutMs = DEFAULT_TIMEOUT_MS, authenticated = true } = options
 
-  const headers: Record<string, string> = { Accept: 'application/json' }
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  const headers: Record<string, string> = { Accept: accept }
+  const isForm = body instanceof FormData
+  // FormData : le navigateur fixe lui-même Content-Type (avec la frontière multipart)
+  if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json'
   if (authenticated) {
     const token = tokenProvider()
     if (token) headers.Authorization = `Bearer ${token}`
@@ -62,12 +101,11 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
 
-  let response: Response
   try {
-    response = await fetch(`${API_PREFIX}${path}`, {
+    return await fetch(`${API_PREFIX}${path}`, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
       signal: controller.signal,
     })
   } catch (error) {
@@ -78,19 +116,22 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   } finally {
     clearTimeout(timer)
   }
+}
 
-  const data = await readBody(response)
-  if (response.ok) return data as T
-
-  const { status } = response
+function toApiError(status: number, data: unknown, authenticated: boolean): ApiError {
   if (status === 401) {
     if (authenticated) {
       unauthorizedHandler()
-      throw new ApiError('unauthorized', status, MESSAGES.sessionExpired, data)
+      return new ApiError('unauthorized', status, MESSAGES.sessionExpired, data)
     }
-    throw new ApiError('unauthorized', status, backendMessage(data) ?? MESSAGES.unauthorized, data)
+    return new ApiError('unauthorized', status, backendMessage(data) ?? MESSAGES.unauthorized, data)
   }
-  if (status === 403) throw new ApiError('forbidden', status, MESSAGES.forbidden, data)
-  if (status >= 500) throw new ApiError('server', status, MESSAGES.server, data)
-  throw new ApiError('client', status, backendMessage(data) ?? MESSAGES.client, data)
+  // 403 métier (dépôt non autorisé, liste non validée…) : le message du service est affiché ; le « Forbidden »
+  // anglais par défaut de Spring ne l'est pas.
+  if (status === 403) {
+    const message = backendMessage(data)
+    return new ApiError('forbidden', status, message && message !== 'Forbidden' ? message : MESSAGES.forbidden, data)
+  }
+  if (status >= 500) return new ApiError('server', status, MESSAGES.server, data)
+  return new ApiError('client', status, backendMessage(data) ?? MESSAGES.client, data)
 }
