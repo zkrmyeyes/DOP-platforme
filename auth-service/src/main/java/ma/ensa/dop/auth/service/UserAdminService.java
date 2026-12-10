@@ -35,10 +35,16 @@ public class UserAdminService {
     private static final String ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
     private static final int LONGUEUR_PROVISOIRE = 16;
 
-    public UserAdminService(UserRepository users, MfaService mfa, PasswordEncoder encoder) {
+    private final java.time.Clock clock;
+    private final java.time.Duration dureeProvisoire;
+
+    public UserAdminService(UserRepository users, MfaService mfa, PasswordEncoder encoder, java.time.Clock clock,
+                            @org.springframework.beans.factory.annotation.Value("${dop.comptes.provisoire-duree-heures:72}") long heures) {
         this.users = users;
         this.mfa = mfa;
         this.encoder = encoder;
+        this.clock = clock;
+        this.dureeProvisoire = java.time.Duration.ofHours(heures);
     }
 
     /** S48 - Comptes avec leur état (actif, mot de passe provisoire, double authentification). */
@@ -59,7 +65,7 @@ public class UserAdminService {
         if (users.existsByEmail(email)) throw new EmailAlreadyUsedException();
         String provisoire = motDePasseProvisoire();
         User u = new User(email, "", req.role());
-        u.definirMotDePasseProvisoire(encoder.encode(provisoire));
+        u.definirMotDePasseProvisoire(encoder.encode(provisoire), clock.instant().plus(dureeProvisoire));
         if (req.ressort() != null) u.assignRessort(req.ressort());
         return new CreationCompteResponse(UserResponse.pourAdministrateur(users.save(u), false), provisoire);
     }
@@ -74,6 +80,20 @@ public class UserAdminService {
         if (user.getEmail().equalsIgnoreCase(currentAdminEmail)) throw new SelfStatusChangeException();
         user.setActif(actif);
         return UserResponse.pourAdministrateur(user, mfa.isEnabled(user.getId()));
+    }
+
+    /**
+     * S68 - Réinitialisation par l'administrateur (mot de passe oublié sans courriel, compte compromis) : nouveau
+     * mot de passe provisoire, montré une fois, valable {@code dop.comptes.provisoire-duree-heures} ; l'utilisateur
+     * en choisit un autre à sa connexion. Le MFA est conservé. Jamais sur son propre compte.
+     */
+    @Transactional
+    public CreationCompteResponse reinitialiserMotDePasse(Long userId, String currentAdminEmail) {
+        User user = users.findById(userId).orElseThrow(UserNotFoundException::new);
+        if (user.getEmail().equalsIgnoreCase(currentAdminEmail)) throw new ma.ensa.dop.auth.exception.SelfPasswordResetException();
+        String provisoire = motDePasseProvisoire();
+        user.definirMotDePasseProvisoire(encoder.encode(provisoire), clock.instant().plus(dureeProvisoire));
+        return new CreationCompteResponse(UserResponse.pourAdministrateur(user, mfa.isEnabled(user.getId())), provisoire);
     }
 
     private String motDePasseProvisoire() {
