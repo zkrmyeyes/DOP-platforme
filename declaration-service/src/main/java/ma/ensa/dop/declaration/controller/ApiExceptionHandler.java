@@ -1,11 +1,13 @@
 package ma.ensa.dop.declaration.controller;
 
+import ma.ensa.dop.declaration.exception.BienMobilierNotFoundException;
 import ma.ensa.dop.declaration.exception.BienNotFoundException;
 import ma.ensa.dop.declaration.exception.BrouillonDejaExistantException;
 import ma.ensa.dop.declaration.exception.ConflitVersionException;
 import ma.ensa.dop.declaration.exception.DeclarationNotFoundException;
 import ma.ensa.dop.declaration.exception.DeclarationVerrouilleeException;
 import ma.ensa.dop.declaration.exception.LimiteBiensAtteinteException;
+import ma.ensa.dop.declaration.exception.LimiteBiensMobiliersAtteinteException;
 import ma.ensa.dop.declaration.exception.LimiteRevenusAtteinteException;
 import ma.ensa.dop.declaration.exception.RevenuNotFoundException;
 import org.springframework.http.ResponseEntity;
@@ -47,6 +49,18 @@ public class ApiExceptionHandler {
     @ExceptionHandler(LimiteRevenusAtteinteException.class)
     ResponseEntity<Map<String, String>> limiteRevenus() {
         return ResponseEntity.status(409).body(Map.of("error", "Nombre maximum de revenus atteint pour cette déclaration"));
+    }
+    // ===== FIN AJOUT =====
+
+    // ===== AJOUTÉ (DODP-26) =====
+    @ExceptionHandler(BienMobilierNotFoundException.class)
+    ResponseEntity<Map<String, String>> bienMobilierIntrouvable() {
+        return ResponseEntity.status(404).body(Map.of("error", "Bien mobilier introuvable"));
+    }
+
+    @ExceptionHandler(LimiteBiensMobiliersAtteinteException.class)
+    ResponseEntity<Map<String, String>> limiteBiensMobiliers() {
+        return ResponseEntity.status(409).body(Map.of("error", "Nombre maximum de biens mobiliers atteint pour cette déclaration"));
     }
     // ===== FIN AJOUT =====
 
