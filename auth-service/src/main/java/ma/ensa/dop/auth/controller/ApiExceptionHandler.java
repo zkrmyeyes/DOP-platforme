@@ -46,7 +46,23 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(MotDePasseIdentiqueException.class)
     ResponseEntity<Map<String, String>> motDePasseIdentique() {
-        return ResponseEntity.badRequest().body(Map.of("error", "Choisissez un mot de passe différent du mot de passe provisoire"));
+        return ResponseEntity.badRequest().body(Map.of("error", "Choisissez un mot de passe différent du précédent"));
+    }
+
+    @ExceptionHandler(ma.ensa.dop.auth.exception.LienReinitialisationInvalideException.class)
+    ResponseEntity<Map<String, String>> lienInvalide() {
+        return ResponseEntity.badRequest().body(Map.of("error", "Lien de réinitialisation invalide ou expiré. Faites une nouvelle demande."));
+    }
+
+    @ExceptionHandler(ma.ensa.dop.auth.exception.MotDePasseProvisoireExpireException.class)
+    ResponseEntity<Map<String, String>> provisoireExpire() {
+        return ResponseEntity.status(401).body(Map.of("error",
+            "Mot de passe provisoire expiré. Demandez-en un nouveau à l'administrateur ou utilisez « Mot de passe oublié »."));
+    }
+
+    @ExceptionHandler(ma.ensa.dop.auth.exception.SelfPasswordResetException.class)
+    ResponseEntity<Map<String, String>> selfPassword() {
+        return ResponseEntity.status(409).body(Map.of("error", "Vous ne pouvez pas réinitialiser votre propre mot de passe ici"));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

@@ -140,6 +140,20 @@ class NotificationsFlowTests {
         mvc.perform(get("/mes-notifications?limite=1").with(qui("sara@test.ma"))).andExpect(jsonPath("$", hasSize(1)));
     }
 
+    @Test void a_password_reset_link_is_emailed_but_never_stored_as_a_notification() {
+        String jeton = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde";
+        consommateur.reinitialisation(message("""
+            {"email":"Sara@Test.ma","jeton":"%s","expireLe":"2026-12-10T08:30:00Z"}""".formatted(jeton)));
+        assertThat(notifications.count()).isZero();
+        assertThat(COURRIELS).singleElement().asString()
+            .startsWith("sara@test.ma|Réinitialisation de votre mot de passe|")
+            .contains("http://localhost:3000/#/reinitialisation?jeton=" + jeton);
+
+        assertThatThrownBy(() -> consommateur.reinitialisation(message("""
+            {"email":"sara@test.ma","jeton":"court","expireLe":"2026-12-10T08:30:00Z"}""")))
+            .isInstanceOf(AmqpRejectAndDontRequeueException.class);
+    }
+
     @Test void anonymous_requests_are_refused() throws Exception {
         mvc.perform(get("/mes-notifications")).andExpect(status().isUnauthorized());
         mvc.perform(get("/actuator/health")).andExpect(status().isOk());

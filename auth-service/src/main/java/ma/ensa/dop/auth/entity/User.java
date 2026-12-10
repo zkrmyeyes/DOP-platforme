@@ -28,6 +28,10 @@ public class User {
     @Column(name = "mot_de_passe_provisoire", nullable = false)
     private boolean motDePasseProvisoire;
 
+    // S68 : un mot de passe provisoire non changé à temps ne permet plus de se connecter
+    @Column(name = "provisoire_expire_le")
+    private java.time.Instant provisoireExpireLe;
+
     protected User() {}  // exigé par JPA
 
     @Enumerated(EnumType.STRING)
@@ -50,8 +54,23 @@ public class User {
     public void setActif(boolean actif) { this.actif = actif; }
     public boolean isMotDePasseProvisoire() { return motDePasseProvisoire; }
 
-    /** S48 - Compte créé par un administrateur : mot de passe à remplacer à la première connexion. */
-    public void definirMotDePasseProvisoire(String hash) { this.passwordHash = hash; this.motDePasseProvisoire = true; }
+    /**
+     * S48/S68 - Compte créé (ou mot de passe réinitialisé) par un administrateur : mot de passe à remplacer à la
+     * première connexion, avant {@code expireLe}.
+     */
+    public void definirMotDePasseProvisoire(String hash, java.time.Instant expireLe) {
+        this.passwordHash = hash;
+        this.motDePasseProvisoire = true;
+        this.provisoireExpireLe = expireLe;
+    }
 
-    public void changerMotDePasse(String hash) { this.passwordHash = hash; this.motDePasseProvisoire = false; }
+    public boolean provisoireExpire(java.time.Instant maintenant) {
+        return motDePasseProvisoire && provisoireExpireLe != null && !maintenant.isBefore(provisoireExpireLe);
+    }
+
+    public void changerMotDePasse(String hash) {
+        this.passwordHash = hash;
+        this.motDePasseProvisoire = false;
+        this.provisoireExpireLe = null;
+    }
 }
