@@ -968,3 +968,112 @@ a.ds-tile:hover {
   gap: var(--space-4);
   grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
 }
+
+/* ----- Formulaire de déclaration en étapes (S44, S45) ----- */
+.dop-formulaire {
+  display: grid;
+  gap: var(--space-5);
+}
+.dop-stepper {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dop-stepper button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2.75rem;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: inherit;
+  cursor: pointer;
+}
+.dop-stepper button[aria-current='step'] {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-weight: 600;
+}
+.dop-stepper__num {
+  display: inline-grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  font-variant-numeric: tabular-nums;
+}
+.dop-stepper__done .dop-stepper__num {
+  background: var(--color-success);
+  border-color: var(--color-success);
+  color: #ffffff;
+}
+.dop-etape-titre {
+  margin-top: 0;
+}
+.dop-etape-titre:focus {
+  outline: none;
+}
+.dop-etape-nav {
+  margin-top: var(--space-5);
+  justify-content: space-between;
+}
+.dop-intro {
+  margin-bottom: var(--space-4);
+  color: var(--color-text-muted);
+}
+.dop-inline-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.dop-subform {
+  margin-top: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+}
+.dop-textarea {
+  width: 100%;
+  min-height: 7rem;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: #ffffff;
+  color: var(--color-text);
+  font: inherit;
+  resize: vertical;
+}
+.dop-textarea[aria-invalid='true'] {
+  border-color: var(--color-danger);
+  border-width: 2px;
+}
+.dop-file {
+  max-width: 100%;
+  min-height: 2.75rem;
+  font: inherit;
+}
+
+/* ----- Espace magistrat (S46) ----- */
+.dop-pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.dop-muted {
+  color: var(--color-text-muted);
+}
+.dop-historique {
+  margin: 0;
+  padding-inline-start: var(--space-5);
+}
+.dop-historique li + li {
+  margin-top: var(--space-2);
+}

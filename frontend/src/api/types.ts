@@ -97,3 +97,174 @@ export interface VerificationResponse {
 export interface HealthResponse {
   status: string
 }
+
+// ----- Déclarations (declaration-service, /declarations/**) -----
+export type TypeDeclaration = 'INITIALE' | 'RENOUVELLEMENT' | 'CESSATION'
+export type StatutDeclaration = 'BROUILLON' | 'SOUMISE'
+
+export interface DeclarationResponse {
+  id: number
+  type: TypeDeclaration
+  statut: StatutDeclaration
+  anneeReference: number | null
+  observations: string | null
+  createdAt: string
+  derniereSauvegarde: string | null
+  version: number
+  soumiseLe: string | null
+  numeroDepot: string | null
+  dateCessation: string | null
+  echeanceDepot: string | null
+  horsDelai: boolean | null
+  preRemplieDepuis: number | null
+  categorieAssujetti: string | null
+  ressort: string | null
+}
+
+export interface CreateDeclarationRequest {
+  type: TypeDeclaration
+  dateCessation?: string // obligatoire pour une cessation (ISO)
+}
+
+export interface UpdateBrouillonRequest {
+  anneeReference?: number
+  observations?: string
+  version: number // verrou optimiste : 409 si la déclaration a changé entre-temps
+  dateCessation?: string
+}
+
+export type ModeAcquisition = 'ACHAT' | 'HERITAGE' | 'DONATION' | 'ECHANGE' | 'AUTRE'
+export interface BienImmobilier {
+  id: number
+  adresse: string
+  superficie: number // m²
+  valeur: number // MAD
+  modeAcquisition: ModeAcquisition
+}
+
+export type CategorieBienMobilier =
+  | 'VEHICULE'
+  | 'VALEURS_MOBILIERES'
+  | 'COMPTE_BANCAIRE'
+  | 'BIJOUX_OBJETS_PRECIEUX'
+  | 'MOBILIER'
+  | 'AUTRE'
+export interface BienMobilier {
+  id: number
+  categorie: CategorieBienMobilier
+  designation: string
+  valeurEstimee: number // MAD
+}
+
+export type CategorieRevenu =
+  | 'TRAITEMENT_SALAIRE'
+  | 'PENSION_RETRAITE'
+  | 'REVENU_FONCIER'
+  | 'REVENU_CAPITAUX_MOBILIERS'
+  | 'ACTIVITE_PROFESSIONNELLE'
+  | 'AUTRE'
+export interface Revenu {
+  id: number
+  annee: number
+  categorie: CategorieRevenu
+  source: string
+  montantAnnuel: number // MAD
+}
+
+export type LienParente = 'CONJOINT' | 'ENFANT_MINEUR'
+export interface Beneficiaire {
+  id: number
+  lienParente: LienParente
+  nom: string
+  prenom: string
+  dateNaissance: string // ISO
+}
+
+// ----- Pièces justificatives et récépissé (document-service, /document/**) -----
+export interface PieceResponse {
+  id: string
+  nomFichier: string
+  typeMime: string
+  taille: number // octets
+  empreinteSha256: string
+  deposeeLe: string
+}
+
+// ----- Espace magistrat (S46) : dossiers de suivi (workflow-service) et examen (declaration-service) -----
+export type StatutDossier =
+  | 'OUVERT'
+  | 'EN_EXAMEN'
+  | 'OBSERVATION_EMISE'
+  | 'REPONSE_RECUE'
+  | 'MISE_EN_DEMEURE'
+  | 'TRANSMIS_PARQUET'
+  | 'CLOTURE'
+
+export interface DossierResume {
+  id: number
+  declarationId: number
+  numeroDepot: string | null
+  typeDeclaration: TypeDeclaration
+  anneeReference: number | null
+  declarantEmail: string
+  categorieAssujetti: string | null
+  ressort: string
+  statut: StatutDossier
+  libelleStatut: string
+  soumiseLe: string | null
+  ouvertLe: string
+}
+
+export interface PageDossiers {
+  dossiers: DossierResume[]
+  page: number
+  taille: number
+  total: number
+}
+
+export interface ObservationDossier {
+  id: number
+  texte: string
+  auteur: string
+  emiseLe: string
+  delaiJours: number
+  echeance: string
+  enAttente: boolean
+  reponse: string | null
+  repondueLe: string | null
+  horsDelai: boolean | null
+  miseEnDemeureLe: string | null
+  echeanceRegularisation: string | null
+}
+
+export interface DossierResponse extends DossierResume {
+  libelleRessort: string
+  examinateur: string | null
+  examenDebuteLe: string | null
+  clotureLe: string | null
+  cloturePar: string | null
+  motifCloture: string | null
+  transmisLe: string | null
+  transmisPar: string | null
+  motifTransmission: string | null
+  misAJourLe: string
+  version: number
+  observations: ObservationDossier[]
+}
+
+export interface EtapeDossier {
+  ancienStatut: StatutDossier | null
+  nouveauStatut: StatutDossier
+  acteur: string
+  survenueLe: string
+  libelle: string
+}
+
+export interface DeclarationExamen {
+  declaration: DeclarationResponse
+  declarantEmail: string
+  biensImmobiliers: BienImmobilier[]
+  biensMobiliers: { biens: BienMobilier[]; total: number }
+  revenus: { revenus: Revenu[]; total: number }
+  beneficiaires: Beneficiaire[]
+}

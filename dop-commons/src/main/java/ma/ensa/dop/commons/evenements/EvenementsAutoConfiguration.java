@@ -97,6 +97,34 @@ public class EvenementsAutoConfiguration {
             TopologieAmqp.CLE_DECLARATION_SOUMISE);
     }
 
+    /** S47 - Conformité des assujettis : chaque déclaration déposée, avec sa file de lettres mortes. */
+    @Bean
+    Declarables dopFileConformite() {
+        return fileAvecLettresMortes(TopologieAmqp.FILE_CONFORMITE, TopologieAmqp.FILE_CONFORMITE_DLQ,
+            TopologieAmqp.CLE_DECLARATION_SOUMISE);
+    }
+
+    /** S38 - Notifications : confirmation de chaque dépôt au déclarant. */
+    @Bean
+    Declarables dopFileNotificationsDepots() {
+        return fileAvecLettresMortes(TopologieAmqp.FILE_NOTIF_DEPOTS, TopologieAmqp.FILE_NOTIF_DEPOTS_DLQ,
+            TopologieAmqp.CLE_DECLARATION_SOUMISE);
+    }
+
+    /** S71 - Notifications : observation émise par un magistrat (délai de réponse). */
+    @Bean
+    Declarables dopFileNotificationsObservations() {
+        return fileAvecLettresMortes(TopologieAmqp.FILE_NOTIF_OBSERVATIONS, TopologieAmqp.FILE_NOTIF_OBSERVATIONS_DLQ,
+            TopologieAmqp.CLE_OBSERVATION_EMISE);
+    }
+
+    /** S71 - Notifications : mise en demeure (délai de régularisation). */
+    @Bean
+    Declarables dopFileNotificationsMisesEnDemeure() {
+        return fileAvecLettresMortes(TopologieAmqp.FILE_NOTIF_MISES_EN_DEMEURE,
+            TopologieAmqp.FILE_NOTIF_MISES_EN_DEMEURE_DLQ, TopologieAmqp.CLE_MISE_EN_DEMEURE);
+    }
+
     /** Une file durable liée à l'échange commun, et sa DLQ liée à l'échange des lettres mortes. */
     static Declarables fileAvecLettresMortes(String file, String dlq, String cleRoutage) {
         Queue principale = QueueBuilder.durable(file)

@@ -1,7 +1,20 @@
-import { request } from './client'
+import { download, request, upload } from './client'
 import { ApiError } from './errors'
 import type {
   AssujettiResponse,
+  Beneficiaire,
+  BienImmobilier,
+  BienMobilier,
+  CreateDeclarationRequest,
+  DeclarationExamen,
+  DeclarationResponse,
+  DossierResponse,
+  EtapeDossier,
+  PageDossiers,
+  StatutDossier,
+  PieceResponse,
+  Revenu,
+  UpdateBrouillonRequest,
   HealthResponse,
   LoginRequest,
   LoginResponse,
@@ -68,4 +81,141 @@ export async function getHealth(): Promise<HealthResponse> {
     }
     throw error
   }
+}
+
+// ----- Déclarations (S44) : brouillon, sections, soumission -----
+
+export function mesDeclarations(): Promise<DeclarationResponse[]> {
+  return request<DeclarationResponse[]>('/declarations')
+}
+
+export function creerDeclaration(data: CreateDeclarationRequest): Promise<DeclarationResponse> {
+  return request<DeclarationResponse>('/declarations', { method: 'POST', body: data })
+}
+
+export function lireDeclaration(id: number): Promise<DeclarationResponse> {
+  return request<DeclarationResponse>(`/declarations/${id}`)
+}
+
+export function sauvegarderBrouillon(id: number, data: UpdateBrouillonRequest): Promise<DeclarationResponse> {
+  return request<DeclarationResponse>(`/declarations/${id}/brouillon`, { method: 'PATCH', body: data })
+}
+
+export function soumettreDeclaration(id: number, version: number): Promise<DeclarationResponse> {
+  return request<DeclarationResponse>(`/declarations/${id}/soumission`, {
+    method: 'POST',
+    body: { attestationSurLHonneur: true, version },
+  })
+}
+
+/** Accès commun aux sections « liste d'éléments » d'une déclaration (biens, revenus, bénéficiaires). */
+export interface RessourceSection<T, D> {
+  lister: (declarationId: number) => Promise<{ elements: T[]; total?: number }>
+  ajouter: (declarationId: number, data: D) => Promise<T>
+  modifier: (declarationId: number, id: number, data: D) => Promise<T>
+  supprimer: (declarationId: number, id: number) => Promise<void>
+}
+
+function ressource<T, D>(segment: string, extraire: (corps: unknown) => { elements: T[]; total?: number }): RessourceSection<T, D> {
+  const base = (declarationId: number) => `/declarations/${declarationId}/${segment}`
+  return {
+    lister: async (declarationId) => extraire(await request<unknown>(base(declarationId))),
+    ajouter: (declarationId, data) => request<T>(base(declarationId), { method: 'POST', body: data }),
+    modifier: (declarationId, id, data) => request<T>(`${base(declarationId)}/${id}`, { method: 'PUT', body: data }),
+    supprimer: (declarationId, id) => request<void>(`${base(declarationId)}/${id}`, { method: 'DELETE' }),
+  }
+}
+
+export type DonneesBienImmobilier = Omit<BienImmobilier, 'id'>
+export type DonneesBienMobilier = Omit<BienMobilier, 'id'>
+export type DonneesRevenu = Omit<Revenu, 'id' | 'annee'>
+export type DonneesBeneficiaire = Omit<Beneficiaire, 'id'>
+
+export const biensImmobiliers = ressource<BienImmobilier, DonneesBienImmobilier>('biens-immobiliers', (c) => ({
+  elements: c as BienImmobilier[],
+}))
+export const biensMobiliers = ressource<BienMobilier, DonneesBienMobilier>('biens-mobiliers', (c) => {
+  const { biens, total } = c as { biens: BienMobilier[]; total: number }
+  return { elements: biens, total }
+})
+export const revenus = ressource<Revenu, DonneesRevenu>('revenus', (c) => {
+  const { revenus: liste, total } = c as { revenus: Revenu[]; total: number }
+  return { elements: liste, total }
+})
+export const beneficiaires = ressource<Beneficiaire, DonneesBeneficiaire>('beneficiaires', (c) => ({
+  elements: c as Beneficiaire[],
+}))
+
+// ----- Pièces justificatives et récépissé (S45, document-service) -----
+
+export function listerPieces(declarationId: number): Promise<PieceResponse[]> {
+  return request<PieceResponse[]>(`/document/declarations/${declarationId}/pieces`)
+}
+
+export function deposerPieces(declarationId: number, fichiers: File[]): Promise<PieceResponse[]> {
+  const form = new FormData()
+  fichiers.forEach((f) => form.append('fichiers', f))
+  return upload<PieceResponse[]>(`/document/declarations/${declarationId}/pieces`, form)
+}
+
+export function supprimerPiece(declarationId: number, pieceId: string): Promise<void> {
+  return request<void>(`/document/declarations/${declarationId}/pieces/${encodeURIComponent(pieceId)}`, {
+    method: 'DELETE',
+  })
+}
+
+export function telechargerPiece(declarationId: number, pieceId: string) {
+  return download(`/document/declarations/${declarationId}/pieces/${encodeURIComponent(pieceId)}`)
+}
+
+/** Récépissé PDF signé du dépôt (S24), disponible dès la soumission. */
+export function telechargerRecepisse(declarationId: number) {
+  return download(`/document/declarations/${declarationId}/recepisse`)
+}
+
+// ----- Espace magistrat (S46) : dossiers de son ressort, examen, observations, clôture, parquet -----
+
+export function listerDossiers(params: { statut?: StatutDossier; page?: number; taille?: number } = {}): Promise<PageDossiers> {
+  const query = new URLSearchParams()
+  if (params.statut) query.set('statut', params.statut)
+  query.set('page', String(params.page ?? 0))
+  query.set('taille', String(params.taille ?? 20))
+  return request<PageDossiers>(`/workflow/dossiers?${query.toString()}`)
+}
+
+export function lireDossier(id: number): Promise<DossierResponse> {
+  return request<DossierResponse>(`/workflow/dossiers/${id}`)
+}
+
+export function historiqueDossier(id: number): Promise<EtapeDossier[]> {
+  return request<EtapeDossier[]>(`/workflow/dossiers/${id}/historique`)
+}
+
+export function ouvrirExamen(id: number): Promise<DossierResponse> {
+  return request<DossierResponse>(`/workflow/dossiers/${id}/examen`, { method: 'POST' })
+}
+
+export function emettreObservation(id: number, texte: string): Promise<DossierResponse> {
+  return request<DossierResponse>(`/workflow/dossiers/${id}/observations`, { method: 'POST', body: { texte } })
+}
+
+export function cloturerDossier(id: number, motif: string): Promise<DossierResponse> {
+  return request<DossierResponse>(`/workflow/dossiers/${id}/cloture`, { method: 'POST', body: { motif } })
+}
+
+export function transmettreAuParquet(id: number, motif: string): Promise<DossierResponse> {
+  return request<DossierResponse>(`/workflow/dossiers/${id}/transmission-parquet`, { method: 'POST', body: { motif } })
+}
+
+/** Déclaration déposée complète, pour le magistrat de son ressort (404 sinon). */
+export function lireDeclarationEnExamen(declarationId: number): Promise<DeclarationExamen> {
+  return request<DeclarationExamen>(`/declarations/examen/${declarationId}`)
+}
+
+export function listerPiecesEnExamen(declarationId: number): Promise<PieceResponse[]> {
+  return request<PieceResponse[]>(`/document/examen/declarations/${declarationId}/pieces`)
+}
+
+export function telechargerPieceEnExamen(declarationId: number, pieceId: string) {
+  return download(`/document/examen/declarations/${declarationId}/pieces/${encodeURIComponent(pieceId)}`)
 }

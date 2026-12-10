@@ -43,7 +43,18 @@ const routes = [
           // S43 : espaces réservés à un rôle (connexion exigée, sinon « accès refusé »)
           {
             element: <EspaceProtege roles={['DECLARANT']} />,
-            children: [{ path: 'espace-declarant', lazy: page(() => import('./pages/Declarant')) }],
+            children: [
+              { path: 'espace-declarant', lazy: page(() => import('./pages/Declarant')) },
+              { path: 'declarations', lazy: page(() => import('./pages/MesDeclarations')) },
+              { path: 'declarations/:id', lazy: page(() => import('./pages/declaration/FormulaireDeclaration')) },
+            ],
+          },
+          {
+            element: <EspaceProtege roles={['MAGISTRAT']} />,
+            children: [
+              { path: 'dossiers', lazy: page(() => import('./pages/magistrat/Dossiers')) },
+              { path: 'dossiers/:id', lazy: page(() => import('./pages/magistrat/DossierDetail')) },
+            ],
           },
           {
             element: <EspaceProtege roles={['AUTORITE_TUTELLE']} />,
