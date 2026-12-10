@@ -16,7 +16,10 @@ const ESPACES: Record<Role, Entree[]> = {
   ],
   AUTORITE_TUTELLE: [{ path: '/assujettis', label: 'navAssujettis' }],
   MAGISTRAT: [{ path: '/dossiers', label: 'navDossiers' }],
-  ADMIN: [],
+  ADMIN: [
+    { path: '/comptes', label: 'navComptes' },
+    { path: '/journal-audit', label: 'navJournal' },
+  ],
 }
 
 /** Page d'accueil de chaque rôle, après la connexion ou depuis l'écran « accès refusé ». */
