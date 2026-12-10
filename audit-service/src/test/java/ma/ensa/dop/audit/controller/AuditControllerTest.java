@@ -1,5 +1,6 @@
 package ma.ensa.dop.audit.controller;
 
+import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -8,8 +9,18 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
+import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+
+import javax.crypto.spec.SecretKeySpec;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -61,6 +72,27 @@ class AuditControllerTest {
                 .andExpect(status().isUnauthorized());
         mvc.perform(get("/audit/events")).andExpect(status().isUnauthorized());
         mvc.perform(get("/audit/events/verify")).andExpect(status().isUnauthorized());
+    }
+
+    /** Jeton signé comme par auth-service, avec un claim supplémentaire (role ou purpose). */
+    private static String jetonSigne(String claim, String valeur) {
+        Instant now = Instant.now();
+        JwtClaimsSet claims = JwtClaimsSet.builder().issuer("dop-auth-service").subject("agent@test.ma")
+                .issuedAt(now).expiresAt(now.plus(5, ChronoUnit.MINUTES)).claim(claim, valeur).build();
+        var encoder = new NimbusJwtEncoder(new ImmutableSecret<>(
+                new SecretKeySpec(SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256")));
+        return encoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))
+                .getTokenValue();
+    }
+
+    @Test
+    void un_jeton_intermediaire_d_auth_service_mot_de_passe_seul_est_refuse() throws Exception {
+        mvc.perform(post("/audit/events").header("Authorization", "Bearer " + jetonSigne("role", "DECLARANT"))
+                .contentType(MediaType.APPLICATION_JSON).content(CORPS)).andExpect(status().isCreated());
+        // S64 : défi MFA ou enrôlement MFA forcé (second facteur pas encore fourni) : aucun accès
+        for (String usage : new String[] {"mfa", "mfa-enrolement"})
+            mvc.perform(post("/audit/events").header("Authorization", "Bearer " + jetonSigne("purpose", usage))
+                    .contentType(MediaType.APPLICATION_JSON).content(CORPS)).andExpect(status().isUnauthorized());
     }
 
     @Test
