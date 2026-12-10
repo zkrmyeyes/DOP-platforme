@@ -115,6 +115,18 @@ public class Dossier {
         this.misAJourLe = maintenant;
     }
 
+    /** S27 - Une observation attend la réponse du déclarant. */
+    public void attendreReponse(Instant maintenant) {
+        this.statut = StatutDossier.OBSERVATION_EMISE;
+        this.misAJourLe = maintenant;
+    }
+
+    /** S28 - Le déclarant a répondu à l'observation en attente. */
+    public void reponseRecue(Instant maintenant) {
+        this.statut = StatutDossier.REPONSE_RECUE;
+        this.misAJourLe = maintenant;
+    }
+
     /** S30 - Clôture : le dossier n'est plus modifiable ensuite. */
     public void cloturer(String magistrat, String motif, Instant maintenant) {
         this.statut = StatutDossier.CLOTURE;
