@@ -180,12 +180,16 @@ jobs:
       - name: Relever le rate limiting pour que ZAP ne soit pas bride
         run: RATE_LIMIT_REPLENISH_RATE=2000 RATE_LIMIT_BURST_CAPACITY=4000 docker compose up -d --wait --wait-timeout 180 api-gateway
 
-      - name: OWASP ZAP baseline
+      # S55 : seuil bloquant. Sans fail_action, l'action reste verte quelles que soient les alertes. Avec -I, ZAP ne
+      # renvoie une erreur que pour les regles FAIL de .zap/rules.tsv (ou une erreur du scan) : les WARN restent
+      # dans le rapport sans bloquer.
+      - name: OWASP ZAP baseline (regles FAIL bloquantes, S55)
         uses: zaproxy/action-baseline@v0.15.0
         with:
           target: 'https://localhost:8443'
           rules_file_name: '.zap/rules.tsv'
           cmd_options: '-a -I'
+          fail_action: true
           allow_issue_writing: false
           artifact_name: zap-baseline-report
 

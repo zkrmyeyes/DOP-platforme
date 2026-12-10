@@ -1,18 +1,26 @@
+# S55 : les mises à jour passent par develop, comme le reste du code (main n'est alimentée que par develop,
+# avec relecture). Les PR de Dependabot n'ont pas accès aux secrets Actions : SONAR_TOKEN et NVD_API_KEY doivent
+# aussi figurer dans Settings > Secrets and variables > Dependabot, sinon SonarCloud et Dependency-Check échouent.
 version: 2
 updates:
   - package-ecosystem: maven
     directory: /
+    target-branch: develop
     schedule: { interval: weekly }
     open-pull-requests-limit: 5
   - package-ecosystem: pip
     directory: /scoring-service
+    target-branch: develop
     schedule: { interval: weekly }
   - package-ecosystem: npm
     directory: /frontend
+    target-branch: develop
     schedule: { interval: weekly }
   - package-ecosystem: github-actions
     directory: /
+    target-branch: develop
     schedule: { interval: weekly }
   - package-ecosystem: docker
     directory: /declaration-service
+    target-branch: develop
     schedule: { interval: weekly }
