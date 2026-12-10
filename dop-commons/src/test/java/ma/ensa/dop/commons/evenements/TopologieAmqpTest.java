@@ -27,6 +27,11 @@ class TopologieAmqpTest {
             "compte.reinitialisation.demandee");
     }
 
+    @Test void the_dashboard_queue_receives_formal_notices() {
+        verifier(new EvenementsAutoConfiguration().dopFileTableauMisesEnDemeure(), "dop.assujettis.mises-en-demeure",
+            "dossier.mise-en-demeure");
+    }
+
     private static void verifier(Declarables d, String nom, String cle) {
         Queue file = d.getDeclarablesByType(Queue.class).stream()
             .filter(q -> q.getName().equals(nom)).findFirst().orElseThrow();

@@ -14,8 +14,14 @@ const ESPACES: Record<Role, Entree[]> = {
     { path: '/espace-declarant', label: 'navDeclarant' },
     { path: '/declarations', label: 'navDeclarations' },
   ],
-  AUTORITE_TUTELLE: [{ path: '/assujettis', label: 'navAssujettis' }],
-  MAGISTRAT: [{ path: '/dossiers', label: 'navDossiers' }],
+  AUTORITE_TUTELLE: [
+    { path: '/assujettis', label: 'navAssujettis' },
+    { path: '/tableau-de-bord', label: 'navTableauDeBord' },
+  ],
+  MAGISTRAT: [
+    { path: '/dossiers', label: 'navDossiers' },
+    { path: '/tableau-de-bord', label: 'navTableauDeBord' },
+  ],
   ADMIN: [
     { path: '/comptes', label: 'navComptes' },
     { path: '/journal-audit', label: 'navJournal' },

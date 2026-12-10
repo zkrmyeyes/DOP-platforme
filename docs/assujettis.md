@@ -53,3 +53,21 @@ Les populations reprennent celles que vise la Cour des comptes dans ses campagne
 4. Une fiche mise à jour par un nouvel import repasse par la validation : c'est la liste qui a enregistré sa version actuelle qui compte (`statutListe` dans `GET /assujettis`).
 
 Au dépôt, la catégorie et la juridiction de l'agent sont figées sur la déclaration (`categorieAssujetti`, `ressort`) et annoncées dans l'événement `declaration.soumise` (voir [evenements.md](evenements.md)).
+
+## Tableau de bord de conformité (S74, FR-39)
+
+`GET /assujettis/tableau-de-bord` (écran « Tableau de bord ») renvoie uniquement des nombres, sans donnée nominative :
+
+| Indicateur | Définition |
+|---|---|
+| Taux de dépôt | assujettis en règle (une déclaration déposée depuis l'entrée en fonction) / assujettis du périmètre, en % arrondi |
+| Déclarations | déclarations déposées par les assujettis du périmètre, renouvellements compris (événement `declaration.soumise`) |
+| Défaillants | assujettis sans dépôt après leur échéance (`EN_RETARD` de S47) |
+| Mises en demeure | mises en demeure adressées aux assujettis du périmètre (événement `dossier.mise-en-demeure`, file `dop.assujettis.mises-en-demeure`) |
+
+Chaque indicateur est donné pour l'ensemble et pour chacune des cinq catégories (une catégorie sans assujetti affiche « — » au lieu d'un taux).
+
+Accès (ABAC) :
+- **Autorité de tutelle** : toute la liste.
+- **Magistrat** : les assujettis de **son ressort** seulement, lu dans son jeton (`ressort`) ; un magistrat sans ressort reçoit 403.
+- Administrateur et déclarant : 403 (S65).
