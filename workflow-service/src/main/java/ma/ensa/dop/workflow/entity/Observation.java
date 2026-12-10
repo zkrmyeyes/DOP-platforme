@@ -18,11 +18,14 @@ import java.time.LocalDate;
 
 /**
  * S27 - Observation d'un magistrat sur un dossier, avec le délai de réponse déclenché à l'émission (60 jours par
- * défaut) ; S28 - réponse horodatée du déclarant. Les textes sont chiffrés au repos (AES-256-GCM).
+ * défaut) ; S28 - réponse horodatée du déclarant ; S29 - mise en demeure si l'échéance passe sans réponse.
+ * Les textes sont chiffrés au repos (AES-256-GCM).
  * L'échéance est une date (heure du Maroc) : une réponse reçue ce jour-là est dans le délai.
  */
 @Entity
-@Table(name = "observations", indexes = @Index(name = "idx_observation_dossier", columnList = "dossier_id"))
+@Table(name = "observations", indexes = {
+    @Index(name = "idx_observation_dossier", columnList = "dossier_id"),
+    @Index(name = "idx_observation_echeance", columnList = "echeance")})   // S29 : contrôle quotidien des délais
 public class Observation {
     /** Longueur maximale d'une observation ou d'une réponse (caractères) et colonne qui en contient le chiffré. */
     public static final int TEXTE_MAX = 4000;
@@ -62,6 +65,12 @@ public class Observation {
     @Column(name = "hors_delai")
     private Boolean horsDelai;
 
+    @Column(name = "mise_en_demeure_le")
+    private Instant miseEnDemeureLe;             // S29 : aucune réponse à l'échéance
+
+    @Column(name = "echeance_regularisation")
+    private LocalDate echeanceRegularisation;    // S29 : date limite pour régulariser après la mise en demeure
+
     protected Observation() { }
 
     public Observation(Dossier dossier, String texte, String auteur, Instant emiseLe, int delaiJours, LocalDate echeance) {
@@ -80,7 +89,15 @@ public class Observation {
         this.horsDelai = apresEcheance;
     }
 
+    /** S29 - Mise en demeure : un nouveau délai court pour régulariser. */
+    public void mettreEnDemeure(Instant quand, LocalDate dateLimite) {
+        this.miseEnDemeureLe = quand;
+        this.echeanceRegularisation = dateLimite;
+    }
+
     public boolean enAttente() { return repondueLe == null; }
+
+    public boolean misEnDemeure() { return miseEnDemeureLe != null; }
 
     public Long getId() { return id; }
     public Dossier getDossier() { return dossier; }
@@ -92,4 +109,6 @@ public class Observation {
     public String getReponse() { return reponse; }
     public Instant getRepondueLe() { return repondueLe; }
     public Boolean getHorsDelai() { return horsDelai; }
+    public Instant getMiseEnDemeureLe() { return miseEnDemeureLe; }
+    public LocalDate getEcheanceRegularisation() { return echeanceRegularisation; }
 }

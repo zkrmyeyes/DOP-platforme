@@ -6,6 +6,7 @@ import ma.ensa.dop.workflow.dto.DossierResponse;
 import ma.ensa.dop.workflow.dto.EtapeResponse;
 import ma.ensa.dop.workflow.dto.ObservationRequest;
 import ma.ensa.dop.workflow.dto.PageDossiers;
+import ma.ensa.dop.workflow.dto.TransmissionRequest;
 import ma.ensa.dop.workflow.entity.Ressort;
 import ma.ensa.dop.workflow.entity.StatutDossier;
 import ma.ensa.dop.workflow.service.DossierService;
@@ -24,7 +25,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Espace magistrat (S25, S26, S27, S30) : dossiers de suivi de SON ressort uniquement (claim "ressort" du JWT).
+ * Espace magistrat (S25, S26, S27, S30, S72) : dossiers de suivi de SON ressort uniquement (claim "ressort" du JWT).
  * Via la gateway : /workflow/dossiers/...
  */
 @RestController
@@ -77,5 +78,12 @@ public class DossierController {
     public DossierResponse cloturer(@PathVariable Long id, @Valid @RequestBody ClotureRequest req,
                                     JwtAuthenticationToken auth) {
         return service.cloturer(magistrat(auth), id, req.motif());
+    }
+
+    /** S72 - Transmission au parquet d'un dossier mis en demeure resté sans régularisation (statut définitif). */
+    @PostMapping("/{id}/transmission-parquet")
+    public DossierResponse transmettre(@PathVariable Long id, @Valid @RequestBody TransmissionRequest req,
+                                       JwtAuthenticationToken auth) {
+        return service.transmettreAuParquet(magistrat(auth), id, req.motif());
     }
 }

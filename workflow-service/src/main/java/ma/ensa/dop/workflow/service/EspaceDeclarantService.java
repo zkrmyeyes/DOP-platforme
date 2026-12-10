@@ -21,6 +21,7 @@ import java.util.List;
 /**
  * S28 - Espace du déclarant : suivi du contrôle de SES déclarations (autres dossiers : 404) et réponse aux
  * observations. La réponse est horodatée ; après l'échéance elle reste acceptée mais est signalée hors délai.
+ * S29 - Après une mise en demeure, la réponse vaut régularisation, tant que le dossier n'est pas transmis au parquet.
  */
 @Service
 public class EspaceDeclarantService {
@@ -56,12 +57,21 @@ public class EspaceDeclarantService {
         if (!o.enAttente())
             throw new TransitionInterditeException(d.getStatut(), "Cette observation a déjà reçu une réponse");
         Instant maintenant = clock.instant();
-        boolean horsDelai = LocalDate.ofInstant(maintenant, clock.getZone()).isAfter(o.getEcheance());
+        LocalDate aujourdhui = LocalDate.ofInstant(maintenant, clock.getZone());
+        boolean horsDelai = aujourdhui.isAfter(o.getEcheance());
         o.repondre(texte.trim(), maintenant, horsDelai);
         StatutDossier ancien = d.getStatut();
         d.reponseRecue(maintenant);
-        cycle.historiser(d, ancien, email, maintenant, horsDelai ? "Réponse reçue hors délai" : "Réponse reçue dans le délai");
+        cycle.historiser(d, ancien, email, maintenant, libelle(o, aujourdhui, horsDelai));
         return vue(dossiers.saveAndFlush(d));
+    }
+
+    private static String libelle(Observation o, LocalDate aujourdhui, boolean horsDelai) {
+        if (o.misEnDemeure())
+            return aujourdhui.isAfter(o.getEcheanceRegularisation())
+                ? "Régularisation reçue après le délai fixé par la mise en demeure"
+                : "Régularisation reçue dans le délai de la mise en demeure";
+        return horsDelai ? "Réponse reçue hors délai" : "Réponse reçue dans le délai";
     }
 
     private Dossier dossierDuDeclarant(String email, Long id) {

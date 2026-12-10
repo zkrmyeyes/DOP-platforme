@@ -100,6 +100,7 @@ class JournalAccesFilterTest {
         assertThat(JournalAccesFilter.action("POST", "/dossiers/5/cloture")).isEqualTo("CLOTURE");
         assertThat(JournalAccesFilter.action("POST", "/dossiers/5/observations")).isEqualTo("OBSERVATION");
         assertThat(JournalAccesFilter.action("POST", "/mes-dossiers/5/observations/2/reponse")).isEqualTo("REPONSE");
+        assertThat(JournalAccesFilter.action("POST", "/dossiers/5/transmission-parquet")).isEqualTo("TRANSMISSION_PARQUET");
         assertThat(JournalAccesFilter.action("PATCH", "/declarations/1/brouillon")).isEqualTo("MODIFICATION");
         assertThat(JournalAccesFilter.action("PUT", "/declarations/1/revenus/2")).isEqualTo("MODIFICATION");
         assertThat(JournalAccesFilter.action("DELETE", "/declarations/1/revenus/2")).isEqualTo("SUPPRESSION");
