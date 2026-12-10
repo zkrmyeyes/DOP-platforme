@@ -4,6 +4,8 @@ import ma.ensa.dop.declaration.exception.BienMobilierNotFoundException;
 import ma.ensa.dop.declaration.exception.BeneficiaireNotFoundException;
 import ma.ensa.dop.declaration.exception.BienNotFoundException;
 import ma.ensa.dop.declaration.exception.ChampInvalideException;
+import ma.ensa.dop.declaration.exception.DeclarationIncompleteException;
+import ma.ensa.dop.declaration.exception.DeclarationInitialeDejaSoumiseException;
 import ma.ensa.dop.declaration.exception.LimiteBeneficiairesAtteinteException;
 import ma.ensa.dop.declaration.exception.BrouillonDejaExistantException;
 import ma.ensa.dop.declaration.exception.ConflitVersionException;
@@ -83,6 +85,22 @@ public class ApiExceptionHandler {
     ResponseEntity<Map<String, Object>> champInvalide(ChampInvalideException e) {
         return ResponseEntity.badRequest().body(Map.of("error", "Données invalides",
             "details", List.of(Map.of("champ", e.getChamp(), "message", e.getMessage()))));
+    }
+    // ===== FIN AJOUT =====
+
+    // ===== AJOUTÉ (DODP-29 / DODP-30) =====
+    /** 422 : la demande est correcte mais la déclaration n'est pas encore complète. */
+    @ExceptionHandler(DeclarationIncompleteException.class)
+    ResponseEntity<Map<String, Object>> incomplete(DeclarationIncompleteException e) {
+        return ResponseEntity.unprocessableEntity().body(Map.of(
+            "error", "Déclaration incomplète : complétez les éléments indiqués avant de la soumettre",
+            "details", e.getManquants()));
+    }
+
+    @ExceptionHandler(DeclarationInitialeDejaSoumiseException.class)
+    ResponseEntity<Map<String, String>> initialeDejaSoumise() {
+        return ResponseEntity.status(409).body(Map.of(
+            "error", "Une déclaration initiale a déjà été soumise : pour la mettre à jour, déposez un renouvellement"));
     }
     // ===== FIN AJOUT =====
 

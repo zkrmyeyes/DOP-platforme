@@ -9,11 +9,13 @@ import java.time.Instant;
 public record DeclarationResponse(
     Long id, TypeDeclaration type, StatutDeclaration statut,
     Integer anneeReference, String observations,
-    Instant createdAt, Instant derniereSauvegarde, Long version) {
+    Instant createdAt, Instant derniereSauvegarde, Long version,
+    Instant soumiseLe, String numeroDepot) {
 
     public static DeclarationResponse from(Declaration d) {
         return new DeclarationResponse(d.getId(), d.getType(), d.getStatut(),
             d.getAnneeReference(), d.getObservations(),
-            d.getCreatedAt(), d.getUpdatedAt(), d.getVersion());
+            d.getCreatedAt(), d.getUpdatedAt(), d.getVersion(),
+            d.getSoumiseLe(), d.getNumeroDepot());
     }
 }
