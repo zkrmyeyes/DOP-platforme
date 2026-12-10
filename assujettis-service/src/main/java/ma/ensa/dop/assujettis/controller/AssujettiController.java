@@ -5,7 +5,10 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import ma.ensa.dop.assujettis.dto.AssujettiRequest;
 import ma.ensa.dop.assujettis.dto.AssujettiResponse;
+import ma.ensa.dop.assujettis.dto.CategorieRequest;
 import ma.ensa.dop.assujettis.dto.ImportResultResponse;
+import ma.ensa.dop.assujettis.entity.Categorie;
+import ma.ensa.dop.assujettis.entity.Ressort;
 import ma.ensa.dop.assujettis.service.AssujettiService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -15,9 +18,11 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 
-/** S11 (import + liste) et S13 (échéances). */
+/** S11 (import + liste), S13 (échéances), S69 (catégories) et S70 (validation de la liste). */
 @RestController
 @RequestMapping("/assujettis")
 @Validated
@@ -42,14 +47,42 @@ public class AssujettiController {
         return service.ajouterParFormulaire(req, auth.getName());
     }
 
-    // ----- S11 : liste visible et horodatée -----
+    // ----- S11 : liste visible et horodatée ; S69 : filtre par catégorie (?categorie=...) -----
     @GetMapping
     @PreAuthorize("hasRole('AUTORITE_TUTELLE')")   // S65 : l'administrateur n'a aucun accès au contenu métier
-    public List<AssujettiResponse> lister() { return service.lister(); }
+    public List<AssujettiResponse> lister(@RequestParam(required = false) Categorie categorie) {
+        return service.lister(categorie);
+    }
+
+    // ----- S69 : catégorie modifiable (changement tracé) -----
+    @PatchMapping("/{id}/categorie")
+    @PreAuthorize("hasRole('AUTORITE_TUTELLE')")
+    public AssujettiResponse changerCategorie(@PathVariable Long id, @Valid @RequestBody CategorieRequest req,
+                                              Authentication auth) {
+        return service.changerCategorie(id, req.categorie(), auth.getName());
+    }
 
     @GetMapping("/imports")
     @PreAuthorize("hasRole('AUTORITE_TUTELLE')")   // S65 : l'administrateur n'a aucun accès au contenu métier
     public List<ImportResultResponse> historique() { return service.historiqueImports(); }
+
+    // ----- S70 : validation d'une liste importée (date et auteur conservés) -----
+    @PostMapping("/imports/{id}/validation")
+    @PreAuthorize("hasRole('AUTORITE_TUTELLE')")
+    public ImportResultResponse valider(@PathVariable Long id, Authentication auth) {
+        return service.valider(id, auth.getName());
+    }
+
+    /** S69 - Catégories et juridictions acceptées (listes déroulantes du frontend, modèle de fichier CSV). */
+    @GetMapping("/referentiels")
+    @PreAuthorize("hasRole('AUTORITE_TUTELLE')")
+    public Map<String, Object> referentiels() {
+        return Map.of(
+            "categories", Arrays.stream(Categorie.values())
+                .map(c -> Map.of("code", c.name(), "libelle", c.libelle())).toList(),
+            "ressorts", Arrays.stream(Ressort.values())
+                .map(r -> Map.of("code", r.name(), "libelle", r.libelle())).toList());
+    }
 
     // ----- S13 : échéances à venir / dépassées (utile pour les notifications) -----
     @GetMapping("/echeances")

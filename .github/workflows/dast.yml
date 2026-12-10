@@ -106,7 +106,7 @@ jobs:
         if: failure()
         run: |
           echo "--- en-tetes d'une requete via la gateway"
-          curl -si http://localhost:8080/assujettis/actuator/health | head -15
+          curl -si http://localhost:8080/document/actuator/health | head -15
           echo "--- logs gateway (hors migration de proprietes)"
           docker logs dop-gateway 2>&1 | grep -vE '^\s+(Key|Line|Replacement)|^Property source' | grep -iE 'redis|rate|lettuce|error|warn|exception|profile' | tail -30 || true
           echo "--- profils actifs"

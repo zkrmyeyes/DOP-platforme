@@ -70,10 +70,11 @@ Dans chaque service métier, le filtre `JournalAccesFilter` de `dop-commons` enr
 
 ```json
 {"declarationId": 43, "numeroDepot": "DOP-2026-000043", "declarantEmail": "sara@test.ma",
- "type": "RENOUVELLEMENT", "anneeReference": 2026, "soumiseLe": "2026-12-10T09:59:58Z"}
+ "type": "RENOUVELLEMENT", "anneeReference": 2026, "soumiseLe": "2026-12-10T09:59:58Z",
+ "categorieAssujetti": "FONCTIONNAIRE_ETAT", "ressort": "CRC_RABAT"}
 ```
 
-Aucun contenu métier (biens, revenus, bénéficiaires) : seulement les références du dépôt. Un message invalide part en DLQ ; un message reçu deux fois est sans effet (un seul récépissé par dépôt).
+Aucun contenu métier (biens, revenus, bénéficiaires) : seulement les références du dépôt, la catégorie de l'agent (S69) et la juridiction compétente (`ressort`, S25), lues sur sa liste validée (S70). Un message invalide part en DLQ ; un message reçu deux fois est sans effet (un seul récépissé par dépôt).
 
 ## Contrat JSON d'une entrée de journal (clé `audit.<service>`)
 

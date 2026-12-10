@@ -38,7 +38,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class AssujettisFlowTests {
     static final String SECRET = "test-only-secret-0123456789-abcdefghij";
-    private static final String ENTETE = "cin,nom,prenom,email,fonction,organisme,date_entree_fonction\n";
+    private static final String ENTETE = "cin,nom,prenom,email,fonction,organisme,date_entree_fonction,categorie,ressort\n";
 
     @Autowired MockMvc mvc;
     @Autowired AssujettiRepository assujettis;
@@ -58,7 +58,8 @@ class AssujettisFlowTests {
     private static String formulaire(String cin, String email, LocalDate entree) {
         return """
             {"cin":"%s","nom":"Alaoui","prenom":"Sara","email":"%s",
-             "fonction":"Chef de service","organisme":"Ministère X","dateEntreeFonction":"%s"}"""
+             "fonction":"Chef de service","organisme":"Ministère X","dateEntreeFonction":"%s",
+             "categorie":"FONCTIONNAIRE_ETAT","ressort":"CRC_RABAT"}"""
             .formatted(cin, email, entree);
     }
 
@@ -66,8 +67,8 @@ class AssujettisFlowTests {
 
     @Test void import_csv_then_list_is_visible_and_timestamped() throws Exception {
         mvc.perform(multipart("/assujettis/import").file(csv(ENTETE
-                + "AB123456,Alaoui,Sara,sara@test.ma,Chef,Ministère X,2026-03-15\n"
-                + "CD654321,Benani,Omar,omar@test.ma,Directeur,Ministère Y,2025-01-10\n")).with(tutelle()))
+                + "AB123456,Alaoui,Sara,sara@test.ma,Chef,Ministère X,2026-03-15,FONCTIONNAIRE_ETAT,CRC_RABAT\n"
+                + "CD654321,Benani,Omar,omar@test.ma,Directeur,Ministère Y,2025-01-10,FONCTIONNAIRE_ETAT,CRC_RABAT\n")).with(tutelle()))
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.crees").value(2))
             .andExpect(jsonPath("$.misAJour").value(0))
@@ -86,7 +87,7 @@ class AssujettisFlowTests {
     }
 
     @Test void reimporting_the_same_cin_updates_instead_of_duplicating() throws Exception {
-        String ligne = "AB123456,Alaoui,Sara,sara@test.ma,Chef,Ministère X,2026-03-15\n";
+        String ligne = "AB123456,Alaoui,Sara,sara@test.ma,Chef,Ministère X,2026-03-15,FONCTIONNAIRE_ETAT,CRC_RABAT\n";
         mvc.perform(multipart("/assujettis/import").file(csv(ENTETE + ligne)).with(tutelle()))
             .andExpect(jsonPath("$.crees").value(1));
         mvc.perform(multipart("/assujettis/import").file(csv(ENTETE + ligne)).with(tutelle()))
@@ -96,8 +97,8 @@ class AssujettisFlowTests {
 
     @Test void invalid_csv_is_refused_with_422_and_nothing_is_saved() throws Exception {
         mvc.perform(multipart("/assujettis/import").file(csv(ENTETE
-                + "AB123456,Alaoui,Sara,sara@test.ma,Chef,Ministère X,2026-03-15\n"
-                + "XX,Benani,Omar,pas-un-email,Directeur,Ministère Y,2025-01-10\n")).with(tutelle()))
+                + "AB123456,Alaoui,Sara,sara@test.ma,Chef,Ministère X,2026-03-15,FONCTIONNAIRE_ETAT,CRC_RABAT\n"
+                + "XX,Benani,Omar,pas-un-email,Directeur,Ministère Y,2025-01-10,FONCTIONNAIRE_ETAT,CRC_RABAT\n")).with(tutelle()))
             .andExpect(status().isUnprocessableEntity())
             .andExpect(jsonPath("$.details[0].ligne").value(2));
         mvc.perform(get("/assujettis").with(tutelle())).andExpect(jsonPath("$.length()").value(0));
@@ -114,7 +115,7 @@ class AssujettisFlowTests {
 
     @Test void only_autorite_de_tutelle_can_import_or_list() throws Exception {
         mvc.perform(multipart("/assujettis/import").file(csv(ENTETE
-                    + "AB123456,Alaoui,Sara,sara@test.ma,Chef,Ministère X,2026-03-15\n"))
+                    + "AB123456,Alaoui,Sara,sara@test.ma,Chef,Ministère X,2026-03-15,FONCTIONNAIRE_ETAT,CRC_RABAT\n"))
                 .with(as("DECLARANT", "agent@test.ma")))
             .andExpect(status().isForbidden());
         mvc.perform(get("/assujettis").with(as("MAGISTRAT", "juge@test.ma"))).andExpect(status().isForbidden());

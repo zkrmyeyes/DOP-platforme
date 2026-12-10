@@ -1,6 +1,8 @@
 package ma.ensa.dop.assujettis.dto;
 
 import jakarta.validation.constraints.*;
+import ma.ensa.dop.assujettis.entity.Categorie;
+import ma.ensa.dop.assujettis.entity.Ressort;
 
 import java.time.LocalDate;
 
@@ -28,12 +30,18 @@ public record AssujettiRequest(
     String organisme,
 
     @NotNull @PastOrPresent
-    LocalDate dateEntreeFonction) {
+    LocalDate dateEntreeFonction,
+
+    @NotNull(message = "obligatoire (S69)")
+    Categorie categorie,
+
+    @NotNull(message = "obligatoire : juridiction compétente pour l'agent")
+    Ressort ressort) {
 
     /** À appeler APRÈS validation : CIN en majuscules, e-mail en minuscules, espaces retirés. */
     public AssujettiRequest normalise() {
         return new AssujettiRequest(
             cin.trim().toUpperCase(), nom.trim(), prenom.trim(), email.trim().toLowerCase(),
-            fonction.trim(), organisme.trim(), dateEntreeFonction);
+            fonction.trim(), organisme.trim(), dateEntreeFonction, categorie, ressort);
     }
 }
