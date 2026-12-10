@@ -1,12 +1,19 @@
 #!/usr/bin/env bash
 # S58 (NF-10) - Redemarrage independant des services : pannes provoquees sur la stack docker compose demarree
 # (docker compose up -d --wait), verifiees via la gateway comme le ferait un utilisateur.
-# Usage : scripts/test-resilience.sh [http://localhost:8080]
+# Usage : scripts/test-resilience.sh [https://localhost:8443]
 # Chaque scenario provoque une panne, verifie que le reste de la plateforme repond, puis mesure le retour a la normale.
 # Resultats : lignes OK/FAIL, et un tableau Markdown dans $GITHUB_STEP_SUMMARY en CI. Voir docs/resilience.md.
 set -uo pipefail
-BASE="${1:-http://localhost:8080}"
-FRONT="${FRONTEND_URL:-http://localhost:3000}"
+BASE="${1:-https://localhost:8443}"
+FRONT="${FRONTEND_URL:-https://localhost:3000}"
+# S57 : HTTPS uniquement (TLS 1.3). curl fait confiance a l'autorite de test de la stack : DOP_CA (chemin de son
+# certificat), sinon celle copiee depuis la stack demarree (scripts/tls-ca.sh).
+if [ -z "${DOP_CA:-}" ]; then
+  DOP_CA="$(mktemp)"; trap 'rm -f "$DOP_CA"' EXIT
+  "$(dirname "$0")/tls-ca.sh" "$DOP_CA" >/dev/null || exit 1
+fi
+export CURL_CA_BUNDLE="$DOP_CA"
 DELAI_MAX=300          # secondes : redemarrage d'un service Java sur un runner charge
 fail=0
 RESUME=$(mktemp)
@@ -32,6 +39,8 @@ attendre() {
   echo "$max"; return 1
 }
 est_sain() { [ "$(etat "$1")" = healthy ]; }
+# Tache ponctuelle terminee avec succes (tls-init, S57) : arretee, code 0, jamais relancee.
+fini_ok() { [ "$(docker inspect -f '{{.State.Status}} {{.State.ExitCode}} {{.HostConfig.RestartPolicy.Name}}' "$1" 2>/dev/null)" = "exited 0 no" ]; }
 repond() { local c; c=$(code "$@"); [ "$c" != 000 ] && [ "$c" != 502 ] && [ "$c" != 503 ] && [ "$c" != 504 ]; }
 declarations_ok() { [ "$(code "$BASE/declarations" -H "Authorization: Bearer $TOKEN")" = 200 ]; }
 
@@ -170,8 +179,8 @@ else
 fi
 attendre "$DELAI_MAX" est_sain dop-gateway >/dev/null || ko "dop-gateway : healthcheck pas revenu a healthy"
 
-# ---- Etat final : tous les conteneurs sains ----
-malades=$(docker ps -a --filter name=dop- --format '{{.Names}}' | while read -r c; do est_sain "$c" || echo "$c($(etat "$c"))"; done | tr '\n' ' ')
+# ---- Etat final : tous les conteneurs sains (tls-init : termine avec succes) ----
+malades=$(docker ps -a --filter name=dop- --format '{{.Names}}' | while read -r c; do est_sain "$c" || fini_ok "$c" || echo "$c($(etat "$c"))"; done | tr '\n' ' ')
 [ -z "${malades// /}" ] && ok "etat final : tous les conteneurs sont sains" || ko "etat final : $malades"
 
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then

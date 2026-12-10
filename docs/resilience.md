@@ -88,7 +88,7 @@ Tous les scénarios passent. Mesures relevées par le script sur le runner GitHu
 En local, sur une stack démarrée (`docker compose up -d --wait`) :
 
 ```bash
-./scripts/test-resilience.sh http://localhost:8080
+./scripts/test-resilience.sh https://localhost:8443
 ```
 
 Le crash est provoqué par `sudo kill -9` ; sans `sudo`, le script arrête la JVM par un signal `TERM` envoyé dans le

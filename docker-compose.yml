@@ -3,10 +3,12 @@
 #
 #   cp .env.example .env      # definir JWT_SECRET (32 car. min) et le compte admin
 #   docker compose up --build
-#   curl http://localhost:8080/document/actuator/health     # via la gateway
+#   scripts/tls-ca.sh         # autorite de test -> infra/tls/ca.crt (navigateur, curl : voir docs/tls.md)
+#   curl --cacert infra/tls/ca.crt https://localhost:8443/document/actuator/health     # via la gateway
 #
-# Exposition : seuls l'api-gateway (8080) et le frontend (3000) publient un port. Les autres services et Redis ne sont
-# joignables que par le reseau interne `dop-net` (par nom de service, ex. http://auth-service:8081).
+# Exposition : seuls l'api-gateway (8443) et le frontend (3000) publient un port, en HTTPS uniquement (TLS 1.3, S57).
+# Les autres services, les bases, le broker et Redis sont sur le reseau isole `dop-net` (internal : ni port publie ni
+# acces a Internet), joignables par nom de service (ex. http://auth-service:8081). Voir docs/tls.md.
 # La gateway applique un rate limiting par IP (Redis) : au-dela du seuil -> HTTP 429.
 # S59 : une base PostgreSQL par service (serveur `postgres`, un compte par base), schema cree par les migrations
 # Flyway de chaque service. Donnees conservees dans le volume postgres-data ; `docker compose down -v` les efface.
@@ -151,7 +153,7 @@ services:
       SMTP_ACTIF: "${SMTP_ACTIF:-false}"
       SMTP_HOST: "${SMTP_HOST:-}"
       # S68 : adresse publique du frontend, pour le lien de réinitialisation du mot de passe
-      DOP_URL_FRONTEND: "${DOP_URL_FRONTEND:-http://localhost:3000}"
+      DOP_URL_FRONTEND: "${DOP_URL_FRONTEND:-https://localhost:3000}"
       DB_URL: jdbc:postgresql://postgres:5432/notification   # S59 : base propre au service
       DB_USER: notification
       DB_PASSWORD: "${NOTIFICATION_DB_PASSWORD:?NOTIFICATION_DB_PASSWORD manquant, voir .env.example}"
@@ -259,6 +261,23 @@ services:
       timeout: 3s
       retries: 10
 
+  # S57 (NF-01) - Certificats TLS de test (autorite, gateway, frontend), generes au premier demarrage dans le volume
+  # dop-tls, jamais versionnes ; gardes ensuite tant qu'ils sont valables plus de 30 jours (infra/tls). Tache ponctuelle,
+  # sans reseau ni droits : la gateway et le frontend attendent qu'elle se termine avec succes.
+  tls-init:
+    build:
+      context: infra/tls
+    image: dop/tls-init:local
+    container_name: dop-tls-init
+    restart: "no"
+    network_mode: none
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - dop-tls:/tls
+
   api-gateway:
     build:
       context: .
@@ -266,15 +285,19 @@ services:
     image: dop/api-gateway:local
     container_name: dop-gateway
     restart: unless-stopped
-    networks: [dop-net]
+    # S57 : seul service a la fois sur le reseau isole des services (dop-net) et sur le reseau d'entree (dop-edge).
+    networks: [dop-net, dop-edge]
     environment:
-      SPRING_PROFILES_ACTIVE: docker
+      # S57 : profil tls = HTTPS uniquement, TLS 1.3 (application-tls.yml), certificat lu dans /tls
+      SPRING_PROFILES_ACTIVE: docker,tls
       SPRING_DATA_REDIS_HOST: redis
       # Rate limiting par IP (requetes/seconde et rafale). Baisser pour tester le 429.
       RATE_LIMIT_REPLENISH_RATE: "${RATE_LIMIT_REPLENISH_RATE:-10}"
       RATE_LIMIT_BURST_CAPACITY: "${RATE_LIMIT_BURST_CAPACITY:-20}"
+    volumes:
+      - dop-tls:/tls:ro
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/actuator/health || wget -qO- http://localhost:8080/actuator/health || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS --cacert /tls/ca.crt https://localhost:8443/actuator/health || wget -qO- --ca-certificate=/tls/ca.crt https://localhost:8443/actuator/health || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 10
@@ -282,6 +305,8 @@ services:
     # S58 : la gateway attend Redis (rate limiting) mais seulement le LANCEMENT des services, pas leur bon état : un
     # service lent ou en panne n'empêche plus d'atteindre les autres. Ses routes répondent 503 en attendant.
     depends_on:
+      tls-init:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
       auth-service:
@@ -305,10 +330,11 @@ services:
       scoring-service:
         condition: service_started
     ports:
-      - "8080:8080"
+      - "8443:8443"
 
   # Interface web (DODP-55). nginx relaie /api vers l'api-gateway : le navigateur ne parle
   # qu'a une seule origine, donc aucun CORS. Avec la gateway, seul service publie a l'hote.
+  # S57 : HTTPS (TLS 1.3) vers le navigateur comme vers la gateway, dont nginx verifie le certificat.
   frontend:
     build:
       context: frontend
@@ -316,9 +342,13 @@ services:
     image: dop/frontend:local
     container_name: dop-frontend
     restart: unless-stopped
-    networks: [dop-net]
+    networks: [dop-edge]
+    # Lecture de la cle TLS du frontend (droits 640, groupe 10001 du volume dop-tls) par nginx (utilisateur 101)
+    group_add: ["10001"]
+    volumes:
+      - dop-tls:/tls:ro
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/ >/dev/null || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null --cacert /tls/ca.crt https://127.0.0.1:8443/ || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 10
@@ -326,14 +356,23 @@ services:
     # S58 : nginx résout le nom de la gateway à chaque requête (nginx.conf) ; il démarre sans l'attendre et la
     # retrouve après un redémarrage.
     depends_on:
+      tls-init:
+        condition: service_completed_successfully
       api-gateway:
         condition: service_started
     ports:
-      - "${FRONTEND_PORT:-3000}:8080"
+      - "${FRONTEND_PORT:-3000}:8443"
 
 networks:
+  # S57 - Reseau des services, isole (internal) : aucun port publie, aucun acces a Internet. Le trafic entre services
+  # y reste en HTTP, sans quitter ce reseau ; seule la gateway y entre depuis l'exterieur (docs/tls.md).
   dop-net:
     name: dop-net
+    internal: true
+  # S57 - Reseau d'entree : la gateway et le frontend, seuls a publier un port (HTTPS, TLS 1.3).
+  dop-edge:
+    name: dop-edge
 volumes:
   rabbitmq-data:
   postgres-data:
+  dop-tls:   # S57 : certificats de test ; `docker compose down -v` les efface (nouvelle autorite au demarrage suivant)
