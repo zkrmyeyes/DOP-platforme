@@ -32,6 +32,10 @@ public final class TopologieAmqp {
     public static final String FILE_CONFORMITE = "dop.assujettis.depots";
     public static final String FILE_CONFORMITE_DLQ = "dop.assujettis.depots.dlq";
 
+    /** S74 - assujettis-service note chaque mise en demeure pour le tableau de bord de conformité. */
+    public static final String FILE_TABLEAU_MISES_EN_DEMEURE = "dop.assujettis.mises-en-demeure";
+    public static final String FILE_TABLEAU_MISES_EN_DEMEURE_DLQ = "dop.assujettis.mises-en-demeure.dlq";
+
     /** S27/S71 - workflow-service : observation émise, le délai de réponse court (notification du déclarant). */
     public static final String CLE_OBSERVATION_EMISE = "dossier.observation.emise";
 

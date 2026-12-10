@@ -3,6 +3,7 @@ import { ApiError } from './errors'
 import type {
   AssujettiResponse,
   ConformiteResponse,
+  TableauDeBordResponse,
   ImportResultResponse,
   Beneficiaire,
   BienImmobilier,
@@ -65,6 +66,11 @@ export function listerAssujettis(): Promise<AssujettiResponse[]> {
 
 // Réservé au rôle DECLARANT (sinon 403).
 /** S47 : indicateur de conformité (déposées, en attente, en retard). */
+/** S74 : tableau de bord de conformité (autorité de tutelle : toute la liste ; magistrat : son ressort). */
+export function tableauDeBord(): Promise<TableauDeBordResponse> {
+  return request<TableauDeBordResponse>('/assujettis/tableau-de-bord')
+}
+
 export function indicateurConformite(): Promise<ConformiteResponse> {
   return request<ConformiteResponse>('/assujettis/conformite')
 }

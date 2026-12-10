@@ -125,6 +125,13 @@ public class EvenementsAutoConfiguration {
             TopologieAmqp.FILE_NOTIF_MISES_EN_DEMEURE_DLQ, TopologieAmqp.CLE_MISE_EN_DEMEURE);
     }
 
+    /** S74 - Tableau de bord de conformité : chaque mise en demeure, avec sa file de lettres mortes. */
+    @Bean
+    Declarables dopFileTableauMisesEnDemeure() {
+        return fileAvecLettresMortes(TopologieAmqp.FILE_TABLEAU_MISES_EN_DEMEURE,
+            TopologieAmqp.FILE_TABLEAU_MISES_EN_DEMEURE_DLQ, TopologieAmqp.CLE_MISE_EN_DEMEURE);
+    }
+
     /** Une file durable liée à l'échange commun, et sa DLQ liée à l'échange des lettres mortes. */
     static Declarables fileAvecLettresMortes(String file, String dlq, String cleRoutage) {
         Queue principale = QueueBuilder.durable(file)

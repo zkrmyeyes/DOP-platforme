@@ -94,6 +94,27 @@ export interface ConformiteResponse {
   tauxDepot: number // pourcentage arrondi
 }
 
+/** S74 : une ligne du tableau de bord de conformité (ensemble ou une catégorie). */
+export interface LigneTableauDeBord {
+  categorie: Categorie | null
+  libelle: string
+  assujettis: number
+  deposees: number
+  enAttente: number
+  defaillants: number
+  tauxDepot: number // pourcentage arrondi ; 100 si aucun assujetti
+  declarations: number
+  misesEnDemeure: number
+}
+
+/** S74 : tableau de bord ; ressort renseigné quand il est limité à la juridiction d'un magistrat. */
+export interface TableauDeBordResponse {
+  ressort: Ressort | null
+  libelleRessort: string | null
+  global: LigneTableauDeBord
+  parCategorie: LigneTableauDeBord[]
+}
+
 // ----- Import CSV et historique des listes (S11, S70) -----
 export interface ImportResultResponse {
   importId: number
