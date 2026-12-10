@@ -840,3 +840,32 @@ a.ds-tile:hover {
 .ds-footer__linkbtn:hover {
   color: var(--color-on-banner-muted);
 }
+
+/* ----- Groupe d'actions (boutons côte à côte, passent à la ligne sur mobile) ----- */
+.ds-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+/* ----- Chargement d'une page (S81) : indicateur discret sous l'en-tête ----- */
+.ds-route-loading {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-3) var(--space-4) 0;
+}
+
+/* ----- En-tête sur petit écran (S81) : la navigation passe sous l'identité de la plateforme ----- */
+@media (max-width: 48rem) {
+  .ds-header__inner {
+    flex-wrap: wrap;
+  }
+  .ds-nav {
+    width: 100%;
+    margin-inline-start: 0;
+  }
+  .ds-utility__inner {
+    flex-wrap: wrap;
+  }
+}
