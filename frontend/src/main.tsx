@@ -8,7 +8,8 @@ if (!root) {
   throw new Error('Élément #root introuvable dans index.html')
 }
 
-// Pas encore de routeur (ticket DODP-95) : /ui affiche le guide de style, le reste l'application.
+// /ui (adresse réelle, servie par le repli SPA de nginx) affiche le guide de style du design system, autonome ;
+// tout le reste passe par le routeur de l'application (#/...).
 const Page = window.location.pathname === '/ui' ? UiGuide : App
 
 createRoot(root).render(

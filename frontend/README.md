@@ -3,7 +3,7 @@
 Interface web de la plateforme DOP : React 18 + TypeScript (strict) + Vite.
 Choix documentés dans [`docs/decisions/`](../docs/decisions/) : framework (0002), design system (0003), conformité des données (0004).
 
-L'interface est pour l'instant un ensemble de **maquettes** (données fictives, formulaires non reliés à l'API), sauf le test de santé de l'accueil qui appelle `/api/actuator/health`. Les vrais écrans suivent les tickets Jira (routage S81, connexion S42, etc.).
+L'interface est pour l'instant un ensemble de **maquettes** (données fictives, formulaires non reliés à l'API), sauf le test de santé de l'accueil qui appelle `/api/actuator/health`. Les vrais écrans suivent les tickets Jira (connexion S42, navigation par rôle S43, etc.).
 
 ## Prérequis
 
@@ -20,7 +20,7 @@ npm run build    # vérification TypeScript puis build de production dans dist/
 
 ## Pages (maquettes)
 
-Navigation provisoire par adresse `#/...` (le vrai routage arrive avec le ticket DODP-95). Le guide de style est sur `/ui`.
+Routage React Router en mode hash (`#/...`), une page chargée à la demande par adresse, page 404 et page d'erreur (S81, voir `docs/decisions/0005-routage-frontend.md`). Le guide de style est sur `/ui`.
 
 | Adresse | Page |
 |---|---|
