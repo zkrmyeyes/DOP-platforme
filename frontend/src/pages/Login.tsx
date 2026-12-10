@@ -21,6 +21,8 @@ type Etape =
 export interface LoginState {
   from?: string
   inscrit?: string
+  /** S68 : mot de passe réinitialisé avec le lien reçu par courriel. */
+  reinitialise?: boolean
 }
 
 const CODE_VALIDE = /^\d{6}$/
@@ -104,6 +106,11 @@ function Login() {
               Connectez-vous avec votre adresse e-mail et votre mot de passe.
             </Alert>
           )}
+          {state.reinitialise && etape.type === 'identifiants' && !erreur && (
+            <Alert tone="success" title="Mot de passe modifié">
+              Connectez-vous avec votre nouveau mot de passe.
+            </Alert>
+          )}
           {erreur && <Alert tone="danger">{erreur}</Alert>}
           <Card>
             {etape.type === 'identifiants' && (
@@ -172,6 +179,9 @@ function FormulaireIdentifiants({
         </Button>
       </form>
       <p style={{ marginTop: 'var(--space-4)', marginBottom: 0 }}>
+        <a href="#/mot-de-passe-oublie">Mot de passe oublié ?</a>
+      </p>
+      <p style={{ marginTop: 'var(--space-2)', marginBottom: 0 }}>
         Pas encore de compte ? <a href="#/inscription">Créer un compte</a>
       </p>
     </>

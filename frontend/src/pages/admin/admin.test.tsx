@@ -155,3 +155,25 @@ describe("Espace administrateur : journal d'audit (S48)", () => {
     expect(screen.getByText(/Première entrée en anomalie : n° 5/)).toBeDefined()
   })
 })
+
+describe('Espace administrateur : réinitialisation du mot de passe (S68)', () => {
+  it('génère un mot de passe provisoire affiché une seule fois', async () => {
+    const appels = mockApi({
+      'GET /auth/users': [
+        { status: 200, body: [admin, juge] },
+        { status: 200, body: [admin, juge] },
+      ],
+      'PUT /auth/users/2/mot-de-passe': [{ status: 200, body: { utilisateur: juge, motDePasseProvisoire: 'Zx8Pq2Rm4Tk7Wn9B' } }],
+    })
+    render(<GestionComptes moi="admin@test.ma" />)
+    await screen.findByText('juge@test.ma', { selector: 'td' })
+    fireEvent.click(within(ligne('juge@test.ma')).getByRole('button', { name: 'Réinitialiser le mot de passe de juge@test.ma' }))
+    expect(screen.getByText(/cessera de fonctionner immédiatement/)).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: 'Générer un mot de passe provisoire' }))
+    expect(await screen.findByText('Zx8Pq2Rm4Tk7Wn9B')).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: "J'ai transmis le mot de passe" }))
+    expect(await screen.findByText('Mot de passe de juge@test.ma réinitialisé.')).toBeDefined()
+    expect(screen.queryByText('Zx8Pq2Rm4Tk7Wn9B')).toBeNull()
+    expect(appels.filter((a) => a.method === 'PUT').map((a) => a.path)).toEqual(['/auth/users/2/mot-de-passe'])
+  })
+})
