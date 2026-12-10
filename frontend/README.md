@@ -8,7 +8,10 @@ L'interface est pour l'instant un ensemble de **maquettes** (données fictives, 
 ## Prérequis
 
 - Node 20.19+ (Node 22 recommandé, utilisé en CI et dans le Dockerfile)
-- Pour que le test de santé réponde en local : l'API Gateway démarrée sur `localhost:8080`
+- Pour que le test de santé réponde en local : la plateforme démarrée (`docker compose up -d`), dont l'API Gateway
+  écoute en HTTPS sur `localhost:8443` (S57). Node doit faire confiance à l'autorité de test : `scripts/tls-ca.sh`
+  (à la racine du dépôt) puis `NODE_EXTRA_CA_CERTS=../infra/tls/ca.crt npm run dev`
+  (PowerShell : `$env:NODE_EXTRA_CA_CERTS = "..\infra\tls\ca.crt"; npm run dev`). Voir `docs/tls.md`.
 
 ## Commandes
 
@@ -65,8 +68,8 @@ frontend/
 ├── public/               # fichiers servis tels quels : logo, licences des polices
 ├── vite.config.ts        # config Vite (plugin React + proxy /api)
 ├── tsconfig.json         # TypeScript en mode strict
-├── nginx.conf            # config nginx de l'image Docker (proxy /api + fallback SPA)
-├── Dockerfile            # build Node 22, puis nginx non-root sur le port 8080
+├── nginx.conf            # config nginx de l'image Docker (HTTPS TLS 1.3, proxy /api + fallback SPA)
+├── Dockerfile            # build Node 22, puis nginx non-root sur le port 8443 (HTTPS)
 └── src/
     ├── main.tsx          # monte l'application (/ui = guide de style)
     ├── App.tsx           # navigation, en-tête, pied de page, bannière de cookies
@@ -88,8 +91,8 @@ Le jeton JWT n'est pas géré ici : le contexte d'authentification (ticket S42) 
 
 Règle du projet : le front n'appelle **jamais** autre chose que `/api/...`. Le navigateur ne parle donc qu'à une seule origine, ce qui évite toute configuration CORS.
 
-- **Développement** : Vite relaie `/api/xxx` vers `http://localhost:8080/xxx` (API Gateway) en retirant le préfixe `/api` (voir `vite.config.ts`).
-- **Production (Docker)** : nginx relaie `/api/xxx` vers `http://api-gateway:8080/xxx` (voir `nginx.conf`) et renvoie `index.html` pour toute route inconnue. Le conteneur doit donc être sur le même réseau Docker que le service `api-gateway`.
+- **Développement** : Vite relaie `/api/xxx` vers `https://localhost:8443/xxx` (API Gateway, TLS 1.3) en retirant le préfixe `/api` (voir `vite.config.ts`) ; le certificat de la gateway est vérifié, d'où `NODE_EXTRA_CA_CERTS` ci-dessus.
+- **Production (Docker)** : nginx sert le site en HTTPS (TLS 1.3, port 8443 du conteneur, publié sur 3000), relaie `/api/xxx` vers `https://api-gateway:8443/xxx` en vérifiant le certificat de la gateway (voir `nginx.conf`), et renvoie `index.html` pour toute route inconnue. Le conteneur doit donc être sur le même réseau Docker que la gateway (`dop-edge`) et monter le volume de certificats `dop-tls`.
 
 Exemple : `GET /api/actuator/health` atteint `GET /actuator/health` sur l'API Gateway.
 

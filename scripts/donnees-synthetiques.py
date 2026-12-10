@@ -45,6 +45,8 @@ from datetime import date, timedelta
 from pathlib import Path
 
 DOMAINE = "dop-demo.test"
+# S57 : la gateway ne parle que HTTPS (TLS 1.3) ; autorité de test copiée par scripts/tls-ca.sh (voir docs/tls.md)
+AUTORITE_PAR_DEFAUT = Path(__file__).resolve().parent.parent / "infra" / "tls" / "ca.crt"
 PREFIXE_CIN = "ZZ"
 RESSORTS = ["COUR_DES_COMPTES", "CRC_RABAT", "CRC_CASABLANCA", "CRC_FES", "CRC_MARRAKECH"]
 POIDS_RESSORTS = [10, 30, 30, 15, 15]
@@ -157,6 +159,10 @@ class Api:
                 statut, brut = erreur.code, erreur.read()
                 reessayer_apres = erreur.headers.get("Retry-After")
             except (urllib.error.URLError, TimeoutError, ConnectionError) as erreur:
+                raison = getattr(erreur, "reason", None)
+                if isinstance(raison, ssl.SSLCertVerificationError):     # S57 : inutile de réessayer
+                    raise SystemExit(f"certificat de la gateway refusé ({raison.verify_message}) : autorité de test "
+                                     "à jour ? relancer scripts/tls-ca.sh (voir docs/tls.md)") from erreur
                 if derniere:
                     raise SystemExit(f"API injoignable ({self.base}) : {erreur}") from erreur
                 time.sleep(1 + tentative)
@@ -507,7 +513,7 @@ def ecrire_comptes(fichier: Path, api: str, graine: int, comptes: list[Compte], 
 def arguments(argv: list[str] | None = None) -> argparse.Namespace:
     etat = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state")
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("--api", default="http://localhost:8080", help="URL de la gateway (défaut : %(default)s)")
+    p.add_argument("--api", default="https://localhost:8443", help="URL de la gateway (défaut : %(default)s)")
     p.add_argument("--assujettis", type=int, default=40, help="nombre d'agents à générer, 1 à 2000 (défaut : %(default)s)")
     p.add_argument("--graine", type=int, default=2026, help="graine du tirage : même graine, mêmes personnes")
     p.add_argument("--env-file", help="fichier .env où lire DOP_ADMIN_EMAIL et DOP_ADMIN_PASSWORD (rien d'autre)")
@@ -515,7 +521,8 @@ def arguments(argv: list[str] | None = None) -> argparse.Namespace:
                    help="fichier des comptes créés, hors du dépôt (défaut : %(default)s)")
     p.add_argument("--debit", type=float, default=8.0, help="requêtes par seconde, 10 au plus (rate limiting)")
     p.add_argument("--attente-dossiers", type=int, default=90, help="secondes d'attente des dossiers de suivi")
-    p.add_argument("--cacert", help="certificat de l'autorité qui a signé celui de la gateway (HTTPS local)")
+    p.add_argument("--cacert", help="autorité de test de la plateforme locale (défaut : $DOP_CA, sinon "
+                                    "infra/tls/ca.crt copié par scripts/tls-ca.sh)")
     p.add_argument("--autoriser-hote-distant", action="store_true",
                    help="charger une plateforme qui n'est pas locale (recette ; jamais la production)")
     args = p.parse_args(argv)
@@ -528,6 +535,11 @@ def arguments(argv: list[str] | None = None) -> argparse.Namespace:
         p.error("--api : une adresse http:// ou https://")
     if not hote_local(args.api) and not args.autoriser_hote_distant:
         p.error(f"{args.api} n'est pas une plateforme locale : ajoutez --autoriser-hote-distant (jamais la production)")
+    if args.cacert is None and urllib.parse.urlparse(args.api).scheme == "https" and hote_local(args.api):
+        args.cacert = os.environ.get("DOP_CA") or str(AUTORITE_PAR_DEFAUT)
+        if not Path(args.cacert).is_file():
+            p.error(f"autorité de test introuvable ({args.cacert}) : lancez scripts/tls-ca.sh sur la plateforme "
+                    "démarrée, ou donnez --cacert (voir docs/tls.md)")
     args.env = lire_env(args.env_file)
     if not args.env.get("DOP_ADMIN_EMAIL") or not args.env.get("DOP_ADMIN_PASSWORD"):
         p.error("DOP_ADMIN_EMAIL et DOP_ADMIN_PASSWORD manquants (environnement ou --env-file .env)")

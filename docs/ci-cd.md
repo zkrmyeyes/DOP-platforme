@@ -12,9 +12,10 @@ Pipeline aligné sur le schéma OWASP DevSecOps : chaque étape est un workflow 
 | 6 | Container scanning | `security-sca.yml` (job images) | Trivy image | CRITICAL | NF-06 |
 | 7 | DAST | `dast.yml` | OWASP ZAP baseline | règles `FAIL` de `.zap/rules.tsv` | NF-07 |
 | 8 | Infra scanning | `dast.yml` | contrôle des ports, utilisateurs, Docker Bench | port non autorisé, conteneur root | NF-03 |
+| - | Chiffrement en transit | `dast.yml` (étape « TLS 1.3 ») + `TlsTests` (gateway) | openssl, curl, JUnit | TLS 1.2 ou HTTP en clair accepté, certificat non vérifié, réseau des services non isolé | NF-01, S57 |
 | 9 | Compliance / PaC | `compliance.yml` | OPA Conftest (`infra/policies/*.rego`) | toute règle `deny` | NF-01/03/04/10 |
-| - | Test d'intégration | `dast.yml` (`scripts/smoke-test.sh`) | curl | routage, JWT, 401, 429 | S4 |
-| - | Données synthétiques | `ci.yml` (job scripts) + `dast.yml` (`scripts/donnees-synthetiques.py`) | unittest, chargement par l'API puis relance | test en échec, erreur d'API, doublon à la relance, lettre morte | S63 |
+| - | Test d'intégration | `dast.yml` (`scripts/smoke-test.sh`, en HTTPS) | curl | routage, JWT, 401, 429 | S4 |
+| - | Données synthétiques | `ci.yml` (job scripts) + `dast.yml` (`scripts/donnees-synthetiques.py`, en HTTPS) | unittest, chargement par l'API puis relance | test en échec, erreur d'API, doublon à la relance, lettre morte | S63 |
 | - | Qualité du front | `frontend.yml` | ESLint (TypeScript, hooks React, accessibilité JSX), Vitest + Testing Library, `tsc`, `npm audit` | erreur ou avertissement ESLint, test en échec, erreur de types, vulnérabilité HIGH/CRITICAL | S84 |
 
 ## Déclenchement
@@ -31,9 +32,9 @@ Pipeline aligné sur le schéma OWASP DevSecOps : chaque étape est un workflow 
 conftest test --policy infra/policies --namespace dockerfile --parser dockerfile $(git ls-files '*Dockerfile')
 conftest test --policy infra/policies --namespace compose docker-compose.yml
 
-# Stack complète + test de fumée
+# Stack complète + test de fumée (HTTPS : le script copie l'autorité de test de la stack, voir docs/tls.md)
 cp .env.example .env && docker compose up -d --build --wait
-./scripts/smoke-test.sh http://localhost:8080
+./scripts/smoke-test.sh https://localhost:8443
 ```
 
 ## Secrets GitHub requis (Settings > Secrets and variables > Actions)
@@ -59,7 +60,8 @@ Pull request obligatoire, 1 approbation, branche à jour, et checks requis :
 | Sonar | Quality Gate | corriger les issues ou la couverture sur le nouveau code |
 | Conftest | règle `deny` | corriger le Dockerfile / compose selon le message (NF cité) |
 | dast | healthcheck, port, 401/429 | `compose.log` dans l'artefact `dast-infra-reports` |
-| scripts / données synthétiques | test du générateur, ou API qui refuse une étape du chargement | `python3 -m unittest discover -s scripts/tests -v` ; le message `ERREUR - <méthode> <chemin> : HTTP <code>` de l'étape DAST nomme l'appel refusé (`docs/donnees-synthetiques.md`) |
+| scripts / données synthétiques | test du générateur ou des certificats TLS, ou API qui refuse une étape du chargement | `python3 -m unittest discover -s scripts/tests -v` ; le message `ERREUR - <méthode> <chemin> : HTTP <code>` de l'étape DAST nomme l'appel refusé (`docs/donnees-synthetiques.md`) |
+| dast, étape TLS 1.3 | protocole, certificat ou réseau | message de l'étape ; `docs/tls.md` |
 | frontend | ESLint, test, types, `npm audit` | `npm run lint`, `npm test`, `npm run build` ou `npm audit` dans `frontend/` ; une vulnérabilité se corrige par `npm audit fix` ou la montée de la dépendance |
 
 ## Limites connues / suite

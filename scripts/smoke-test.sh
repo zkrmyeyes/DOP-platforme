@@ -1,9 +1,16 @@
 #!/usr/bin/env bash
 # Test de fumee de la stack docker compose, via la gateway (seul point d'entree).
-# Usage : scripts/smoke-test.sh [http://localhost:8080]
+# Usage : scripts/smoke-test.sh [https://localhost:8443]
 set -uo pipefail
-BASE="${1:-http://localhost:8080}"
+BASE="${1:-https://localhost:8443}"
 fail=0
+# S57 : HTTPS uniquement (TLS 1.3). curl fait confiance a l'autorite de test de la stack : DOP_CA (chemin de son
+# certificat), sinon celle copiee depuis la stack demarree (scripts/tls-ca.sh).
+if [ -z "${DOP_CA:-}" ]; then
+  DOP_CA="$(mktemp)"; trap 'rm -f "$DOP_CA"' EXIT
+  "$(dirname "$0")/tls-ca.sh" "$DOP_CA" >/dev/null || exit 1
+fi
+export CURL_CA_BUNDLE="$DOP_CA"
 ok()  { echo "OK   - $1"; }
 ko()  { echo "FAIL - $1"; fail=1; }
 code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
@@ -53,7 +60,7 @@ c=$(code "$BASE/document/actuator/health"); [ "$c" = 200 ] && ok "gateway -> doc
 c=$(code "$BASE/assujettis/me/verification"); [ "$c" = 401 ] && ok "gateway -> assujettis-service (401 sans jeton)" || ko "gateway -> assujettis ($c)"
 
 # 1b. Frontend (nginx) : page servie et proxy /api -> gateway (meme origine, sans CORS)
-FRONT="${FRONTEND_URL:-http://localhost:3000}"
+FRONT="${FRONTEND_URL:-https://localhost:3000}"
 c=$(code "$FRONT/"); [ "$c" = 200 ] && ok "frontend sert la page d'accueil (200)" || ko "frontend / ($c)"
 c=$(code "$FRONT/api/document/actuator/health"); [ "$c" = 200 ] && ok "frontend /api -> gateway -> document-service (200)" || ko "proxy /api ($c)"
 c=$(code "$FRONT/une-route-spa"); [ "$c" = 200 ] && ok "routage SPA (index.html en repli)" || ko "repli SPA ($c)"
@@ -256,8 +263,9 @@ else
   echo "INFO - compte administrateur absent : liste validee, depot, recepisse et dossier de suivi non verifies"
 fi
 
-# 4. Seule la gateway est exposee : les services internes ne repondent pas depuis l'hote
-for port in 8081 8082 8083; do
+# 4. Seule la gateway est exposee (en HTTPS sur 8443, plus en HTTP sur 8080) : les services internes ne repondent pas
+#    depuis l'hote
+for port in 8080 8081 8082 8083; do
   c=$(code -m 2 "http://localhost:$port/actuator/health" || true)
   [ "$c" = 000 ] && ok "port $port non expose" || ko "port $port accessible depuis l'hote ($c)"
 done

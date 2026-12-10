@@ -48,6 +48,17 @@ Les CVE de score < 9 (log4j, jackson, hibernate-validator...) ne bloquent pas : 
   (regex sur le packageUrl, version exacte, liste de CVE precise, `until`, `notes`).
 - Ne jamais ajouter une exception sans justification ecrite et date de fin.
 
+## Chiffrement en transit (S57 / DODP-71, NF-01)
+- **HTTPS uniquement, TLS 1.3 uniquement** sur les deux seuls ports publies : interface (`https://localhost:3000`, nginx)
+  et API Gateway (`https://localhost:8443`, profil Spring `tls`). TLS 1.2 et HTTP en clair sont refuses (le frontend
+  redirige le HTTP en clair vers HTTPS). nginx relaie `/api` vers la gateway en TLS 1.3 en verifiant son certificat.
+- **Entre les services : reseau isole** `dop-net` (`internal`) : ni port publie ni acces a Internet ; seule la gateway
+  y entre. Choix et alternatives : ADR-0006 (`docs/decisions/0006-tls-bordure-reseau-isole.md`).
+- **Certificats de test** generes au premier demarrage (service `tls-init`, volume `dop-tls`), jamais versionnes ni
+  dans une image ; cle de l'autorite detruite apres usage, autorite limitee aux noms de la plateforme.
+- Verifie par `TlsTests` (gateway), par les regles Conftest du reseau, et par l'etape « TLS 1.3 » du job DAST.
+  Faire confiance a l'autorite, renouvellement, HSTS : `docs/tls.md`.
+
 ## Chiffrement des donnees sensibles au repos (S53 / DODP-67)
 - Algorithme : **AES-256-GCM** (cle de 32 octets, IV aleatoire de 12 octets par ecriture, tag d'authentification de 128 bits).
 - Format en base : `v1:` + Base64(IV || chiffre || tag). Le prefixe de version prepare une future rotation de cle.

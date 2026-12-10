@@ -1,8 +1,8 @@
 name: DOP Platform - DAST, Infra & Smoke
 
 # Etapes "DAST" et "Infra Scanning" du pipeline OWASP : la stack docker compose est
-# demarree dans le runner, verifiee (smoke test, ports, rate limiting) puis attaquee
-# par OWASP ZAP via la gateway.
+# demarree dans le runner, verifiee (smoke test, ports, rate limiting, TLS 1.3) puis attaquee
+# par OWASP ZAP via la gateway (HTTPS uniquement depuis S57).
 
 # Sur une branche de travail, la DAST tourne via sa pull request (même commit) :
 # pas de second lancement au push, qui doublait la charge sur Maven Central (HTTP 429).
@@ -50,7 +50,14 @@ jobs:
         run: docker compose up -d --build --wait --wait-timeout 600
 
       - name: Etat des conteneurs
-        run: docker compose ps
+        run: docker compose ps -a
+
+      # S57 : la gateway et le frontend ne parlent que HTTPS (TLS 1.3), avec des certificats signes par l'autorite de test
+      # generee au demarrage (service tls-init). Les etapes suivantes lui font confiance via DOP_CA.
+      - name: TLS - autorite de test copiee depuis la stack (S57)
+        run: |
+          ./scripts/tls-ca.sh "$RUNNER_TEMP/dop-ca.crt"
+          echo "DOP_CA=$RUNNER_TEMP/dop-ca.crt" >> "$GITHUB_ENV"
 
       # ---- Infra scanning : configuration d'execution ----
       - name: Infra - seuls la gateway et le frontend publient un port
@@ -62,7 +69,8 @@ jobs:
       - name: Infra - aucun conteneur applicatif ne tourne en root
         run: |
           bad=0
-          for c in $(docker ps --format '{{.Names}}' | grep -v '^dop-redis$'); do
+          # -a : la tache ponctuelle tls-init, terminee, est verifiee aussi
+          for c in $(docker ps -a --format '{{.Names}}' | grep -v '^dop-redis$'); do
             u=$(docker inspect -f '{{.Config.User}}' "$c")
             if [ -z "$u" ] || [ "$u" = "0" ] || [ "$u" = "root" ]; then echo "::error::$c tourne en root"; bad=1; fi
           done
@@ -74,6 +82,39 @@ jobs:
           git clone --depth 1 --branch v1.6.0 https://github.com/docker/docker-bench-security.git /tmp/dbs
           (cd /tmp/dbs && sudo ./docker-bench-security.sh -c container_runtime,docker_security_operations -l "$GITHUB_WORKSPACE/docker-bench.log") || true
 
+      - name: TLS 1.3 - HTTPS uniquement, TLS 1.2 refuse, reseau des services isole (S57)
+        run: |
+          bad=0
+          for cible in localhost:8443 localhost:3000; do
+            if echo | openssl s_client -connect "$cible" -servername localhost -tls1_3 -CAfile "$DOP_CA" \
+                 -verify_return_error -verify_hostname localhost > /tmp/tls13.txt 2>&1; then
+              echo "OK : $cible en $(grep -m1 -o 'TLSv1.3, Cipher is [A-Z0-9_]*' /tmp/tls13.txt), certificat verifie"
+            else
+              echo "::error::$cible : poignee de main TLS 1.3 en echec"; cat /tmp/tls13.txt; bad=1
+            fi
+            if echo | openssl s_client -connect "$cible" -servername localhost -tls1_2 > /dev/null 2>&1; then
+              echo "::error::$cible accepte TLS 1.2"; bad=1
+            else echo "OK : $cible refuse TLS 1.2"; fi
+          done
+          c=$(curl -s -o /dev/null -m 5 -w '%{http_code}' http://localhost:8443/actuator/health || true)
+          case "$c" in
+            2*|3*) echo "::error::la gateway repond en HTTP clair ($c)"; bad=1 ;;
+            *) echo "OK : la gateway ne repond pas en HTTP clair (code $c)" ;;
+          esac
+          r=$(curl -s -o /dev/null -m 5 -w '%{http_code} %{redirect_url}' http://localhost:3000/connexion || true)
+          if [ "$r" = "301 https://localhost:3000/connexion" ]; then echo "OK : le frontend renvoie HTTP vers HTTPS ($r)"
+          else echo "::error::frontend en HTTP clair : redirection 301 vers https attendue, recu '$r'"; bad=1; fi
+          if [ "$(docker network inspect -f '{{.Internal}}' dop-net)" = true ]; then echo "OK : le reseau dop-net est isole"
+          else echo "::error::le reseau dop-net n'est pas isole (internal)"; bad=1; fi
+          bord=$(docker network inspect -f '{{range .Containers}}{{.Name}} {{end}}' dop-edge | tr ' ' '\n' | grep . | sort | tr '\n' ' ')
+          if [ "$bord" = "dop-frontend dop-gateway " ]; then echo "OK : seuls dop-frontend et dop-gateway sont sur dop-edge"
+          else echo "::error::conteneurs sur dop-edge : $bord"; bad=1; fi
+          if ! docker exec dop-auth true; then echo "::error::conteneur dop-auth introuvable pour l'essai d'acces sortant"; bad=1
+          elif docker exec dop-auth sh -c 'curl -s -m 5 -o /dev/null https://github.com || wget -q -T 5 -O /dev/null https://github.com' 2>/dev/null; then
+            echo "::error::auth-service joint Internet depuis dop-net"; bad=1
+          else echo "OK : aucun acces a Internet depuis dop-net (essai depuis auth-service)"; fi
+          exit $bad
+
       # ---- Test d'integration ----
       - name: Smoke test (routage, JWT, 401, ports, journal d'audit, pieces, recepisse, dossier de suivi, rate limiting)
         run: |
@@ -81,7 +122,7 @@ jobs:
           DOP_ADMIN_EMAIL="$(grep '^DOP_ADMIN_EMAIL=' .env | cut -d= -f2-)"
           DOP_ADMIN_PASSWORD="$(grep '^DOP_ADMIN_PASSWORD=' .env | cut -d= -f2-)"
           export DOP_ADMIN_EMAIL DOP_ADMIN_PASSWORD
-          ./scripts/smoke-test.sh http://localhost:8080
+          ./scripts/smoke-test.sh https://localhost:8443
 
       - name: Bases PostgreSQL - une par service, migrations Flyway appliquees, aucun acces croise (S59)
         run: |
@@ -104,7 +145,7 @@ jobs:
       # de la gateway) ; le reste de la plateforme doit repondre et chaque service revenir seul. Resultats dans le
       # resume du job. L'etape suivante verifie ensuite que tous les consommateurs sont revenus.
       - name: Resilience - pannes provoquees, redemarrage independant des services (S58)
-        run: ./scripts/test-resilience.sh http://localhost:8080
+        run: ./scripts/test-resilience.sh https://localhost:8443
 
       # S63 : jeu de donnees synthetiques charge par l'API (12 agents) : liste importee et validee, comptes,
       # declarations deposees, dossiers traites par les magistrats ; puis relance avec la meme graine, qui doit tout
@@ -113,10 +154,11 @@ jobs:
       - name: Donnees synthetiques - chargement par l'API, puis relance (S63)
         run: |
           set -o pipefail
-          python3 scripts/donnees-synthetiques.py --env-file .env --assujettis 12 --graine 63 \
-            --sortie "$RUNNER_TEMP/demo/comptes.md"
-          python3 scripts/donnees-synthetiques.py --env-file .env --assujettis 12 --graine 63 \
-            --sortie "$RUNNER_TEMP/demo/comptes.md" | tee "$RUNNER_TEMP/demo/relance.log"
+          # HTTPS (S57) : autorite de test lue dans DOP_CA
+          python3 scripts/donnees-synthetiques.py --api https://localhost:8443 --env-file .env --assujettis 12 \
+            --graine 63 --sortie "$RUNNER_TEMP/demo/comptes.md"
+          python3 scripts/donnees-synthetiques.py --api https://localhost:8443 --env-file .env --assujettis 12 \
+            --graine 63 --sortie "$RUNNER_TEMP/demo/comptes.md" | tee "$RUNNER_TEMP/demo/relance.log"
           grep -q "0 agent(s) créé(s), 12 mis à jour" "$RUNNER_TEMP/demo/relance.log" \
             || { echo "::error::la relance a cree de nouveaux agents au lieu de mettre la liste a jour"; exit 1; }
 
@@ -141,7 +183,7 @@ jobs:
       - name: OWASP ZAP baseline
         uses: zaproxy/action-baseline@v0.15.0
         with:
-          target: 'http://localhost:8080'
+          target: 'https://localhost:8443'
           rules_file_name: '.zap/rules.tsv'
           cmd_options: '-a -I'
           allow_issue_writing: false
@@ -151,7 +193,7 @@ jobs:
         if: failure()
         run: |
           echo "--- en-tetes d'une requete via la gateway"
-          curl -si http://localhost:8080/document/actuator/health | head -15
+          curl -si --cacert "$DOP_CA" https://localhost:8443/document/actuator/health | head -15
           echo "--- logs gateway (hors migration de proprietes)"
           docker logs dop-gateway 2>&1 | grep -vE '^\s+(Key|Line|Replacement)|^Property source' | grep -iE 'redis|rate|lettuce|error|warn|exception|profile' | tail -30 || true
           echo "--- profils actifs"
