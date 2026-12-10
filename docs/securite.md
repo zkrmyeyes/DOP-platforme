@@ -81,3 +81,26 @@ Règle (RG-08, art. 12-13 de la loi 54-06) : seul le déclarant accède à ses d
 - **Déchiffrement uniquement via un accès autorisé** : à chaque requête, document-service demande à declaration-service, avec le jeton de l'utilisateur, si la déclaration lui est accessible. Il relaie aussi l'IP du client pour le journal. Il ne déchiffre qu'après cette vérification. Après le dépôt de la déclaration (S20), plus aucun ajout ni suppression n'est possible (409).
 - Téléchargement en `Content-Disposition: attachment`, avec `Cache-Control: no-store` et `X-Content-Type-Options: nosniff`.
 - Défense en profondeur : chaque pièce reste liée à son **déposant** (e-mail du JWT au dépôt). Même si un identifiant de déclaration était réutilisé (base H2 de declaration-service réinitialisée seule), un autre agent ne verrait ni ne supprimerait les pièces.
+
+## Double authentification obligatoire (S64 / DODP-78, NF-02)
+
+Les **magistrats** et les **administrateurs** ne peuvent pas se connecter sans second facteur (TOTP, application d'authentification). Le MFA reste **facultatif** pour le déclarant (et l'autorité de tutelle). La liste des rôles concernés est réglée par `dop.mfa.roles-obligatoires` (auth-service, `MAGISTRAT,ADMIN` par défaut ; un rôle inconnu empêche le démarrage).
+
+| Situation à la connexion (`POST /auth/login`) | Réponse |
+|---|---|
+| MFA actif (tout rôle) | `mfaRequired: true` + `mfaToken` (défi, 5 min) à échanger avec le code contre le jeton d'accès (`POST /auth/mfa/verify`) |
+| Rôle à MFA obligatoire, MFA pas encore activé (1re connexion, ou après réinitialisation) | `mfaSetupRequired: true` + `mfaToken` (jeton d'enrôlement, 10 min), **aucun jeton d'accès** |
+| Autre rôle sans MFA | jeton d'accès (`accessToken`) |
+
+Activation forcée à la première connexion :
+1. `POST /auth/mfa/enrolement` `{ "mfaToken": "<jeton d'enrôlement>" }` : renvoie le secret et l'URI `otpauth://` à afficher en QR code.
+2. `POST /auth/mfa/enrolement/activation` `{ "mfaToken": "<jeton d'enrôlement>", "code": "123456" }` : le premier code valide active le MFA et **termine la connexion** (jeton d'accès). Ensuite, chaque connexion passe par le défi MFA.
+
+Garde-fous :
+- Les jetons intermédiaires (défi MFA et enrôlement, claim `purpose`) ne donnent accès à **aucun** service : auth-service, declaration-service, document-service et audit-service les refusent (401). Un jeton d'enrôlement ne sert pas au défi MFA, et inversement.
+- Le mot de passe seul en HTTP Basic est refusé pour ces rôles, même avant l'enrôlement.
+- `POST /auth/mfa/disable` est refusé (409) pour ces rôles. Après activation, le jeton d'enrôlement ne permet plus ni nouveau secret ni nouvelle activation (409).
+- Appareil perdu : un administrateur appelle `DELETE /auth/users/{id}/mfa` (204). L'utilisateur se réenrôle à sa connexion suivante. Un administrateur ne peut pas réinitialiser son propre MFA (409) : un jeton d'administrateur volé ne suffit pas à retirer le second facteur de ce compte.
+- Codes : fenêtre de ±1 pas de 30 s, rejeu refusé, verrouillage de 15 min après 5 échecs. Secret chiffré en base (AES-GCM, `MFA_ENCRYPTION_KEY`).
+
+Risque résiduel : la première activation fait confiance à la personne qui connaît le mot de passe (« trust on first use »). Le compte administrateur initial (`DOP_ADMIN_*`) doit donc s'enrôler dès le déploiement, et l'attribution du rôle MAGISTRAT doit être suivie de la première connexion de l'intéressé.
