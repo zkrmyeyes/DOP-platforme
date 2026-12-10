@@ -3,11 +3,11 @@
 Interface web de la plateforme DOP : React 18 + TypeScript (strict) + Vite.
 Choix documentés dans [`docs/decisions/`](../docs/decisions/) : framework (0002), design system (0003), conformité des données (0004).
 
-L'interface est pour l'instant un ensemble de **maquettes** (données fictives, formulaires non reliés à l'API), sauf le test de santé de l'accueil qui appelle `/api/actuator/health`. Les vrais écrans suivent les tickets Jira (connexion S42, navigation par rôle S43, etc.).
+L'interface appelle la plateforme par `/api` (relayé vers l'API Gateway). Sans backend, des **maquettes d'API** (MSW) peuvent répondre à sa place pour la connexion, l'inscription et les listes d'assujettis : voir « Maquettes d'API (MSW, S83) ».
 
 ## Prérequis
 
-- Node 20.19+ (Node 22 recommandé, utilisé en CI et dans le Dockerfile)
+- Node 22.12+ (Node 22 en CI et dans le Dockerfile ; MSW 3, utilisé par les maquettes d'API, l'exige ; Node 20 n'est plus maintenu)
 - Pour que le test de santé réponde en local : la plateforme démarrée (`docker compose up -d`), dont l'API Gateway
   écoute en HTTPS sur `localhost:8443` (S57). Node doit faire confiance à l'autorité de test : `scripts/tls-ca.sh`
   (à la racine du dépôt) puis `NODE_EXTRA_CA_CERTS=../infra/tls/ca.crt npm run dev`
@@ -18,6 +18,7 @@ L'interface est pour l'instant un ensemble de **maquettes** (données fictives, 
 ```bash
 npm install      # installe les dépendances (npm ci pour une installation reproductible)
 npm run dev      # serveur de développement sur http://localhost:5173
+VITE_USE_MOCKS=true npm run dev   # idem, avec les maquettes d'API à la place du backend (S83)
 npm run build    # vérification TypeScript puis build de production dans dist/
 npm run lint     # ESLint : règles TypeScript, hooks React, accessibilité du JSX (aucun avertissement toléré)
 npm test         # Vitest + Testing Library (composants, design system, client API)
@@ -26,9 +27,11 @@ npm audit --audit-level=high   # vulnérabilités HIGH ou CRITICAL des dépendan
 
 ### Qualité en CI (S84)
 
-Le workflow `frontend.yml` exécute, à chaque push ou PR qui touche `frontend/` : `npm run lint`, `npm test`,
+Le workflow `frontend.yml` exécute, à chaque pull request vers `main` ou `develop` (vérification exigée, S55) et à
+chaque push qui touche `frontend/` : `npm run lint`, `npm test`,
 `npm run build` puis `npm audit --audit-level=high`. Une erreur ESLint, un test en échec, une erreur de types ou une
-vulnérabilité HIGH ou CRITICAL fait échouer la CI.
+vulnérabilité HIGH ou CRITICAL fait échouer la CI, de même que des maquettes d'API retrouvées dans le build de
+production (S83).
 
 - ESLint (`eslint.config.js`) : `@eslint/js` et `typescript-eslint` (recommandés), `eslint-plugin-react-hooks`
   (règles des hooks et du compilateur React), `eslint-plugin-jsx-a11y-x` (accessibilité du JSX, version de
@@ -78,8 +81,47 @@ frontend/
     ├── i18n.tsx          # aperçu FR / AR (en-tête, pied de page, accueil)
     ├── api/              # couche d'accès à l'API (seul endroit qui connaît /api)
     ├── design-system/    # tokens CSS, composants, polices, motifs
-    └── pages/            # pages (maquettes)
+    ├── mocks/            # maquettes d'API (MSW), développement seulement (S83)
+    └── pages/            # pages
 ```
+
+## Maquettes d'API (MSW, S83)
+
+Pour travailler sur le front sans démarrer le backend, des maquettes d'API ([Mock Service Worker](https://mswjs.io))
+répondent à la place de la plateforme pour la connexion (`POST /auth/login`), l'inscription (`POST /auth/register`)
+et les assujettis (`GET /assujettis`, ainsi que l'indicateur de conformité, l'historique des listes et le tableau de
+bord), plus la cloche des notifications (aucune notification). Les autres appels partent vers le vrai backend s'il
+tourne ; la console du navigateur signale chaque appel d'API sans maquette.
+
+```bash
+VITE_USE_MOCKS=true npm run dev
+# PowerShell : $env:VITE_USE_MOCKS = "true"; npm run dev
+# ou VITE_USE_MOCKS=true dans frontend/.env.development.local (ignoré par Git)
+```
+
+| Compte de démonstration | Rôle |
+|---|---|
+| `declarant@dop-demo.test` | déclarant |
+| `tutelle@dop-demo.test` | autorité de tutelle : liste des assujettis, tableau de bord |
+| `magistrat@dop-demo.test` | magistrat du ressort `CRC_RABAT` : tableau de bord de sa juridiction |
+| `admin@dop-demo.test` | administrateur |
+
+Mot de passe : `Maquette-2026`, propre aux maquettes (le vrai auth-service ne connaît pas ces comptes). Un compte
+inscrit vit jusqu'au rechargement de la page. Les maquettes ne simulent ni le second facteur ni le mot de passe
+provisoire, que le vrai auth-service impose (S64, S48).
+
+- **Désactivées par défaut** : sans `VITE_USE_MOCKS=true`, aucun service worker n'est enregistré et tout part vers
+  le backend.
+- **Absentes du build de production** : `main.tsx` ne charge `src/mocks` que si `import.meta.env.DEV` est vrai, ce que
+  Vite remplace par `false` au build ; le service worker n'est servi que par le serveur de développement (plugin
+  `msw`, `apply: 'serve'`). La CI construit deux fois (`npm run build`, puis avec `VITE_USE_MOCKS=true`) et vérifie que
+  `dist/` ne contient ni `mockServiceWorker.js`, ni code de MSW, ni compte ou donnée de démonstration.
+- **Données fictives** : CIN au préfixe `ZZ`, courriels du domaine réservé `dop-demo.test` (RFC 6761), organismes de
+  démonstration ; échéances et situations calculées comme assujettis-service (3 mois, seuil de 30 jours) à partir de
+  la date du jour, pour montrer chaque cas (à venir, proche, dépassée ; déposée, en attente, en retard).
+- Code : `src/mocks/handlers.ts` (mêmes chemins, statuts et messages d'erreur que la gateway et les services),
+  `src/mocks/donnees.ts` (données), `src/mocks/browser.ts` (démarrage) ; tests : `src/mocks/maquettes.test.tsx`
+  (réponses, règles d'accès par rôle, branchement sur le client de l'API, connexion puis liste à l'écran).
 
 ## Appeler l'API
 
