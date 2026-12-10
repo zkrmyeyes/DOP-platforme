@@ -279,29 +279,31 @@ services:
       timeout: 5s
       retries: 10
       start_period: 40s
+    # S58 : la gateway attend Redis (rate limiting) mais seulement le LANCEMENT des services, pas leur bon état : un
+    # service lent ou en panne n'empêche plus d'atteindre les autres. Ses routes répondent 503 en attendant.
     depends_on:
       redis:
         condition: service_healthy
       auth-service:
-        condition: service_healthy
+        condition: service_started
       assujettis-service:
-        condition: service_healthy
+        condition: service_started
       declaration-service:
-        condition: service_healthy
+        condition: service_started
       document-service:
-        condition: service_healthy
+        condition: service_started
       workflow-service:
-        condition: service_healthy
+        condition: service_started
       reconciliation-service:
-        condition: service_healthy
+        condition: service_started
       notification-service:
-        condition: service_healthy
+        condition: service_started
       audit-service:
-        condition: service_healthy
+        condition: service_started
       reporting-service:
-        condition: service_healthy
+        condition: service_started
       scoring-service:
-        condition: service_healthy
+        condition: service_started
     ports:
       - "8080:8080"
 
@@ -321,9 +323,11 @@ services:
       timeout: 5s
       retries: 10
       start_period: 10s
+    # S58 : nginx résout le nom de la gateway à chaque requête (nginx.conf) ; il démarre sans l'attendre et la
+    # retrouve après un redémarrage.
     depends_on:
       api-gateway:
-        condition: service_healthy
+        condition: service_started
     ports:
       - "${FRONTEND_PORT:-3000}:8080"
 
