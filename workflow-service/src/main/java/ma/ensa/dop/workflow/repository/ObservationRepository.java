@@ -3,9 +3,11 @@ package ma.ensa.dop.workflow.repository;
 import ma.ensa.dop.workflow.entity.Observation;
 import ma.ensa.dop.workflow.entity.StatutDossier;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -29,4 +31,43 @@ public interface ObservationRepository extends JpaRepository<Observation, Long> 
 
     /** S72 - Observation qui a valu la mise en demeure du dossier et attend encore la régularisation. */
     Optional<Observation> findFirstByDossierIdAndRepondueLeIsNullAndMiseEnDemeureLeIsNotNullOrderByIdDesc(Long dossierId);
+
+    /**
+     * S37 - Observations sans réponse dont l'échéance de réponse tombe entre deux dates (incluses), pas encore mises
+     * en demeure ni rappelées au déclarant.
+     */
+    @Query("""
+        select o.id from Observation o
+        where o.repondueLe is null and o.miseEnDemeureLe is null and o.rappelReponseLe is null
+          and o.echeance between :debut and :fin and o.dossier.statut = :statut
+        order by o.echeance asc, o.id asc""")
+    List<Long> idsReponsesARappeler(@Param("debut") LocalDate debut, @Param("fin") LocalDate fin,
+                                    @Param("statut") StatutDossier statut);
+
+    /**
+     * S37 - Mises en demeure non régularisées dont l'échéance de régularisation tombe entre deux dates (incluses),
+     * pas encore rappelées au déclarant.
+     */
+    @Query("""
+        select o.id from Observation o
+        where o.repondueLe is null and o.miseEnDemeureLe is not null and o.rappelRegularisationLe is null
+          and o.echeanceRegularisation between :debut and :fin and o.dossier.statut = :statut
+        order by o.echeanceRegularisation asc, o.id asc""")
+    List<Long> idsRegularisationsARappeler(@Param("debut") LocalDate debut, @Param("fin") LocalDate fin,
+                                           @Param("statut") StatutDossier statut);
+
+    /** S37 - Note le rappel de réponse s'il n'est pas déjà parti ; 1 si le rappel est à envoyer, 0 sinon. */
+    @Modifying
+    @Query("""
+        update Observation o set o.rappelReponseLe = :le
+        where o.id = :id and o.repondueLe is null and o.miseEnDemeureLe is null and o.rappelReponseLe is null""")
+    int noterRappelReponse(@Param("id") Long id, @Param("le") Instant le);
+
+    /** S37 - Note le rappel de régularisation s'il n'est pas déjà parti ; 1 si le rappel est à envoyer, 0 sinon. */
+    @Modifying
+    @Query("""
+        update Observation o set o.rappelRegularisationLe = :le
+        where o.id = :id and o.repondueLe is null and o.miseEnDemeureLe is not null
+          and o.rappelRegularisationLe is null""")
+    int noterRappelRegularisation(@Param("id") Long id, @Param("le") Instant le);
 }

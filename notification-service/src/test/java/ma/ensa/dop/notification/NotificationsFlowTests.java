@@ -30,7 +30,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** S38 (confirmation de dépôt), S71 (observation, mise en demeure avec délai) et S49 (centre de notifications). */
+/**
+ * S38 (confirmation de dépôt), S71 (observation, mise en demeure avec délai), S37 (rappels avant échéance) et S49
+ * (centre de notifications).
+ */
 @SpringBootTest
 @AutoConfigureMockMvc
 class NotificationsFlowTests {
@@ -152,6 +155,74 @@ class NotificationsFlowTests {
         assertThatThrownBy(() -> consommateur.reinitialisation(message("""
             {"email":"sara@test.ma","jeton":"court","expireLe":"2026-12-10T08:30:00Z"}""")))
             .isInstanceOf(AmqpRejectAndDontRequeueException.class);
+    }
+
+    // ---------- S37 : rappels avant échéance ----------
+
+    private static String rappel(String reference, String nature, String echeance, String references, String emisLe) {
+        return """
+            {"reference":"%s","nature":"%s","destinataire":"Sara@Test.ma","echeance":"%s",%s"emisLe":"%s"}"""
+            .formatted(reference, nature, echeance, references, emisLe);
+    }
+
+    private static final String DEPOSEE = "\"declarationId\":43,\"numeroDepot\":\"DOP-2026-000043\",";
+
+    @Test void each_reminder_states_the_deadline_the_days_left_and_where_to_act() throws Exception {
+        consommateur.rappel(message(rappel("declaration-initiale:5:2027-03-10", "DECLARATION_INITIALE", "2027-03-10", "",
+            "2027-02-23T07:00:00Z")));
+        consommateur.rappel(message(rappel("cessation:44:2027-03-01", "DECLARATION_CESSATION", "2027-03-01",
+            "\"declarationId\":44,", "2027-02-28T07:00:00Z")));
+        consommateur.rappel(message(rappel("observation:12", "REPONSE_OBSERVATION", "2027-02-08", DEPOSEE,
+            "2027-02-01T07:00:00Z")));
+        consommateur.rappel(message(rappel("regularisation:12", "REGULARISATION", "2027-04-10", DEPOSEE,
+            "2027-04-10T07:00:00Z")));
+
+        String initiale = "$[?(@.titre=='Rappel : déclaration de patrimoine à déposer')]";
+        String cessation = "$[?(@.titre=='Rappel : déclaration de cessation à déposer')]";
+        String observation = "$[?(@.titre=='Rappel : observation en attente de réponse')]";
+        String regularisation = "$[?(@.titre=='Rappel : mise en demeure à régulariser')]";
+        mvc.perform(get("/mes-notifications").with(qui("sara@test.ma")))
+            .andExpect(jsonPath("$", hasSize(4)))
+            .andExpect(jsonPath("$[*].type", org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.is("RAPPEL_ECHEANCE"))))
+            .andExpect(jsonPath(initiale + ".message").value("Votre déclaration de patrimoine initiale doit être déposée "
+                + "au plus tard le 10/03/2027 (dans 15 jours). Passé cette date, vous serez en défaut de déclaration. "
+                + "Préparez-la et déposez-la depuis votre espace."))
+            .andExpect(jsonPath(initiale + ".lien").value("/declarations"))
+            .andExpect(jsonPath(cessation + ".message").value(org.hamcrest.Matchers.hasItem(org.hamcrest.Matchers
+                .startsWith("Votre déclaration de cessation de fonctions doit être déposée au plus tard le 01/03/2027 "
+                    + "(demain)."))))
+            .andExpect(jsonPath(cessation + ".lien").value("/declarations/44"))
+            .andExpect(jsonPath(observation + ".message").value("L'observation sur votre déclaration n° DOP-2026-000043 "
+                + "attend votre réponse au plus tard le 08/02/2027 (dans 7 jours). Sans réponse à cette date, vous serez "
+                + "mis en demeure. Répondez depuis votre espace."))
+            .andExpect(jsonPath(observation + ".lien").value("/espace-declarant"))
+            .andExpect(jsonPath(regularisation + ".message").value(org.hamcrest.Matchers.hasItem(org.hamcrest.Matchers
+                .startsWith("La mise en demeure concernant votre déclaration n° DOP-2026-000043 doit être régularisée "
+                    + "au plus tard le 10/04/2027 (aujourd'hui)"))))
+            .andExpect(jsonPath(regularisation + ".lien").value("/espace-declarant"));
+        assertThat(COURRIELS).hasSize(4).allSatisfy(c -> assertThat(c).startsWith("sara@test.ma|Rappel : "));
+        // Aucun contenu métier : ni texte d'observation, ni patrimoine.
+        assertThat(notifications.findAll()).allSatisfy(n -> assertThat(n.getCle()).startsWith("rappel:"));
+    }
+
+    @Test void a_reminder_received_twice_notifies_once_and_an_invalid_one_is_rejected() {
+        String observation = rappel("observation:12", "REPONSE_OBSERVATION", "2027-02-08", DEPOSEE, "2027-02-01T07:00:00Z");
+        consommateur.rappel(message(observation));
+        consommateur.rappel(message(observation));
+        assertThat(notifications.count()).isEqualTo(1);
+        assertThat(COURRIELS).hasSize(1);
+
+        for (String invalide : List.of(
+                observation.replace("REPONSE_OBSERVATION", "INCONNUE"),            // nature inconnue
+                observation.replace("Sara@Test.ma", "pas-un-email"),               // destinataire invalide
+                observation.replace("observation:12", "Observation 12 <b>"),       // référence hors format
+                observation.replace("DOP-2026-000043", "43"),                      // numéro de dépôt hors format
+                observation.replace(",\"echeance\":\"2027-02-08\"", ""),            // échéance absente
+                "pas du json")) {
+            assertThatThrownBy(() -> consommateur.rappel(message(invalide)))
+                .isInstanceOf(AmqpRejectAndDontRequeueException.class);
+        }
+        assertThat(notifications.count()).isEqualTo(1);
     }
 
     @Test void anonymous_requests_are_refused() throws Exception {

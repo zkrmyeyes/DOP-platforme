@@ -48,6 +48,11 @@ public class Assujetti {
     @Column(name = "echeance_renouvellement", nullable = false)
     private LocalDate echeanceRenouvellement;  // février, +3 ans
 
+    // --- S37 : échéance pour laquelle le rappel est parti (une nouvelle échéance appelle un nouveau rappel) ---
+    // Écrite seulement par la mise à jour conditionnelle AssujettiRepository.noterRappel, jamais par un réimport.
+    @Column(name = "rappel_echeance", insertable = false, updatable = false)
+    private LocalDate rappelEcheance;
+
     // --- S11 : traçabilité / horodatage ---
     @Column(name = "imported_at", nullable = false)
     private Instant importedAt;
@@ -91,6 +96,9 @@ public class Assujetti {
         this.categorieModifieePar = par;
     }
 
+    /** S37 - Aucun rappel n'est encore parti pour l'échéance actuelle (fiche nouvelle ou échéance recalculée). */
+    public boolean rappelAEnvoyer() { return echeanceDeclaration != null && !echeanceDeclaration.equals(rappelEcheance); }
+
     public Long getId() { return id; }
     public Categorie getCategorie() { return categorie; }
     public Ressort getRessort() { return ressort; }
@@ -105,6 +113,7 @@ public class Assujetti {
     public LocalDate getDateEntreeFonction() { return dateEntreeFonction; }
     public LocalDate getEcheanceDeclaration() { return echeanceDeclaration; }
     public LocalDate getEcheanceRenouvellement() { return echeanceRenouvellement; }
+    public LocalDate getRappelEcheance() { return rappelEcheance; }
     public Instant getImportedAt() { return importedAt; }
     public String getImportedBy() { return importedBy; }
     public Long getImportId() { return importId; }

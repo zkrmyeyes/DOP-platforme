@@ -14,9 +14,11 @@ const TONS: Record<TypeNotification, StatusTone> = {
   DEPOT_CONFIRME: 'success',
   OBSERVATION: 'info',
   MISE_EN_DEMEURE: 'danger',
+  RAPPEL_ECHEANCE: 'warning',
 }
 
-// S49 : centre de notifications de l'utilisateur connecté (dépôt confirmé, observation, mise en demeure).
+// S49 : centre de notifications de l'utilisateur connecté (dépôt confirmé, observation, mise en demeure) ;
+// S37 : rappels avant échéance (déclaration à déposer, réponse ou régularisation attendue).
 function Notifications() {
   const [version, setVersion] = useState(0)
   const notifications = useApi(() => mesNotifications(), [version])
@@ -42,7 +44,7 @@ function Notifications() {
   return (
     <>
       <Breadcrumb items={[{ label: 'Accueil', href: '#/' }, { label: 'Notifications' }]} />
-      <Banner title="Notifications" subtitle="Dépôts, observations et mises en demeure vous concernant" />
+      <Banner title="Notifications" subtitle="Dépôts, observations, mises en demeure et rappels d'échéance vous concernant" />
       <main className="ds-container dop-stack">
         {erreur && <Alert tone="danger">{erreur}</Alert>}
         <Chargement etat={notifications} recharger={notifications.recharger} libelle="Chargement des notifications…">

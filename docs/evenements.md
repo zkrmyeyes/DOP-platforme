@@ -24,7 +24,9 @@ services ──(table d'envoi + relais)──▶ échange topic "dop.evenements"
                                          ├─ "dossier.mise-en-demeure" ──▶ file "dop.assujettis.mises-en-demeure" ──▶ assujettis-service (S74)
                                          ├─ "declaration.soumise" ──▶ file "dop.notification.depots"          ──▶ notification-service (S38)
                                          ├─ "dossier.observation.emise" ──▶ file "dop.notification.observations" ──▶ notification-service (S71)
-                                         └─ "dossier.mise-en-demeure" ──▶ file "dop.notification.mises-en-demeure" ──▶ notification-service (S71)
+                                         ├─ "dossier.mise-en-demeure" ──▶ file "dop.notification.mises-en-demeure" ──▶ notification-service (S71)
+                                         ├─ "compte.reinitialisation.demandee" ──▶ file "dop.notification.reinitialisations" ──▶ notification-service (S68)
+                                         └─ "echeance.rappel" ──▶ file "dop.notification.rappels" ──▶ notification-service (S37)
 messages refusés ──▶ échange "dop.evenements.dlx" ──▶ files "<file>.dlq" (à examiner)
 ```
 
@@ -40,6 +42,8 @@ messages refusés ──▶ échange "dop.evenements.dlx" ──▶ files "<file
 | `dossier.observation.emise` | workflow-service, à l'observation (S27) | `dop.notification.observations` (`.dlq`) | notification-service : notification et courriel au déclarant, avec le délai de réponse (S71) |
 | `dossier.mise-en-demeure` | workflow-service, contrôle quotidien des délais (S29) | `dop.assujettis.mises-en-demeure` (`.dlq`) | assujettis-service : tableau de bord de conformité (S74) ; seules les références sont gardées |
 | `dossier.mise-en-demeure` | workflow-service, contrôle quotidien des délais (S29) | `dop.notification.mises-en-demeure` (`.dlq`) | notification-service : notification et courriel au déclarant, avec le délai de régularisation (S71) |
+| `compte.reinitialisation.demandee` | auth-service, mot de passe oublié (S68) | `dop.notification.reinitialisations` (`.dlq`) | notification-service : courriel avec le lien de réinitialisation, sans notification dans l'application |
+| `echeance.rappel` | assujettis-service, declaration-service et workflow-service, rappel quotidien (S37) | `dop.notification.rappels` (`.dlq`) | notification-service : rappel au déclarant N jours avant une échéance (notification et courriel) |
 - Le broker n'est joignable que sur le réseau interne `dop-net` : aucun port n'est publié. Ses identifiants viennent de `.env` (`RABBITMQ_USER`, `RABBITMQ_PASSWORD`), et la CI en tire de nouveaux au hasard à chaque exécution.
 
 ## Envoi fiable : table d'envoi (outbox) et relais
@@ -117,6 +121,29 @@ Une action menée par le service lui-même, sans requête HTTP, est journalisée
 
 Écrit dans la table d'envoi dans la transaction de la mise en demeure. Comme `dossier.observation.emise`, il ne contient ni le texte de l'observation ni l'identité du magistrat : le déclarant les lit dans son espace.
 
+## Contrat JSON d'un rappel d'échéance (clé `echeance.rappel`)
+
+```json
+{"reference": "observation:3", "nature": "REPONSE_OBSERVATION", "destinataire": "sara@test.ma",
+ "echeance": "2027-02-08", "declarationId": 43, "numeroDepot": "DOP-2026-000043",
+ "emisLe": "2027-01-24T07:00:00Z"}
+```
+
+Contrat commun aux trois émetteurs (`RappelEcheance` dans `dop-commons`). Chaque émetteur lance une tâche planifiée chaque jour à 8 h (heure du Maroc ; `dop.<service>.rappels.cron`, `-` la désactive). Elle prévient le déclarant une seule fois par échéance, N jours avant (`DELAI_RAPPEL_ECHEANCE`, 15 par défaut, voir [paramètres légaux](parametres-legaux.md)).
+
+| `nature` | Émetteur | Échéance | Rappel si | `reference` |
+|---|---|---|---|---|
+| `DECLARATION_INITIALE` | assujettis-service | entrée en fonction + délai légal (S13) | agent d'une liste validée (S70), aucun dépôt depuis son entrée en fonction (S47) | `declaration-initiale:<assujetti>:<échéance>` |
+| `DECLARATION_CESSATION` | declaration-service | date de cessation + délai légal (S66) | déclaration de cessation encore en brouillon | `cessation:<déclaration>:<échéance>` |
+| `REPONSE_OBSERVATION` | workflow-service | réponse à une observation (S27) | observation sans réponse, dossier en attente de réponse | `observation:<observation>` |
+| `REGULARISATION` | workflow-service | fin du délai de régularisation (S29) | mise en demeure non régularisée | `regularisation:<observation>` |
+
+- Une seule fois par échéance : l'émetteur note le rappel par une **mise à jour conditionnelle** de la ligne (colonnes `rappel_echeance`, `rappel_reponse_le`, `rappel_regularisation_le`), dans la transaction qui écrit l'annonce. Deux exemplaires du service ne peuvent donc pas l'envoyer tous les deux. Cette mise à jour ne touche ni la version d'un brouillon (verrou optimiste), ni le statut d'un dossier.
+- Une échéance recalculée (fiche d'agent réimportée avec une autre date, date de cessation corrigée) change la référence : elle appelle un nouveau rappel.
+- Un passage manqué (service arrêté à 8 h) est rattrapé au suivant, jusqu'au jour de l'échéance inclus. Une échéance passée ne donne plus de rappel : l'agent apparaît alors comme défaillant (S47, S74) ou, pour une observation, il est mis en demeure (S29).
+- Chaque rappel est tracé dans l'audit : action `RAPPEL_ECHEANCE`, acteur `systeme`.
+- Pas de rappel pour le renouvellement : l'indicateur de conformité (S47) ne suit que la déclaration initiale.
+
 ## Ajouter le journal à un autre service
 
 1. Dépendance Maven `ma.ensa.dop:dop-commons`.
@@ -124,17 +151,18 @@ Une action menée par le service lui-même, sans requête HTTP, est journalisée
 3. Dans `docker-compose.yml`, ajouter `<<: *rabbitmq-client` aux variables d'environnement du service.
 4. Dans les tests sans broker, ajouter `dop.evenements.relais.actif=false` : les tests vérifient la table d'envoi.
 
-## Notifications (S38, S71, S49)
+## Notifications (S38, S71, S49, S37)
 
 notification-service crée une notification par annonce, dans le **centre de notifications** du destinataire, et la
 double d'un courriel. Une annonce reçue deux fois ne crée qu'une notification (clé métier : `depot:<id>`,
-`observation:<id>`, `mise-en-demeure:<id>`).
+`observation:<id>`, `mise-en-demeure:<id>`, `rappel:<reference>`).
 
 | Annonce | Notification | Contenu |
 |---|---|---|
 | `declaration.soumise` | Déclaration déposée (S38) | numéro de dépôt, date et heure ; lien vers la déclaration |
 | `dossier.observation.emise` | Observation sur votre déclaration (S71) | délai de réponse en jours et échéance ; jamais le texte de l'observation |
 | `dossier.mise-en-demeure` | Mise en demeure (S71) | échéance manquée, délai de régularisation en jours (60 par défaut) et nouvelle échéance |
+| `echeance.rappel` | Rappel : déclaration à déposer, observation en attente de réponse ou mise en demeure à régulariser (S37) | échéance et jours restants, comptés depuis le rappel ; lien vers les déclarations, le brouillon de cessation ou l'espace déclarant |
 
 - API (via la gateway, préfixe `/notification`) : `GET /mes-notifications?limite=50`, `GET /mes-notifications/non-lues`,
   `POST /mes-notifications/{id}/lue`, `POST /mes-notifications/lues`. Le destinataire est lu dans le JWT ; la
