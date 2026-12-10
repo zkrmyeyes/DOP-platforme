@@ -1061,3 +1061,19 @@ a.ds-tile:hover {
   min-height: 2.75rem;
   font: inherit;
 }
+
+/* ----- Espace magistrat (S46) ----- */
+.dop-pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.dop-muted {
+  color: var(--color-text-muted);
+}
+.dop-historique {
+  margin: 0;
+  padding-inline-start: var(--space-5);
+}
+.dop-historique li + li {
+  margin-top: var(--space-2);
+}

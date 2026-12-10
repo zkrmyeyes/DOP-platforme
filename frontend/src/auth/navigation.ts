@@ -15,7 +15,7 @@ const ESPACES: Record<Role, Entree[]> = {
     { path: '/declarations', label: 'navDeclarations' },
   ],
   AUTORITE_TUTELLE: [{ path: '/assujettis', label: 'navAssujettis' }],
-  MAGISTRAT: [],
+  MAGISTRAT: [{ path: '/dossiers', label: 'navDossiers' }],
   ADMIN: [],
 }
 
