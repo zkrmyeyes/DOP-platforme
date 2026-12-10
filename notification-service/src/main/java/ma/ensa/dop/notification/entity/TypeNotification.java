@@ -7,5 +7,7 @@ public enum TypeNotification {
     /** S71 : observation d'un magistrat, avec le délai de réponse. */
     OBSERVATION,
     /** S71 : mise en demeure, avec le délai de régularisation. */
-    MISE_EN_DEMEURE
+    MISE_EN_DEMEURE,
+    /** S37 : rappel avant une échéance (déclaration initiale ou de cessation, réponse, régularisation). */
+    RAPPEL_ECHEANCE
 }

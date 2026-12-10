@@ -1,5 +1,6 @@
 package ma.ensa.dop.notification.service;
 
+import ma.ensa.dop.commons.evenements.RappelEcheance;
 import ma.ensa.dop.notification.amqp.DepotDeclaration;
 import ma.ensa.dop.notification.amqp.MiseEnDemeure;
 import ma.ensa.dop.notification.amqp.ObservationEmise;
@@ -22,7 +23,8 @@ import java.util.Locale;
 import java.util.NoSuchElementException;
 
 /**
- * S38 (confirmation de dépôt), S71 (observation, mise en demeure) et centre de notifications (S49).
+ * S38 (confirmation de dépôt), S71 (observation, mise en demeure), S37 (rappels avant échéance) et centre de
+ * notifications (S49).
  * Chaque notification est aussi envoyée par courriel (journalisé seulement si le SMTP est désactivé).
  */
 @Service
@@ -80,6 +82,50 @@ public class NotificationService {
                 .formatted(m.numeroDepot(), DATE.format(m.echeanceObservation()), delai,
                     DATE.format(m.echeanceRegularisation())),
             "/espace-declarant");
+    }
+
+    /**
+     * S37 - Rappel avant une échéance : un seul par référence (annonce reçue deux fois : ignorée). Les jours restants
+     * sont comptés depuis la date du rappel, pas depuis sa réception (un rappel resté en file garde son texte).
+     */
+    @Transactional
+    public void rappel(RappelEcheance r) {
+        LocalDate le = r.emisLe().atZone(clock.getZone()).toLocalDate();
+        String date = DATE.format(r.echeance()) + " (" + delaiRestant(ChronoUnit.DAYS.between(le, r.echeance())) + ")";
+        Rappel texte = switch (r.nature()) {
+            case DECLARATION_INITIALE -> new Rappel("Rappel : déclaration de patrimoine à déposer",
+                ("Votre déclaration de patrimoine initiale doit être déposée au plus tard le %s. Passé cette date, vous "
+                    + "serez en défaut de déclaration. Préparez-la et déposez-la depuis votre espace.").formatted(date),
+                "/declarations");
+            case DECLARATION_CESSATION -> new Rappel("Rappel : déclaration de cessation à déposer",
+                ("Votre déclaration de cessation de fonctions doit être déposée au plus tard le %s. Votre brouillon est "
+                    + "enregistré : complétez-le et déposez-le depuis votre espace.").formatted(date),
+                r.declarationId() == null ? "/declarations" : "/declarations/" + r.declarationId());
+            case REPONSE_OBSERVATION -> new Rappel("Rappel : observation en attente de réponse",
+                ("L'observation sur %s attend votre réponse au plus tard le %s. Sans réponse à cette date, vous serez "
+                    + "mis en demeure. Répondez depuis votre espace.").formatted(declaration(r), date),
+                "/espace-declarant");
+            case REGULARISATION -> new Rappel("Rappel : mise en demeure à régulariser",
+                ("La mise en demeure concernant %s doit être régularisée au plus tard le %s, en répondant à "
+                    + "l'observation. Passé cette date, le dossier peut être transmis au ministère public.")
+                    .formatted(declaration(r), date),
+                "/espace-declarant");
+        };
+        creer("rappel:" + r.reference(), r.destinataire(), TypeNotification.RAPPEL_ECHEANCE, texte.titre(),
+            texte.message(), texte.lien());
+    }
+
+    /** Texte d'un rappel : titre, message et page où agir. */
+    private record Rappel(String titre, String message, String lien) { }
+
+    private static String delaiRestant(long jours) {
+        if (jours <= 0) return "aujourd'hui";
+        if (jours == 1) return "demain";
+        return "dans " + jours + " jours";
+    }
+
+    private static String declaration(RappelEcheance r) {
+        return r.numeroDepot() == null ? "votre déclaration" : "votre déclaration n° " + r.numeroDepot();
     }
 
     /**

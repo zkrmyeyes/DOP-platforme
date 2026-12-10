@@ -71,6 +71,14 @@ public class Observation {
     @Column(name = "echeance_regularisation")
     private LocalDate echeanceRegularisation;    // S29 : date limite pour régulariser après la mise en demeure
 
+    // S37 : moment où le rappel avant l'échéance de réponse, puis celui avant l'échéance de régularisation, sont partis.
+    // Écrits seulement par les mises à jour conditionnelles d'ObservationRepository (un seul rappel de chaque sorte).
+    @Column(name = "rappel_reponse_le", insertable = false, updatable = false)
+    private Instant rappelReponseLe;
+
+    @Column(name = "rappel_regularisation_le", insertable = false, updatable = false)
+    private Instant rappelRegularisationLe;
+
     protected Observation() { }
 
     public Observation(Dossier dossier, String texte, String auteur, Instant emiseLe, int delaiJours, LocalDate echeance) {
@@ -111,4 +119,6 @@ public class Observation {
     public Boolean getHorsDelai() { return horsDelai; }
     public Instant getMiseEnDemeureLe() { return miseEnDemeureLe; }
     public LocalDate getEcheanceRegularisation() { return echeanceRegularisation; }
+    public Instant getRappelReponseLe() { return rappelReponseLe; }
+    public Instant getRappelRegularisationLe() { return rappelRegularisationLe; }
 }

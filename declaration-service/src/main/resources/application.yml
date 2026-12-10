@@ -35,6 +35,7 @@ dop:
   legal:
     age-majorite: 18              # S18 : un enfant déclaré doit être mineur
     delai-cessation-mois: 2       # S66 : dépôt dans les 2 mois suivant la cessation (défaut, modifiable : S73)
+    rappel-echeance-jours: 15     # S37 : rappel 15 jours avant l'échéance de cessation (défaut, modifiable : S73)
   parametres-legaux:
     chemin: /declarations/parametres-legaux   # S73 : GET (tout utilisateur connecté), PUT /{code} (ADMIN)
   # ===== AJOUTÉ (DODP-81) ===== S67/S39 : chaque accès aux déclarations est journalisé (qui, quoi, quand, IP)
@@ -43,3 +44,7 @@ dop:
   # ===== AJOUTÉ (DODP-84) ===== S70 : la liste validée est vérifiée auprès de assujettis-service avant chaque dépôt
   services:
     assujettis-url: ${ASSUJETTIS_URL:http://localhost:8082}
+  # ===== AJOUTÉ (DODP-47) ===== S37 : rappel des déclarations de cessation en brouillon avant leur échéance
+  declaration:
+    rappels:
+      cron: "0 0 8 * * *"        # chaque jour à 8 h (heure du Maroc) ; "-" les désactive
