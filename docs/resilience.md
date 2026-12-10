@@ -38,7 +38,7 @@ service reste sain et continue de répondre, ses événements attendent dans sa 
 
 | Panne | Ce qui continue | Ce que voit l'utilisateur | Retour à la normale |
 |---|---|---|---|
-| Un service s'arrête ou plante | tous les autres services et leurs routes | les routes du service arrêté répondent **503** avec `Retry-After: 10` (ou **502** si la connexion est coupée en pleine requête), en quelques millisecondes ; le frontend affiche « Le service est momentanément indisponible » | Docker relance un service planté ; les événements qui lui sont destinés l'attendent dans sa file RabbitMQ (durable) et sont traités à son retour |
+| Un service s'arrête ou plante | tous les autres services et leurs routes | les routes du service arrêté répondent **503** avec `Retry-After: 10` (ou **502** si la connexion est coupée en pleine requête) : tout de suite si la connexion est refusée, en 3 s au plus (délai de connexion) si le conteneur arrêté ne répond plus du tout ; le frontend affiche « Le service est momentanément indisponible » | Docker relance un service planté ; les événements qui lui sont destinés l'attendent dans sa file RabbitMQ (durable) et sont traités à son retour |
 | RabbitMQ s'arrête | tous les services, sains, et toute l'API | rien | les événements gardés dans les tables d'envoi partent au retour du broker, les consommateurs se reconnectent seuls |
 | PostgreSQL redémarre | gateway, frontend, broker | erreurs pendant le redémarrage pour les services à base de données | les services se reconnectent seuls (pool de connexions), sans redémarrer |
 | Redis s'arrête | toute l'API | réponses plus lentes de 0,5 s au plus | le rate limiting reprend au retour de Redis |
@@ -70,6 +70,20 @@ sont publiées dans le résumé du job.
 | Arrêt de Redis | `/declarations` répond (rate limiting suspendu) |
 | Redémarrage de la gateway | le frontend sert toujours ses pages, puis `/api` fonctionne de nouveau sans redémarrer nginx |
 | Fin | tous les conteneurs sont sains |
+
+### Résultat mesuré (CI, job DAST du 10/12/2026)
+
+Tous les scénarios passent. Mesures relevées par le script sur le runner GitHub Actions (15 conteneurs) :
+
+| Panne | Le reste de la plateforme | Retour à la normale |
+|---|---|---|
+| Crash (`kill -9`) de notification-service | `/declarations` répond ; ses routes répondent 503 | relancé par Docker (compteur de redémarrages 0 → 1), de nouveau joignable en **7 s** |
+| Arrêt d'audit-service | 3 consultations de `/declarations` sur 3 aboutissent ; `/audit/...` répond 503 avec `Retry-After` en **3,0 s** (délai de connexion : le conteneur arrêté ne répond plus) | les 3 entrées de journal gardées dans la file `dop.audit` arrivent au journal **8 s** après `docker start` (service indisponible 12 s au total depuis le redémarrage) ; aucune perdue |
+| Arrêt de RabbitMQ | 3 requêtes sur 3 répondent ; 3 événements gardés dans la table d'envoi de declaration-service ; tous les services restent sains pendant 35 s | table d'envoi vidée **6 s** après le redémarrage du broker, journal complet aussitôt |
+| Redémarrage de PostgreSQL | gateway et frontend servis | `/declarations` de nouveau servi dès que PostgreSQL est prêt, sans redémarrer declaration-service |
+| Arrêt de Redis | `/declarations` répond en **605 ms** (délai Redis de 500 ms, rate limiting suspendu) | rate limiting rétabli au retour de Redis |
+| Redémarrage de la gateway | le frontend sert toujours ses pages | `/api` de nouveau servi via le frontend en **6 s**, sans redémarrer nginx |
+| Fin | - | les 15 conteneurs sont sains ; l'étape suivante du job trouve un consommateur sur chaque file RabbitMQ et aucune lettre morte |
 
 En local, sur une stack démarrée (`docker compose up -d --wait`) :
 
