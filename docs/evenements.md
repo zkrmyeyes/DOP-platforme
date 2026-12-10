@@ -19,7 +19,8 @@ Plusieurs services doivent réagir à ce qui se passe ailleurs sans s'appeler di
 services ──(table d'envoi + relais)──▶ échange topic "dop.evenements"
                                          ├─ "audit.#"             ──▶ file "dop.audit"               ──▶ audit-service
                                          ├─ "declaration.soumise" ──▶ file "dop.document.recepisses" ──▶ document-service (S24)
-                                         └─ (S25, S38 : files de workflow et notification à venir)
+                                         ├─ "declaration.soumise" ──▶ file "dop.workflow.dossiers"   ──▶ workflow-service (S25)
+                                         └─ (S38, S71 : file de notification à venir)
 messages refusés ──▶ échange "dop.evenements.dlx" ──▶ files "<file>.dlq" (à examiner)
 ```
 
@@ -29,6 +30,7 @@ messages refusés ──▶ échange "dop.evenements.dlx" ──▶ files "<file
 |---|---|---|---|
 | `audit.<service>` | services avec journal des accès | `dop.audit` (`dop.audit.dlq`) | audit-service |
 | `declaration.soumise` | declaration-service, au dépôt (S19) | `dop.document.recepisses` (`.dlq`) | document-service : récépissé signé (S24) |
+| `declaration.soumise` | declaration-service, au dépôt (S19) | `dop.workflow.dossiers` (`.dlq`) | workflow-service : dossier de suivi affecté au ressort (S25) |
 - Le broker n'est joignable que sur le réseau interne `dop-net` : aucun port n'est publié. Ses identifiants viennent de `.env` (`RABBITMQ_USER`, `RABBITMQ_PASSWORD`), et la CI en tire de nouveaux au hasard à chaque exécution.
 
 ## Envoi fiable : table d'envoi (outbox) et relais
@@ -74,7 +76,9 @@ Dans chaque service métier, le filtre `JournalAccesFilter` de `dop-commons` enr
  "categorieAssujetti": "FONCTIONNAIRE_ETAT", "ressort": "CRC_RABAT"}
 ```
 
-Aucun contenu métier (biens, revenus, bénéficiaires) : seulement les références du dépôt, la catégorie de l'agent (S69) et la juridiction compétente (`ressort`, S25), lues sur sa liste validée (S70). Un message invalide part en DLQ ; un message reçu deux fois est sans effet (un seul récépissé par dépôt).
+Aucun contenu métier (biens, revenus, bénéficiaires) : seulement les références du dépôt, la catégorie de l'agent (S69) et la juridiction compétente (`ressort`, S25), lues sur sa liste validée (S70). Un message invalide part en DLQ ; un message reçu deux fois est sans effet (un seul récépissé et un seul dossier de suivi par dépôt). Pour workflow-service, un `ressort` absent ou inconnu rend le message invalide : le dossier ne serait affecté à aucune juridiction.
+
+Les consommateurs lisent les annonces avec `LecteurAnnonces` (dop-commons) : JSON vers record, contrôle des contraintes, refus sans remise en file (donc DLQ) si l'annonce est illisible ou invalide.
 
 ## Contrat JSON d'une entrée de journal (clé `audit.<service>`)
 

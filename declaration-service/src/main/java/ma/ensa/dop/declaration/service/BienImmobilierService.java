@@ -44,7 +44,11 @@ public class BienImmobilierService {
     /** Lecture autorisée même après soumission (seule la modification est verrouillée). */
     @Transactional(readOnly = true)
     public List<BienImmobilierResponse> lister(String email, Long declarationId) {
-        Declaration d = declarationDeLAgent(email, declarationId);
+        return section(declarationDeLAgent(email, declarationId));
+    }
+
+    /** Section "biens immobiliers" d'une déclaration dont l'accès a déjà été contrôlé (déclarant ou magistrat, S26). */
+    List<BienImmobilierResponse> section(Declaration d) {
         return biens.findByDeclarationIdOrderByIdAsc(d.getId()).stream().map(BienImmobilierResponse::from).toList();
     }
 
