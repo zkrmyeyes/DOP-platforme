@@ -9,6 +9,10 @@ RUN npm run build
 
 # Étape 2 : service des fichiers par nginx, sans droits root
 FROM nginxinc/nginx-unprivileged:stable-alpine
+USER root
+RUN apk del nginx-module-geoip nginx-module-image-filter nginx-module-njs nginx-module-xslt \
+ && apk add --no-cache --upgrade nginx \
+ && apk upgrade --no-cache
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist /usr/share/nginx/html
 USER 101

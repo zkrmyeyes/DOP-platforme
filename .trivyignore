@@ -1,0 +1,10 @@
+# ACCEPTATION DE RISQUE TEMPORAIRE (voir docs/securite.md)
+# Spring Framework 6.2.19 (spring-webmvc / spring-webflux) : correctifs open source
+# uniquement en 7.0.x (Spring Boot 4). Ces vulnerabilites ne sont PAS corrigees.
+# Projet academique, donnees synthetiques, non expose a Internet.
+# exp: = date de fin : apres cette date, Trivy signale de nouveau la CVE et la CI redevient rouge.
+# Migration prevue : ticket DODP-NN (a creer dans Jira).
+
+CVE-2026-47884 exp:2027-03-31
+CVE-2026-47890 exp:2027-03-31
+CVE-2026-47892 exp:2027-03-31

@@ -19,3 +19,9 @@ node_modules/
 credentials.json
 application-local.yml
 application-secrets.yml
+
+# Diagnostics et builds : ne se versionnent pas
+reports/
+target/
+dependency-tree*.txt
+dependency-trees*.txt
