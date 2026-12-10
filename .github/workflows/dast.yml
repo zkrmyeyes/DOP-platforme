@@ -69,13 +69,25 @@ jobs:
           (cd /tmp/dbs && sudo ./docker-bench-security.sh -c container_runtime,docker_security_operations -l "$GITHUB_WORKSPACE/docker-bench.log") || true
 
       # ---- Test d'integration ----
-      - name: Smoke test (routage, JWT, 401, ports, journal d'audit, rate limiting)
+      - name: Smoke test (routage, JWT, 401, ports, journal d'audit, pieces, recepisse, rate limiting)
         run: |
           # Compte admin de test (valeurs de .env.example) : lecture du journal d'audit (S67)
           DOP_ADMIN_EMAIL="$(grep '^DOP_ADMIN_EMAIL=' .env | cut -d= -f2-)"
           DOP_ADMIN_PASSWORD="$(grep '^DOP_ADMIN_PASSWORD=' .env | cut -d= -f2-)"
           export DOP_ADMIN_EMAIL DOP_ADMIN_PASSWORD
           ./scripts/smoke-test.sh http://localhost:8080
+
+      - name: Evenements RabbitMQ - consommateurs presents, aucune lettre morte
+        run: |
+          docker compose exec -T rabbitmq rabbitmqctl -q list_queues name messages consumers | tee /tmp/files.txt
+          bad=0
+          for f in dop.audit dop.document.recepisses; do
+            awk -v f="$f" '$1 == f && $3 >= 1 {ok = 1} END {exit !ok}' /tmp/files.txt \
+              || { echo "::error::aucun consommateur sur la file $f"; bad=1; }
+          done
+          awk '$1 ~ /\.dlq$/ && $2 != 0 {print "::error::" $1 " : " $2 " message(s) en echec"; ko = 1} END {exit ko}' \
+            /tmp/files.txt || bad=1
+          exit $bad
 
       # ---- DAST ----
       - name: Relever le rate limiting pour que ZAP ne soit pas bride

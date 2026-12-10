@@ -75,6 +75,10 @@ services:
       SERVER_PORT: 8084
       JWT_SECRET: "${JWT_SECRET:?JWT_SECRET manquant, copier .env.example vers .env}"
       DOCUMENT_ENCRYPTION_KEY: "${DOCUMENT_ENCRYPTION_KEY:?DOCUMENT_ENCRYPTION_KEY manquante (32 octets Base64), copier .env.example vers .env}"
+      # S24 (optionnel) : certificat stable de signature des récépissés (scripts/generer-certificat-recepisse.sh).
+      # Vides : certificat auto-signé éphémère généré au démarrage (démonstrateur).
+      RECEPISSE_KEYSTORE_BASE64: "${RECEPISSE_KEYSTORE_BASE64:-}"
+      RECEPISSE_KEYSTORE_PASSWORD: "${RECEPISSE_KEYSTORE_PASSWORD:-}"
       DECLARATION_URL: http://declaration-service:8083
       <<: *rabbitmq-client
 

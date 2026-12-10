@@ -9,4 +9,4 @@ import java.time.Instant;
  * Ne contient aucun contenu métier de la déclaration (identifiants techniques uniquement).
  */
 public record DeclarationSoumiseEvent(Long declarationId, String numeroDepot, String declarantEmail,
-                                      String type, Instant soumiseLe) {}
+                                      String type, Integer anneeReference, Instant soumiseLe) {}

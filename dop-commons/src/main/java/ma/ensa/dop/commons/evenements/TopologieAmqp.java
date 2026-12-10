@@ -4,6 +4,8 @@ package ma.ensa.dop.commons.evenements;
  * S62 - Noms partagés de la topologie RabbitMQ (contrat entre services, documenté dans docs/evenements.md).
  * Un échange "topic" unique reçoit tous les événements ; chaque consommateur lie sa propre file.
  * Les messages refusés par un consommateur partent dans une file de lettres mortes (DLQ) à examiner.
+ * Toutes les files sont déclarées par chaque service qui dépend de dop-commons (émetteurs compris) :
+ * un message n'est jamais perdu parce que son consommateur démarre après l'émetteur.
  * ATTENTION : audit-service déclare les mêmes files avec les mêmes arguments ; les garder identiques.
  */
 public final class TopologieAmqp {
@@ -14,6 +16,13 @@ public final class TopologieAmqp {
     public static final String FILE_AUDIT = "dop.audit";
     public static final String FILE_AUDIT_DLQ = "dop.audit.dlq";
     public static final String MOTIF_AUDIT = "audit.#";
+
+    /** S24/S25/S38 - Déclaration déposée (publiée par declaration-service via sa table d'envoi). */
+    public static final String CLE_DECLARATION_SOUMISE = "declaration.soumise";
+
+    /** S24 - document-service génère le récépissé signé de chaque déclaration déposée. */
+    public static final String FILE_RECEPISSES = "dop.document.recepisses";
+    public static final String FILE_RECEPISSES_DLQ = "dop.document.recepisses.dlq";
 
     private TopologieAmqp() { }
 
