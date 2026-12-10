@@ -93,6 +93,17 @@
 </dependencyManagement>
 
     <build>
+        <pluginManagement>
+            <plugins>
+                <!-- Version figee : sans elle, "mvn ...:sonar" interroge Maven Central a chaque analyse (erreurs 429).
+                     Dependabot (ecosysteme maven) propose les mises a jour. -->
+                <plugin>
+                    <groupId>org.sonarsource.scanner.maven</groupId>
+                    <artifactId>sonar-maven-plugin</artifactId>
+                    <version>5.9.0.7382</version>
+                </plugin>
+            </plugins>
+        </pluginManagement>
         <plugins>
             <!-- Couverture de tests envoyee a SonarCloud (NF-07) -->
             <plugin>
