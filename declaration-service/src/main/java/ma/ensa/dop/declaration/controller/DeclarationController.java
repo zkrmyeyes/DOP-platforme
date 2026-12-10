@@ -4,7 +4,9 @@ import jakarta.validation.Valid;
 import ma.ensa.dop.declaration.dto.CreateDeclarationRequest;
 import ma.ensa.dop.declaration.dto.DeclarationResponse;
 import ma.ensa.dop.declaration.dto.UpdateBrouillonRequest;
+import ma.ensa.dop.declaration.dto.SoumissionRequest;
 import ma.ensa.dop.declaration.service.DeclarationService;
+import ma.ensa.dop.declaration.service.SoumissionService;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
@@ -18,8 +20,11 @@ import java.util.List;
 @PreAuthorize("hasRole('DECLARANT')")
 public class DeclarationController {
     private final DeclarationService service;
+    private final SoumissionService soumission;
 
-    public DeclarationController(DeclarationService service) { this.service = service; }
+    public DeclarationController(DeclarationService service, SoumissionService soumission) {
+        this.service = service; this.soumission = soumission;
+    }
 
     // auth.getName() = "sub" du JWT = e-mail du compte (voir JwtService dans auth-service)
 
@@ -44,5 +49,12 @@ public class DeclarationController {
                                                     @Valid @RequestBody UpdateBrouillonRequest req,
                                                     Authentication auth) {
         return service.sauvegarder(auth.getName(), id, req);
+    }
+
+    /** S19 - Dépôt officiel : vérifie la complétude, passe au statut SOUMISE et attribue un numéro de dépôt. */
+    @PostMapping("/{id}/soumission")
+    public DeclarationResponse soumettre(@PathVariable Long id, @Valid @RequestBody SoumissionRequest req,
+                                         Authentication auth) {
+        return soumission.soumettre(auth.getName(), id, req);
     }
 }

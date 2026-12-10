@@ -18,4 +18,7 @@ public interface DeclarationRepository extends JpaRepository<Declaration, Long> 
     /** Règle : un seul brouillon ouvert par type et par agent. */
     Optional<Declaration> findFirstByDeclarantEmailAndTypeAndStatut(
         String declarantEmail, TypeDeclaration type, StatutDeclaration statut);
+
+    /** S20 : une déclaration initiale a-t-elle déjà été déposée par cet agent ? */
+    boolean existsByDeclarantEmailAndTypeAndStatut(String declarantEmail, TypeDeclaration type, StatutDeclaration statut);
 }

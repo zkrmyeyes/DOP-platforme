@@ -41,6 +41,12 @@ public class Declaration {
     @Version
     private Long version;                       // verrou optimiste : détecte deux onglets qui s'écrasent
 
+    @Column(name = "soumise_le")
+    private Instant soumiseLe;                  // S19 : date et heure de dépôt
+
+    @Column(name = "numero_depot", unique = true, length = 30)
+    private String numeroDepot;                 // S19 : numéro unique de dépôt (repris sur le récépissé, S24)
+
     protected Declaration() {}                  // exigé par JPA
 
     public Declaration(String declarantEmail, TypeDeclaration type, Instant maintenant) {
@@ -58,10 +64,17 @@ public class Declaration {
         this.updatedAt = maintenant;
     }
 
-    /** Préparation de S19 (soumission) : une fois soumise, la déclaration n'est plus modifiable. */
+    /**
+     * S19/S20 - Dépôt officiel : la déclaration passe à SOUMISE et devient définitivement non modifiable.
+     * Le numéro de dépôt est unique ("DOP-2026-000042") car construit à partir de l'identifiant.
+     */
     public void soumettre(Instant maintenant) {
+        if (!estBrouillon()) throw new IllegalStateException("Déclaration déjà soumise");
         this.statut = StatutDeclaration.SOUMISE;
+        this.soumiseLe = maintenant;
         this.updatedAt = maintenant;
+        int annee = java.time.LocalDate.ofInstant(maintenant, java.time.ZoneId.of("Africa/Casablanca")).getYear();
+        this.numeroDepot = "DOP-%d-%06d".formatted(annee, id);
     }
 
     public boolean estBrouillon() { return statut == StatutDeclaration.BROUILLON; }
@@ -75,4 +88,6 @@ public class Declaration {
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
     public Long getVersion() { return version; }
+    public Instant getSoumiseLe() { return soumiseLe; }
+    public String getNumeroDepot() { return numeroDepot; }
 }
