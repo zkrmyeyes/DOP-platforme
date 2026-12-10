@@ -38,6 +38,20 @@ class AuditHasherTest {
     }
 
     @Test
+    void le_contexte_de_l_acces_est_scelle_dans_l_empreinte() {
+        Contexte c = new Contexte("declaration-service", "DECLARANT", "203.0.113.7", "200", "id-1");
+        String base = AuditHasher.hash(1, T, "alice", "CONSULTATION", "/declarations/1", "x", PREV, c);
+        assertNotEquals(base, AuditHasher.hash(1, T, "alice", "CONSULTATION", "/declarations/1", "x", PREV,
+            new Contexte("declaration-service", "DECLARANT", "198.51.100.1", "200", "id-1")));
+        assertNotEquals(base, AuditHasher.hash(1, T, "alice", "CONSULTATION", "/declarations/1", "x", PREV,
+            new Contexte("declaration-service", "ADMIN", "203.0.113.7", "200", "id-1")));
+        assertNotEquals(base, AuditHasher.hash(1, T, "alice", "CONSULTATION", "/declarations/1", "x", PREV,
+            new Contexte("declaration-service", "DECLARANT", "203.0.113.7", "403", "id-1")));
+        assertEquals(h(1, "alice", "A", "r", "d", PREV),
+            AuditHasher.hash(1, T, "alice", "A", "r", "d", PREV, Contexte.AUCUN));
+    }
+
+    @Test
     void la_frontiere_entre_champs_est_non_ambigue() {
         assertNotEquals(h(1, "ab", "c", "r", "d", PREV), h(1, "a", "bc", "r", "d", PREV));
     }

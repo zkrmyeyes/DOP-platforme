@@ -19,6 +19,12 @@ x-java-service: &java-service
     retries: 10
     start_period: 180s   # 10 JVM Spring demarrent ensemble apres un build : ~185 s observes
 
+# S62 - Connexion des services au broker (journal d'audit, evenements). Identifiants dans .env, jamais en dur.
+x-rabbitmq-client: &rabbitmq-client
+  SPRING_RABBITMQ_HOST: rabbitmq
+  SPRING_RABBITMQ_USERNAME: "${RABBITMQ_USER:?RABBITMQ_USER manquant, voir .env.example}"
+  SPRING_RABBITMQ_PASSWORD: "${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD manquant, voir .env.example}"
+
 services:
   auth-service:
     <<: *java-service
@@ -56,6 +62,7 @@ services:
       SERVER_PORT: 8083
       JWT_SECRET: "${JWT_SECRET:?JWT_SECRET manquant, copier .env.example vers .env}"
       DECLARATION_ENCRYPTION_KEY: "${DECLARATION_ENCRYPTION_KEY:?DECLARATION_ENCRYPTION_KEY manquante (32 octets Base64), copier .env.example vers .env}"
+      <<: *rabbitmq-client
 
   document-service:
     <<: *java-service
@@ -107,6 +114,7 @@ services:
     environment:
       SERVER_PORT: 8088
       JWT_SECRET: "${JWT_SECRET:?JWT_SECRET manquant, copier .env.example vers .env}"
+      <<: *rabbitmq-client
 
   reporting-service:
     <<: *java-service
@@ -131,6 +139,26 @@ services:
       timeout: 5s
       retries: 10
       start_period: 15s
+
+  # S62 - Broker de messages (choix documente dans docs/evenements.md). Joignable uniquement sur dop-net.
+  # Les services publient via une table d'envoi : si le broker s'arrete, rien n'est perdu (S58).
+  rabbitmq:
+    image: rabbitmq:4.4-alpine
+    container_name: dop-rabbitmq
+    user: rabbitmq
+    restart: unless-stopped
+    networks: [dop-net]
+    environment:
+      RABBITMQ_DEFAULT_USER: "${RABBITMQ_USER:?RABBITMQ_USER manquant, voir .env.example}"
+      RABBITMQ_DEFAULT_PASS: "${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD manquant, voir .env.example}"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
 
   redis:
     image: redis:7-alpine
@@ -214,3 +242,5 @@ services:
 networks:
   dop-net:
     name: dop-net
+volumes:
+  rabbitmq-data:
