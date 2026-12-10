@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import {
+  reinitialiserMotDePasseCompte,
   changerRessortCompte,
   changerRoleCompte,
   changerStatutCompte,
@@ -25,6 +26,7 @@ type Action =
   | { type: 'modifier'; compte: UserResponse }
   | { type: 'statut'; compte: UserResponse }
   | { type: 'mfa'; compte: UserResponse }
+  | { type: 'motdepasse'; compte: UserResponse }
 
 export function GestionComptes({ moi }: { moi: string | null }) {
   const [version, setVersion] = useState(0)
@@ -60,6 +62,9 @@ export function GestionComptes({ moi }: { moi: string | null }) {
         <ConfirmerStatut compte={action.compte} onClose={() => setAction(null)} onFait={termine} />
       )}
       {action?.type === 'mfa' && <ConfirmerMfa compte={action.compte} onClose={() => setAction(null)} onFait={termine} />}
+      {action?.type === 'motdepasse' && (
+        <ReinitialiserMotDePasse compte={action.compte} onClose={() => setAction(null)} onFait={termine} />
+      )}
     </>
   )
 }
@@ -147,6 +152,13 @@ function ListeComptes({ liste, moi, onAction }: { liste: UserResponse[]; moi: st
                           aria-label={`${c.actif === false ? 'Réactiver' : 'Désactiver'} ${c.email}`}
                         >
                           {c.actif === false ? 'Réactiver' : 'Désactiver'}
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          onClick={() => onAction({ type: 'motdepasse', compte: c })}
+                          aria-label={`Réinitialiser le mot de passe de ${c.email}`}
+                        >
+                          Réinitialiser le mot de passe
                         </Button>
                         {c.mfaActif && (
                           <Button
@@ -322,6 +334,59 @@ function ConfirmerMfa({ compte, onClose, onFait }: DialogueProps) {
         À utiliser si {compte.email} a perdu son appareil. Vérifiez son identité avant de confirmer : à sa prochaine
         connexion, il devra enregistrer un nouvel appareil.
       </p>
+    </Modal>
+  )
+}
+
+// S68 : nouveau mot de passe provisoire, affiché une fois dans la fenêtre, valable 72 heures.
+function ReinitialiserMotDePasse({ compte, onClose, onFait }: DialogueProps) {
+  const { envoi, erreur, executer } = useEnvoi()
+  const [provisoire, setProvisoire] = useState<string | null>(null)
+  const fermer = () => (provisoire ? onFait(`Mot de passe de ${compte.email} réinitialisé.`) : onClose())
+  return (
+    <Modal
+      open
+      onClose={fermer}
+      title="Réinitialiser le mot de passe"
+      footer={
+        provisoire ? (
+          <Button onClick={fermer}>J'ai transmis le mot de passe</Button>
+        ) : (
+          <>
+            <Button variant="secondary" onClick={onClose} disabled={envoi}>
+              Annuler
+            </Button>
+            <Button
+              onClick={() =>
+                void executer(async () => {
+                  setProvisoire((await reinitialiserMotDePasseCompte(compte.id)).motDePasseProvisoire)
+                })
+              }
+              disabled={envoi}
+            >
+              Générer un mot de passe provisoire
+            </Button>
+          </>
+        )
+      }
+    >
+      {erreur && <Alert tone="danger">{erreur}</Alert>}
+      {provisoire ? (
+        <Alert tone="success" title={`Nouveau mot de passe provisoire pour ${compte.email}`}>
+          <p>
+            <code className="dop-secret">{provisoire}</code>
+          </p>
+          <p>
+            Transmettez-le par un canal sûr. Il ne sera plus affiché et expire dans 72 heures ; l'utilisateur choisira
+            son propre mot de passe à la connexion.
+          </p>
+        </Alert>
+      ) : (
+        <p>
+          L'ancien mot de passe de {compte.email} cessera de fonctionner immédiatement. Vérifiez l'identité de la
+          personne avant de confirmer. Sa double authentification est conservée.
+        </p>
+      )}
     </Modal>
   )
 }

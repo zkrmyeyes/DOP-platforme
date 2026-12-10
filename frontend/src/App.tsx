@@ -78,6 +78,8 @@ const routes = [
           },
           { path: 'connexion', lazy: page(() => import('./pages/Login')) },
           { path: 'inscription', lazy: page(() => import('./pages/Register')) },
+          { path: 'mot-de-passe-oublie', lazy: page(() => import('./pages/MotDePasseOublie')) },
+          { path: 'reinitialisation', lazy: page(() => import('./pages/Reinitialisation')) },
           { path: 'aide', lazy: page(() => import('./pages/Aide')) },
           { path: 'mentions-legales', lazy: page(() => import('./pages/Mentions')) },
           { path: 'confidentialite', lazy: page(() => import('./pages/Confidentialite')) },
