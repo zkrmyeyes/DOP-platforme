@@ -105,7 +105,7 @@ Activation forcée à la première connexion :
 2. `POST /auth/mfa/enrolement/activation` `{ "mfaToken": "<jeton d'enrôlement>", "code": "123456" }` : le premier code valide active le MFA et **termine la connexion** (jeton d'accès). Ensuite, chaque connexion passe par le défi MFA.
 
 Garde-fous :
-- Les jetons intermédiaires (défi MFA et enrôlement, claim `purpose`) ne donnent accès à **aucun** service : auth-service, declaration-service, document-service et audit-service les refusent (401). Un jeton d'enrôlement ne sert pas au défi MFA, et inversement.
+- Les jetons intermédiaires (défi MFA et enrôlement, claim `purpose`) ne donnent accès à **aucun** service : auth-service, declaration-service, assujettis-service, document-service et audit-service les refusent (401). Un jeton d'enrôlement ne sert pas au défi MFA, et inversement.
 - Le mot de passe seul en HTTP Basic est refusé pour ces rôles, même avant l'enrôlement.
 - `POST /auth/mfa/disable` est refusé (409) pour ces rôles. Après activation, le jeton d'enrôlement ne permet plus ni nouveau secret ni nouvelle activation (409).
 - Appareil perdu : un administrateur appelle `DELETE /auth/users/{id}/mfa` (204). L'utilisateur se réenrôle à sa connexion suivante. Un administrateur ne peut pas réinitialiser son propre MFA (409) : un jeton d'administrateur volé ne suffit pas à retirer le second facteur de ce compte.
