@@ -16,7 +16,28 @@ L'interface est pour l'instant un ensemble de **maquettes** (données fictives, 
 npm install      # installe les dépendances (npm ci pour une installation reproductible)
 npm run dev      # serveur de développement sur http://localhost:5173
 npm run build    # vérification TypeScript puis build de production dans dist/
+npm run lint     # ESLint : règles TypeScript, hooks React, accessibilité du JSX (aucun avertissement toléré)
+npm test         # Vitest + Testing Library (composants, design system, client API)
+npm audit --audit-level=high   # vulnérabilités HIGH ou CRITICAL des dépendances
 ```
+
+### Qualité en CI (S84)
+
+Le workflow `frontend.yml` exécute, à chaque push ou PR qui touche `frontend/` : `npm run lint`, `npm test`,
+`npm run build` puis `npm audit --audit-level=high`. Une erreur ESLint, un test en échec, une erreur de types ou une
+vulnérabilité HIGH ou CRITICAL fait échouer la CI.
+
+- ESLint (`eslint.config.js`) : `@eslint/js` et `typescript-eslint` (recommandés), `eslint-plugin-react-hooks`
+  (règles des hooks et du compilateur React), `eslint-plugin-jsx-a11y-x` (accessibilité du JSX, version de
+  `eslint-plugin-jsx-a11y` maintenue par eslint-community pour ESLint 10). Une exception se justifie sur la ligne
+  (`eslint-disable-next-line règle -- raison`) ; une exception devenue inutile est elle-même une erreur.
+- TypeScript : `tsc` est TypeScript 7 (paquet `@typescript/native`). typescript-eslint a encore besoin de l'API
+  JavaScript de TypeScript 6 : le paquet `typescript` pointe donc vers `@typescript/typescript6`, comme le recommande
+  l'annonce de TypeScript 7. Les deux alias pourront fusionner quand typescript-eslint gérera TypeScript 7.
+- Tests : `src/design-system/designSystem.test.tsx` (boutons, champs et erreurs reliés, alertes, modale, fil
+  d'Ariane, lien d'évitement, menu d'accessibilité, cookies), `src/api/client.test.ts` (jeton, en-têtes, délai,
+  traduction des erreurs HTTP en messages français), plus les tests des pages. Assertions DOM :
+  `@testing-library/jest-dom`.
 
 ## Pages (maquettes)
 

@@ -24,7 +24,7 @@ export function ImportListe({ onImporte }: { onImporte: (r: ImportResultResponse
   const [envoi, setEnvoi] = useState(false)
 
   function telechargerModele() {
-    const contenu = `﻿${COLONNES_CSV.join(';')}\n${EXEMPLE}\n`
+    const contenu = `\uFEFF${COLONNES_CSV.join(';')}\n${EXEMPLE}\n`
     enregistrerFichier(new Blob([contenu], { type: 'text/csv;charset=utf-8' }), 'modele-assujettis.csv')
   }
 
