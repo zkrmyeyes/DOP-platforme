@@ -155,8 +155,11 @@ class RappelsEcheanceFlowTests {
         });
         mvc.perform(get("/dossiers/" + sara[0]).with(juge())).andExpect(jsonPath("$.statut").value("OBSERVATION_EMISE"));
 
-        // Une seule fois, jusqu'au dernier jour du délai.
+        // Une seule fois, jusqu'au dernier jour du délai (tâche planifiée du lendemain comprise).
         assertThat(rappels.envoyerRappels()).isZero();
+        le(LocalDate.of(2027, 1, 25), 8);
+        rappels.rappelsPlanifies();
+        assertThat(rappelsEnvoyes("destinataire")).containsExactly("sara@test.ma");
         le(ECHEANCE, 8);
         assertThat(rappels.envoyerRappels()).isZero();
 
@@ -185,6 +188,15 @@ class RappelsEcheanceFlowTests {
         assertThat(JsonPath.<String>read(rappel, "$.destinataire")).isEqualTo("sara@test.ma");
         assertThat(JsonPath.<String>read(rappel, "$.echeance")).isEqualTo(LIMITE_REGULARISATION.toString());
         assertThat(JsonPath.<String>read(rappel, "$.numeroDepot")).isEqualTo("DOP-2026-000043");
+        assertThat(observations.findById(sara[1]).orElseThrow().getRappelRegularisationLe())
+            .isEqualTo(LocalDate.of(2027, 3, 26).atTime(8, 0).atZone(HorlogeReglable.MAROC).toInstant());
+        assertThat(annonces("audit.workflow-service").stream()
+            .filter(c -> JsonPath.<String>read(c, "$.action").equals("RAPPEL_ECHEANCE")).toList())
+            .singleElement().satisfies(c -> {
+                assertThat(JsonPath.<String>read(c, "$.resource")).isEqualTo("/dossiers/" + sara[0]);
+                assertThat(JsonPath.<String>read(c, "$.details")).isEqualTo(
+                    "regularisation, observation=" + sara[1] + ", echeance=" + LIMITE_REGULARISATION);
+            });
         mvc.perform(get("/dossiers/" + sara[0]).with(juge())).andExpect(jsonPath("$.statut").value("MISE_EN_DEMEURE"));
 
         assertThat(rappels.envoyerRappels()).isZero();

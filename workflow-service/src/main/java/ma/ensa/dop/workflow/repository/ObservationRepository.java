@@ -56,18 +56,27 @@ public interface ObservationRepository extends JpaRepository<Observation, Long> 
     List<Long> idsRegularisationsARappeler(@Param("debut") LocalDate debut, @Param("fin") LocalDate fin,
                                            @Param("statut") StatutDossier statut);
 
-    /** S37 - Note le rappel de réponse s'il n'est pas déjà parti ; 1 si le rappel est à envoyer, 0 sinon. */
+    /**
+     * S37 - Note le rappel de réponse si l'observation attend toujours sa réponse (ni réponse, ni mise en demeure), si
+     * son dossier a toujours ce statut et si le rappel n'est pas déjà parti ; 1 si le rappel est à envoyer, 0 sinon.
+     */
     @Modifying
     @Query("""
         update Observation o set o.rappelReponseLe = :le
-        where o.id = :id and o.repondueLe is null and o.miseEnDemeureLe is null and o.rappelReponseLe is null""")
-    int noterRappelReponse(@Param("id") Long id, @Param("le") Instant le);
+        where o.id = :id and o.repondueLe is null and o.miseEnDemeureLe is null and o.rappelReponseLe is null
+          and o.dossier.id in (select d.id from Dossier d where d.statut = :statut)""")
+    int noterRappelReponse(@Param("id") Long id, @Param("le") Instant le, @Param("statut") StatutDossier statut);
 
-    /** S37 - Note le rappel de régularisation s'il n'est pas déjà parti ; 1 si le rappel est à envoyer, 0 sinon. */
+    /**
+     * S37 - Note le rappel de régularisation si la mise en demeure n'est toujours pas régularisée, si son dossier a
+     * toujours ce statut et si le rappel n'est pas déjà parti ; 1 si le rappel est à envoyer, 0 sinon.
+     */
     @Modifying
     @Query("""
         update Observation o set o.rappelRegularisationLe = :le
         where o.id = :id and o.repondueLe is null and o.miseEnDemeureLe is not null
-          and o.rappelRegularisationLe is null""")
-    int noterRappelRegularisation(@Param("id") Long id, @Param("le") Instant le);
+          and o.rappelRegularisationLe is null
+          and o.dossier.id in (select d.id from Dossier d where d.statut = :statut)""")
+    int noterRappelRegularisation(@Param("id") Long id, @Param("le") Instant le,
+                                  @Param("statut") StatutDossier statut);
 }

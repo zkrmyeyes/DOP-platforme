@@ -96,9 +96,6 @@ public class Assujetti {
         this.categorieModifieePar = par;
     }
 
-    /** S37 - Aucun rappel n'est encore parti pour l'échéance actuelle (fiche nouvelle ou échéance recalculée). */
-    public boolean rappelAEnvoyer() { return echeanceDeclaration != null && !echeanceDeclaration.equals(rappelEcheance); }
-
     public Long getId() { return id; }
     public Categorie getCategorie() { return categorie; }
     public Ressort getRessort() { return ressort; }

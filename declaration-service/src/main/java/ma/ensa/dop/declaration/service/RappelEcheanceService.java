@@ -1,9 +1,8 @@
 package ma.ensa.dop.declaration.service;
 
+import ma.ensa.dop.commons.evenements.EnvoiRappels;
 import ma.ensa.dop.commons.evenements.PublicateurEvenements;
 import ma.ensa.dop.commons.evenements.RappelEcheance;
-import ma.ensa.dop.commons.evenements.TopologieAmqp;
-import ma.ensa.dop.commons.journal.MessageAudit;
 import ma.ensa.dop.commons.parametres.ParametresLegaux;
 import ma.ensa.dop.declaration.config.ParametresLegauxConfig;
 import ma.ensa.dop.declaration.entity.Declaration;
@@ -16,10 +15,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
-import java.time.Instant;
 import java.time.LocalDate;
 
 /**
@@ -33,59 +30,43 @@ import java.time.LocalDate;
  */
 @Service
 public class RappelEcheanceService {
-    static final String ACTION = "RAPPEL_ECHEANCE";
     private static final Logger log = LoggerFactory.getLogger(RappelEcheanceService.class);
 
     private final DeclarationRepository declarations;
-    private final PublicateurEvenements publicateur;
     private final ParametresLegaux parametres;
-    private final TransactionTemplate transactions;
-    private final Clock clock;
-    private final String service;
+    private final EnvoiRappels envoi;
 
     public RappelEcheanceService(DeclarationRepository declarations, PublicateurEvenements publicateur,
                                  ParametresLegaux parametres, PlatformTransactionManager transactions, Clock clock,
                                  @Value("${spring.application.name:declaration-service}") String service) {
         this.declarations = declarations;
-        this.publicateur = publicateur;
         this.parametres = parametres;
-        this.transactions = new TransactionTemplate(transactions);
-        this.clock = clock;
-        this.service = service;
+        this.envoi = new EnvoiRappels(publicateur, transactions, clock, service);
     }
 
     /** Déclenchement planifié ("-" désactive la tâche, comme dans les tests). */
     @Scheduled(cron = "${dop.declaration.rappels.cron:0 0 8 * * *}", zone = "Africa/Casablanca")
     public void rappelsPlanifies() {
-        int n = envoyerRappels();
-        log.info("Rappels avant échéance de cessation : {} déclarant(s) prévenu(s)", n);
+        log.info("Rappels avant échéance de cessation : {} déclarant(s) prévenu(s)", envoyerRappels());
     }
 
     /** Prévient les déclarants dont l'échéance de cessation approche ; renvoie le nombre de rappels envoyés. */
     public int envoyerRappels() {
-        LocalDate aujourdhui = LocalDate.now(clock);
-        LocalDate limite = aujourdhui.plusDays(parametres.valeur(ParametresLegauxConfig.DELAI_RAPPEL_ECHEANCE));
-        int envoyes = 0;
-        for (Long id : declarations.idsARappeler(TypeDeclaration.CESSATION, StatutDeclaration.BROUILLON, aujourdhui, limite)) {
-            if (Boolean.TRUE.equals(transactions.execute(statut -> rappeler(id, aujourdhui, limite)))) envoyes++;
-        }
-        return envoyes;
+        EnvoiRappels.Fenetre fenetre = envoi.fenetre(parametres.valeur(ParametresLegauxConfig.DELAI_RAPPEL_ECHEANCE));
+        return envoi.pourChacun(declarations.idsARappeler(TypeDeclaration.CESSATION, StatutDeclaration.BROUILLON,
+            fenetre.debut(), fenetre.fin()), id -> rappeler(id, fenetre));
     }
 
-    private boolean rappeler(Long id, LocalDate aujourdhui, LocalDate limite) {
-        // Revérifié dans la transaction : le brouillon a pu être déposé ou sa date corrigée depuis la recherche.
-        Declaration d = declarations.findById(id).orElse(null);
-        if (d == null || !d.estBrouillon() || d.getType() != TypeDeclaration.CESSATION) return false;
+    private boolean rappeler(long id, EnvoiRappels.Fenetre fenetre) {
+        // Mise à jour conditionnelle d'abord, verrou de ligne jusqu'à la fin de la transaction : toujours un brouillon
+        // (il a pu être déposé depuis la recherche), échéance actuelle (date de cessation peut-être corrigée) dans la
+        // fenêtre et pas encore rappelée. Un seul rappel par échéance, même avec plusieurs exemplaires du service.
+        if (declarations.noterRappel(id, StatutDeclaration.BROUILLON, fenetre.debut(), fenetre.fin()) != 1) return false;
+
+        Declaration d = declarations.findById(id).orElseThrow();
         LocalDate echeance = d.getEcheanceDepot();
-        if (echeance == null || echeance.isBefore(aujourdhui) || echeance.isAfter(limite)) return false;
-
-        if (declarations.noterRappel(id, echeance, StatutDeclaration.BROUILLON) != 1) return false;   // déjà parti
-
-        Instant maintenant = clock.instant();
-        publicateur.publier(TopologieAmqp.CLE_RAPPEL_ECHEANCE,
-            RappelEcheance.cessation(id, d.getDeclarantEmail(), echeance, maintenant));
-        publicateur.publier(TopologieAmqp.cleAudit(service), MessageAudit.systeme(service, ACTION,
-            "/declarations/" + id, maintenant, "declaration de cessation, echeance=" + echeance));
+        envoi.publier(RappelEcheance.cessation(id, d.getDeclarantEmail(), echeance, envoi.maintenant()),
+            "/declarations/" + id, "declaration de cessation, echeance=" + echeance);
         log.info("Déclaration de cessation {} : déclarant prévenu de l'échéance ({})", id, echeance);
         return true;
     }

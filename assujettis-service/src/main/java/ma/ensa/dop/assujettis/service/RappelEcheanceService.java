@@ -5,10 +5,9 @@ import ma.ensa.dop.assujettis.entity.Assujetti;
 import ma.ensa.dop.assujettis.entity.ListeImport;
 import ma.ensa.dop.assujettis.repository.AssujettiRepository;
 import ma.ensa.dop.assujettis.repository.ListeImportRepository;
+import ma.ensa.dop.commons.evenements.EnvoiRappels;
 import ma.ensa.dop.commons.evenements.PublicateurEvenements;
 import ma.ensa.dop.commons.evenements.RappelEcheance;
-import ma.ensa.dop.commons.evenements.TopologieAmqp;
-import ma.ensa.dop.commons.journal.MessageAudit;
 import ma.ensa.dop.commons.parametres.ParametresLegaux;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -16,10 +15,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -35,17 +32,13 @@ import java.util.List;
  */
 @Service
 public class RappelEcheanceService {
-    static final String ACTION = "RAPPEL_ECHEANCE";
     private static final Logger log = LoggerFactory.getLogger(RappelEcheanceService.class);
 
     private final AssujettiRepository assujettis;
     private final ListeImportRepository listes;
     private final ConformiteService conformite;
-    private final PublicateurEvenements publicateur;
     private final ParametresLegaux parametres;
-    private final TransactionTemplate transactions;
-    private final Clock clock;
-    private final String service;
+    private final EnvoiRappels envoi;
 
     public RappelEcheanceService(AssujettiRepository assujettis, ListeImportRepository listes,
                                  ConformiteService conformite, PublicateurEvenements publicateur,
@@ -54,48 +47,41 @@ public class RappelEcheanceService {
         this.assujettis = assujettis;
         this.listes = listes;
         this.conformite = conformite;
-        this.publicateur = publicateur;
         this.parametres = parametres;
-        this.transactions = new TransactionTemplate(transactions);
-        this.clock = clock;
-        this.service = service;
+        this.envoi = new EnvoiRappels(publicateur, transactions, clock, service);
     }
 
     /** Déclenchement planifié ("-" désactive la tâche, comme dans les tests). */
     @Scheduled(cron = "${dop.assujettis.rappels.cron:0 0 8 * * *}", zone = "Africa/Casablanca")
     public void rappelsPlanifies() {
-        int n = envoyerRappels();
-        log.info("Rappels avant échéance : {} agent(s) prévenu(s)", n);
+        log.info("Rappels avant échéance : {} agent(s) prévenu(s)", envoyerRappels());
     }
 
     /** Prévient les agents dont l'échéance de déclaration initiale approche ; renvoie le nombre de rappels envoyés. */
     public int envoyerRappels() {
-        LocalDate aujourdhui = LocalDate.now(clock);
-        LocalDate limite = aujourdhui.plusDays(parametres.valeur(ParametresLegauxConfig.DELAI_RAPPEL_ECHEANCE));
-        int envoyes = 0;
-        for (Long id : assujettis.idsARappeler(aujourdhui, limite)) {
-            if (Boolean.TRUE.equals(transactions.execute(statut -> rappeler(id, aujourdhui, limite)))) envoyes++;
-        }
-        return envoyes;
+        EnvoiRappels.Fenetre fenetre = envoi.fenetre(parametres.valeur(ParametresLegauxConfig.DELAI_RAPPEL_ECHEANCE));
+        return envoi.pourChacun(assujettis.idsARappeler(fenetre.debut(), fenetre.fin()), id -> rappeler(id, fenetre));
     }
 
-    private boolean rappeler(Long id, LocalDate aujourdhui, LocalDate limite) {
-        // Revérifié dans la transaction : la fiche a pu être réimportée depuis la recherche.
-        Assujetti a = assujettis.findById(id).orElse(null);
-        if (a == null || !a.rappelAEnvoyer()) return false;
+    private boolean rappeler(long id, EnvoiRappels.Fenetre fenetre) {
+        // Relue dans la transaction : la fiche a pu être réimportée (autre échéance, autre liste) depuis la recherche.
+        Assujetti a = assujettis.findById(id).filter(f -> fenetre.contient(f.getEcheanceDeclaration())).orElse(null);
+        if (a == null || !listeValidee(a) || aDejaDepose(a)) return false;
+
         LocalDate echeance = a.getEcheanceDeclaration();
-        if (echeance.isBefore(aujourdhui) || echeance.isAfter(limite)) return false;
-        if (!listes.findById(a.getImportId()).map(ListeImport::estValidee).orElse(false)) return false;
-        if (conformite.depotDe(a, conformite.derniersDepots(List.of(a.getEmail()))).isPresent()) return false;
+        if (assujettis.noterRappel(id, echeance) != 1) return false;     // déjà parti (autre exemplaire)
 
-        if (assujettis.noterRappel(a.getId(), echeance) != 1) return false;     // déjà parti (autre exemplaire)
-
-        Instant maintenant = clock.instant();
-        publicateur.publier(TopologieAmqp.CLE_RAPPEL_ECHEANCE,
-            RappelEcheance.declarationInitiale(a.getId(), a.getEmail(), echeance, maintenant));
-        publicateur.publier(TopologieAmqp.cleAudit(service), MessageAudit.systeme(service, ACTION,
-            "/assujettis/" + a.getId(), maintenant, "declaration initiale, echeance=" + echeance));
-        log.info("Agent {} prévenu de l'échéance de sa déclaration initiale ({})", a.getId(), echeance);
+        envoi.publier(RappelEcheance.declarationInitiale(id, a.getEmail(), echeance, envoi.maintenant()),
+            "/assujettis/" + id, "declaration initiale, echeance=" + echeance);
+        log.info("Agent {} prévenu de l'échéance de sa déclaration initiale ({})", id, echeance);
         return true;
+    }
+
+    private boolean listeValidee(Assujetti a) {
+        return listes.findById(a.getImportId()).map(ListeImport::estValidee).orElse(false);
+    }
+
+    private boolean aDejaDepose(Assujetti a) {
+        return conformite.depotDe(a, conformite.derniersDepots(List.of(a.getEmail()))).isPresent();
     }
 }

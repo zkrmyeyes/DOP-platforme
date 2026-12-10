@@ -92,38 +92,31 @@ public class NotificationService {
     public void rappel(RappelEcheance r) {
         LocalDate le = r.emisLe().atZone(clock.getZone()).toLocalDate();
         String date = DATE.format(r.echeance()) + " (" + delaiRestant(ChronoUnit.DAYS.between(le, r.echeance())) + ")";
-        String titre;
-        String message;
-        String lien = "/espace-declarant";
-        switch (r.nature()) {
-            case DECLARATION_INITIALE -> {
-                titre = "Rappel : déclaration de patrimoine à déposer";
-                message = ("Votre déclaration de patrimoine initiale doit être déposée au plus tard le %s. Passé cette "
-                    + "date, vous serez en défaut de déclaration. Préparez-la et déposez-la depuis votre espace.")
-                    .formatted(date);
-                lien = "/declarations";
-            }
-            case DECLARATION_CESSATION -> {
-                titre = "Rappel : déclaration de cessation à déposer";
-                message = ("Votre déclaration de cessation de fonctions doit être déposée au plus tard le %s. Votre "
-                    + "brouillon est enregistré : complétez-le et déposez-le depuis votre espace.").formatted(date);
-                lien = r.declarationId() == null ? "/declarations" : "/declarations/" + r.declarationId();
-            }
-            case REPONSE_OBSERVATION -> {
-                titre = "Rappel : observation en attente de réponse";
-                message = ("L'observation sur %s attend votre réponse au plus tard le %s. Sans réponse à cette date, "
-                    + "vous serez mis en demeure. Répondez depuis votre espace.").formatted(declaration(r), date);
-            }
-            case REGULARISATION -> {
-                titre = "Rappel : mise en demeure à régulariser";
-                message = ("La mise en demeure concernant %s doit être régularisée au plus tard le %s, en répondant à "
+        Rappel texte = switch (r.nature()) {
+            case DECLARATION_INITIALE -> new Rappel("Rappel : déclaration de patrimoine à déposer",
+                ("Votre déclaration de patrimoine initiale doit être déposée au plus tard le %s. Passé cette date, vous "
+                    + "serez en défaut de déclaration. Préparez-la et déposez-la depuis votre espace.").formatted(date),
+                "/declarations");
+            case DECLARATION_CESSATION -> new Rappel("Rappel : déclaration de cessation à déposer",
+                ("Votre déclaration de cessation de fonctions doit être déposée au plus tard le %s. Votre brouillon est "
+                    + "enregistré : complétez-le et déposez-le depuis votre espace.").formatted(date),
+                r.declarationId() == null ? "/declarations" : "/declarations/" + r.declarationId());
+            case REPONSE_OBSERVATION -> new Rappel("Rappel : observation en attente de réponse",
+                ("L'observation sur %s attend votre réponse au plus tard le %s. Sans réponse à cette date, vous serez "
+                    + "mis en demeure. Répondez depuis votre espace.").formatted(declaration(r), date),
+                "/espace-declarant");
+            case REGULARISATION -> new Rappel("Rappel : mise en demeure à régulariser",
+                ("La mise en demeure concernant %s doit être régularisée au plus tard le %s, en répondant à "
                     + "l'observation. Passé cette date, le dossier peut être transmis au ministère public.")
-                    .formatted(declaration(r), date);
-            }
-            default -> throw new IllegalStateException("Nature d'échéance inconnue : " + r.nature());
-        }
-        creer("rappel:" + r.reference(), r.destinataire(), TypeNotification.RAPPEL_ECHEANCE, titre, message, lien);
+                    .formatted(declaration(r), date),
+                "/espace-declarant");
+        };
+        creer("rappel:" + r.reference(), r.destinataire(), TypeNotification.RAPPEL_ECHEANCE, texte.titre(),
+            texte.message(), texte.lien());
     }
+
+    /** Texte d'un rappel : titre, message et page où agir. */
+    private record Rappel(String titre, String message, String lien) { }
 
     private static String delaiRestant(long jours) {
         if (jours <= 0) return "aujourd'hui";

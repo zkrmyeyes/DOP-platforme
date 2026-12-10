@@ -143,8 +143,9 @@ class RappelsEcheanceFlowTests {
             assertThat(JsonPath.<String>read(c, "$.outcome")).isEqualTo("SUCCES");
         });
 
-        // Une seule fois : ni plus tard le même jour, ni les jours suivants.
-        assertThat(rappels.envoyerRappels()).isZero();
+        // Une seule fois : ni plus tard le même jour (tâche planifiée), ni les jours suivants.
+        rappels.rappelsPlanifies();
+        assertThat(destinataires()).containsExactly("sara@test.ma");
         le(LocalDate.of(2026, 12, 11));
         assertThat(rappels.envoyerRappels()).isZero();
 

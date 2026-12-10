@@ -43,15 +43,16 @@ public interface DeclarationRepository extends JpaRepository<Declaration, Long> 
                             @Param("debut") LocalDate debut, @Param("fin") LocalDate fin);
 
     /**
-     * S37 - Note le rappel de cette échéance s'il n'est pas déjà parti, si la déclaration est toujours un brouillon et
-     * si l'échéance n'a pas changé entre-temps. Renvoie 1 si le rappel est à envoyer, 0 sinon : un seul rappel, même
-     * avec plusieurs exemplaires du service. Mise à jour directe : la version (verrou optimiste) ne change pas.
+     * S37 - Note le rappel de l'échéance actuelle si la déclaration a toujours ce statut, si cette échéance tombe
+     * entre deux dates (incluses) et si son rappel n'est pas déjà parti. Renvoie 1 si le rappel est à envoyer, 0 sinon :
+     * un seul rappel, même avec plusieurs exemplaires du service. Mise à jour directe : la version (verrou optimiste)
+     * ne change pas.
      */
     @Modifying
     @Query("""
-        update Declaration d set d.rappelEcheance = :echeance
-        where d.id = :id and d.statut = :statut and d.echeanceDepot = :echeance
-          and (d.rappelEcheance is null or d.rappelEcheance <> :echeance)""")
-    int noterRappel(@Param("id") Long id, @Param("echeance") LocalDate echeance,
-                    @Param("statut") StatutDeclaration statut);
+        update Declaration d set d.rappelEcheance = d.echeanceDepot
+        where d.id = :id and d.statut = :statut and d.echeanceDepot between :debut and :fin
+          and (d.rappelEcheance is null or d.rappelEcheance <> d.echeanceDepot)""")
+    int noterRappel(@Param("id") Long id, @Param("statut") StatutDeclaration statut,
+                    @Param("debut") LocalDate debut, @Param("fin") LocalDate fin);
 }

@@ -205,6 +205,21 @@ class NotificationsFlowTests {
         assertThat(notifications.findAll()).allSatisfy(n -> assertThat(n.getCle()).startsWith("rappel:"));
     }
 
+    @Test void a_reminder_without_a_filed_declaration_names_no_number_and_points_to_the_declarations() throws Exception {
+        consommateur.rappel(message(rappel("cessation:44:2027-03-01", "DECLARATION_CESSATION", "2027-03-01", "",
+            "2027-02-20T07:00:00Z")));
+        consommateur.rappel(message(rappel("observation:12", "REPONSE_OBSERVATION", "2027-02-08", "",
+            "2027-02-01T07:00:00Z")));
+
+        mvc.perform(get("/mes-notifications").with(qui("sara@test.ma")))
+            .andExpect(jsonPath("$", hasSize(2)))
+            .andExpect(jsonPath("$[?(@.titre=='Rappel : déclaration de cessation à déposer')].lien")
+                .value("/declarations"))
+            .andExpect(jsonPath("$[?(@.titre=='Rappel : observation en attente de réponse')].message")
+                .value(org.hamcrest.Matchers.hasItem(org.hamcrest.Matchers
+                    .startsWith("L'observation sur votre déclaration attend votre réponse"))));
+    }
+
     @Test void a_reminder_received_twice_notifies_once_and_an_invalid_one_is_rejected() {
         String observation = rappel("observation:12", "REPONSE_OBSERVATION", "2027-02-08", DEPOSEE, "2027-02-01T07:00:00Z");
         consommateur.rappel(message(observation));
