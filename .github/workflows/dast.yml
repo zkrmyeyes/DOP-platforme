@@ -40,6 +40,11 @@ jobs:
           sed -i "s|^DOCUMENT_ENCRYPTION_KEY=.*|DOCUMENT_ENCRYPTION_KEY=$(openssl rand -base64 32)|" .env
           sed -i "s|^WORKFLOW_ENCRYPTION_KEY=.*|WORKFLOW_ENCRYPTION_KEY=$(openssl rand -base64 32)|" .env
           sed -i "s|^RABBITMQ_PASSWORD=.*|RABBITMQ_PASSWORD=$(openssl rand -hex 24)|" .env
+          # S59 : comptes PostgreSQL (administration + un par service)
+          for v in POSTGRES_PASSWORD AUTH_DB_PASSWORD ASSUJETTIS_DB_PASSWORD DECLARATION_DB_PASSWORD DOCUMENT_DB_PASSWORD \
+            WORKFLOW_DB_PASSWORD NOTIFICATION_DB_PASSWORD AUDIT_DB_PASSWORD; do
+            sed -i "s|^${v}=.*|${v}=$(openssl rand -hex 24)|" .env
+          done
 
       - name: Demarrer la stack (build des images + attente des healthchecks)
         run: docker compose up -d --build --wait --wait-timeout 600
@@ -77,6 +82,23 @@ jobs:
           DOP_ADMIN_PASSWORD="$(grep '^DOP_ADMIN_PASSWORD=' .env | cut -d= -f2-)"
           export DOP_ADMIN_EMAIL DOP_ADMIN_PASSWORD
           ./scripts/smoke-test.sh http://localhost:8080
+
+      - name: Bases PostgreSQL - une par service, migrations Flyway appliquees, aucun acces croise (S59)
+        run: |
+          bad=0
+          for base in auth assujettis declaration document workflow notification audit; do
+            v=$(docker compose exec -T postgres psql -U dop_admin -d "$base" -tAc \
+              "select coalesce(max(version::int), 0) from flyway_schema_history where success" 2>/dev/null | tr -d '[:space:]')
+            n=$(docker compose exec -T postgres psql -U dop_admin -d "$base" -tAc \
+              "select count(*) from information_schema.tables where table_schema = 'public'" | tr -d '[:space:]')
+            if [ "${v:-0}" -ge 1 ]; then echo "OK : base $base migree (version $v, $n tables)"
+            else echo "::error::base $base : aucune migration Flyway reussie"; bad=1; fi
+          done
+          # Le compte d'un service ne peut pas ouvrir la base d'un autre service (CONNECT retire a PUBLIC)
+          if docker compose exec -T postgres psql -U auth -d declaration -c 'select 1' >/dev/null 2>&1; then
+            echo "::error::le compte auth ouvre la base declaration"; bad=1
+          else echo "OK : le compte auth ne peut pas ouvrir la base declaration"; fi
+          exit $bad
 
       - name: Evenements RabbitMQ - consommateurs presents, aucune lettre morte
         run: |

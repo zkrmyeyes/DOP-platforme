@@ -8,6 +8,8 @@
 # Exposition : seuls l'api-gateway (8080) et le frontend (3000) publient un port. Les autres services et Redis ne sont
 # joignables que par le reseau interne `dop-net` (par nom de service, ex. http://auth-service:8081).
 # La gateway applique un rate limiting par IP (Redis) : au-dela du seuil -> HTTP 429.
+# S59 : une base PostgreSQL par service (serveur `postgres`, un compte par base), schema cree par les migrations
+# Flyway de chaque service. Donnees conservees dans le volume postgres-data ; `docker compose down -v` les efface.
 
 x-java-service: &java-service
   restart: unless-stopped
@@ -18,6 +20,11 @@ x-java-service: &java-service
     timeout: 5s
     retries: 10
     start_period: 180s   # 10 JVM Spring demarrent ensemble apres un build : ~185 s observes
+
+# S59 - Les services a base de donnees attendent que PostgreSQL reponde avant de demarrer.
+x-postgres-pret: &postgres-pret
+  postgres:
+    condition: service_healthy
 
 # S62 - Connexion des services au broker (journal d'audit, evenements). Identifiants dans .env, jamais en dur.
 x-rabbitmq-client: &rabbitmq-client
@@ -39,7 +46,11 @@ services:
       MFA_ENCRYPTION_KEY: "${MFA_ENCRYPTION_KEY:?MFA_ENCRYPTION_KEY manquante (32 octets Base64), copier .env.example vers .env}"
       DOP_ADMIN_EMAIL: "${DOP_ADMIN_EMAIL:?DOP_ADMIN_EMAIL manquant, voir .env.example}"
       DOP_ADMIN_PASSWORD: "${DOP_ADMIN_PASSWORD:?DOP_ADMIN_PASSWORD manquant, voir .env.example}"
+      DB_URL: jdbc:postgresql://postgres:5432/auth   # S59 : base propre au service
+      DB_USER: auth
+      DB_PASSWORD: "${AUTH_DB_PASSWORD:?AUTH_DB_PASSWORD manquant, voir .env.example}"
       <<: *rabbitmq-client                              # S68 : audit des comptes, lien de réinitialisation
+    depends_on: *postgres-pret
 
   assujettis-service:
     <<: *java-service
@@ -51,7 +62,11 @@ services:
     environment:
       SERVER_PORT: 8082
       JWT_SECRET: "${JWT_SECRET:?JWT_SECRET manquant, copier .env.example vers .env}"
+      DB_URL: jdbc:postgresql://postgres:5432/assujettis   # S59 : base propre au service
+      DB_USER: assujettis
+      DB_PASSWORD: "${ASSUJETTIS_DB_PASSWORD:?ASSUJETTIS_DB_PASSWORD manquant, voir .env.example}"
       <<: *rabbitmq-client
+    depends_on: *postgres-pret
 
   declaration-service:
     <<: *java-service
@@ -65,7 +80,11 @@ services:
       JWT_SECRET: "${JWT_SECRET:?JWT_SECRET manquant, copier .env.example vers .env}"
       DECLARATION_ENCRYPTION_KEY: "${DECLARATION_ENCRYPTION_KEY:?DECLARATION_ENCRYPTION_KEY manquante (32 octets Base64), copier .env.example vers .env}"
       ASSUJETTIS_URL: http://assujettis-service:8082     # S70 : liste validée vérifiée avant chaque dépôt
+      DB_URL: jdbc:postgresql://postgres:5432/declaration   # S59 : base propre au service
+      DB_USER: declaration
+      DB_PASSWORD: "${DECLARATION_DB_PASSWORD:?DECLARATION_DB_PASSWORD manquant, voir .env.example}"
       <<: *rabbitmq-client
+    depends_on: *postgres-pret
 
   document-service:
     <<: *java-service
@@ -83,7 +102,11 @@ services:
       RECEPISSE_KEYSTORE_BASE64: "${RECEPISSE_KEYSTORE_BASE64:-}"
       RECEPISSE_KEYSTORE_PASSWORD: "${RECEPISSE_KEYSTORE_PASSWORD:-}"
       DECLARATION_URL: http://declaration-service:8083
+      DB_URL: jdbc:postgresql://postgres:5432/document   # S59 : base propre au service
+      DB_USER: document
+      DB_PASSWORD: "${DOCUMENT_DB_PASSWORD:?DOCUMENT_DB_PASSWORD manquant, voir .env.example}"
       <<: *rabbitmq-client
+    depends_on: *postgres-pret
 
   workflow-service:
     <<: *java-service
@@ -97,7 +120,11 @@ services:
       JWT_SECRET: "${JWT_SECRET:?JWT_SECRET manquant, copier .env.example vers .env}"
       # S27/S30 : observations, réponses et motifs chiffrés au repos (AES-256-GCM), clé propre à workflow-service
       WORKFLOW_ENCRYPTION_KEY: "${WORKFLOW_ENCRYPTION_KEY:?WORKFLOW_ENCRYPTION_KEY manquante (32 octets Base64), copier .env.example vers .env}"
+      DB_URL: jdbc:postgresql://postgres:5432/workflow   # S59 : base propre au service
+      DB_USER: workflow
+      DB_PASSWORD: "${WORKFLOW_DB_PASSWORD:?WORKFLOW_DB_PASSWORD manquant, voir .env.example}"
       <<: *rabbitmq-client                              # S25 : dossiers ouverts à l'annonce des dépôts
+    depends_on: *postgres-pret
 
   reconciliation-service:
     <<: *java-service
@@ -125,7 +152,11 @@ services:
       SMTP_HOST: "${SMTP_HOST:-}"
       # S68 : adresse publique du frontend, pour le lien de réinitialisation du mot de passe
       DOP_URL_FRONTEND: "${DOP_URL_FRONTEND:-http://localhost:3000}"
+      DB_URL: jdbc:postgresql://postgres:5432/notification   # S59 : base propre au service
+      DB_USER: notification
+      DB_PASSWORD: "${NOTIFICATION_DB_PASSWORD:?NOTIFICATION_DB_PASSWORD manquant, voir .env.example}"
       <<: *rabbitmq-client                              # S38/S71 : dépôts, observations, mises en demeure
+    depends_on: *postgres-pret
 
   audit-service:
     <<: *java-service
@@ -137,7 +168,11 @@ services:
     environment:
       SERVER_PORT: 8088
       JWT_SECRET: "${JWT_SECRET:?JWT_SECRET manquant, copier .env.example vers .env}"
+      DB_URL: jdbc:postgresql://postgres:5432/audit   # S59 : base propre au service
+      DB_USER: audit
+      DB_PASSWORD: "${AUDIT_DB_PASSWORD:?AUDIT_DB_PASSWORD manquant, voir .env.example}"
       <<: *rabbitmq-client
+    depends_on: *postgres-pret
 
   reporting-service:
     <<: *java-service
@@ -162,6 +197,36 @@ services:
       timeout: 5s
       retries: 10
       start_period: 15s
+
+  # S59 - Serveur PostgreSQL : une base et un compte par service (infra/postgres/init), aucun acces croise.
+  # Joignable uniquement sur dop-net ; tourne sous l'utilisateur postgres (jamais root).
+  postgres:
+    image: postgres:17-alpine
+    container_name: dop-postgres
+    user: postgres
+    restart: unless-stopped
+    networks: [dop-net]
+    environment:
+      POSTGRES_USER: dop_admin
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?POSTGRES_PASSWORD manquant, voir .env.example}"
+      AUTH_DB_PASSWORD: "${AUTH_DB_PASSWORD:?AUTH_DB_PASSWORD manquant, voir .env.example}"
+      ASSUJETTIS_DB_PASSWORD: "${ASSUJETTIS_DB_PASSWORD:?ASSUJETTIS_DB_PASSWORD manquant, voir .env.example}"
+      DECLARATION_DB_PASSWORD: "${DECLARATION_DB_PASSWORD:?DECLARATION_DB_PASSWORD manquant, voir .env.example}"
+      DOCUMENT_DB_PASSWORD: "${DOCUMENT_DB_PASSWORD:?DOCUMENT_DB_PASSWORD manquant, voir .env.example}"
+      WORKFLOW_DB_PASSWORD: "${WORKFLOW_DB_PASSWORD:?WORKFLOW_DB_PASSWORD manquant, voir .env.example}"
+      NOTIFICATION_DB_PASSWORD: "${NOTIFICATION_DB_PASSWORD:?NOTIFICATION_DB_PASSWORD manquant, voir .env.example}"
+      AUDIT_DB_PASSWORD: "${AUDIT_DB_PASSWORD:?AUDIT_DB_PASSWORD manquant, voir .env.example}"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # En TCP (127.0.0.1) : le serveur temporaire de l'initialisation n'écoute que sur le socket local, les
+      # services ne démarrent donc qu'une fois les bases créées et le serveur définitif prêt.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U dop_admin -d postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
 
   # S62 - Broker de messages (choix documente dans docs/evenements.md). Joignable uniquement sur dop-net.
   # Les services publient via une table d'envoi : si le broker s'arrete, rien n'est perdu (S58).
@@ -267,3 +332,4 @@ networks:
     name: dop-net
 volumes:
   rabbitmq-data:
+  postgres-data:

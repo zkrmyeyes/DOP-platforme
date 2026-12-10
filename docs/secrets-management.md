@@ -21,7 +21,8 @@ Le dépôt ne contient que des **noms** de variables (`.env.example`, `applicati
 |---|---|---|---|
 | `SONAR_TOKEN` | Analyse SonarCloud | Secret GitHub Actions | |
 | `NVD_API_KEY` | OWASP Dependency-Check | Secret GitHub Actions | |
-| `DB_PASSWORD` | Mot de passe base de données | `.env` local / env prod | |
+| `POSTGRES_PASSWORD` | Compte d'administration du serveur PostgreSQL (`dop_admin`), utilisé seulement pour créer les bases au premier démarrage (S59) | `.env` local / env prod ; aléatoire en CI | |
+| `AUTH_DB_PASSWORD`, `ASSUJETTIS_DB_PASSWORD`, `DECLARATION_DB_PASSWORD`, `DOCUMENT_DB_PASSWORD`, `WORKFLOW_DB_PASSWORD`, `NOTIFICATION_DB_PASSWORD`, `AUDIT_DB_PASSWORD` | Compte PostgreSQL de chaque service, propriétaire de sa seule base (S59). Passé au service sous le nom `DB_PASSWORD` | `.env` local / env prod ; aléatoire en CI | |
 | `JWT_SECRET` | Signature des JWT | `.env` local / env prod | |
 | `MFA_ENCRYPTION_KEY` | Chiffrement AES-256-GCM des secrets TOTP (auth-service) | `.env` local / env prod | |
 | `DECLARATION_ENCRYPTION_KEY` | Chiffrement AES-256-GCM des données sensibles des déclarations (S53) | `.env` local / env prod | Zakaria |

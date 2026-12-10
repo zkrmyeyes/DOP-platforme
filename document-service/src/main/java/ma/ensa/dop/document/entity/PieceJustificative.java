@@ -5,8 +5,9 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
-import jakarta.persistence.Lob;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
 
@@ -39,7 +40,7 @@ public class PieceJustificative {
     @Column(name = "empreinte_sha256", nullable = false, length = 64)
     private String empreinteSha256;             // intégrité, reprise sur le récépissé (S24)
 
-    @Lob
+    @JdbcTypeCode(SqlTypes.VARBINARY)   // S59 : colonne bytea sous PostgreSQL (pas de large object oid à purger)
     @Basic(fetch = FetchType.LAZY)
     @Column(name = "contenu_chiffre", nullable = false)
     private byte[] contenuChiffre;

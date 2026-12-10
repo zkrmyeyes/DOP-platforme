@@ -81,7 +81,7 @@ Règle (RG-08, art. 12-13 de la loi 54-06) : seul le déclarant accède à ses d
 - **Chiffrement au repos** : AES-256-GCM, avec une clé `DOCUMENT_ENCRYPTION_KEY` propre à document-service. Le contenu **et le nom d'origine** sont chiffrés. Chaque chiffré est lié à sa pièce (AAD `piece:<uuid>`) : un contenu recopié sur une autre fiche ne se déchiffre pas. Un fichier altéré en base n'est jamais servi (contrôle d'intégrité GCM, erreur journalisée « ALERTE INTÉGRITÉ »).
 - **Déchiffrement uniquement via un accès autorisé** : à chaque requête, document-service demande à declaration-service, avec le jeton de l'utilisateur, si la déclaration lui est accessible. Il relaie aussi l'IP du client pour le journal. Il ne déchiffre qu'après cette vérification. Après le dépôt de la déclaration (S20), plus aucun ajout ni suppression n'est possible (409).
 - Téléchargement en `Content-Disposition: attachment`, avec `Cache-Control: no-store` et `X-Content-Type-Options: nosniff`.
-- Défense en profondeur : chaque pièce reste liée à son **déposant** (e-mail du JWT au dépôt). Même si un identifiant de déclaration était réutilisé (base H2 de declaration-service réinitialisée seule), un autre agent ne verrait ni ne supprimerait les pièces.
+- Défense en profondeur : chaque pièce reste liée à son **déposant** (e-mail du JWT au dépôt). Même si un identifiant de déclaration était réutilisé (base de declaration-service restaurée ou réinitialisée seule), un autre agent ne verrait ni ne supprimerait les pièces.
 
 ## Récépissé PDF signé (S24 / DODP-34)
 
