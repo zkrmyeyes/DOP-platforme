@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import ma.ensa.dop.workflow.dto.ClotureRequest;
 import ma.ensa.dop.workflow.dto.DossierResponse;
 import ma.ensa.dop.workflow.dto.EtapeResponse;
+import ma.ensa.dop.workflow.dto.ObservationRequest;
 import ma.ensa.dop.workflow.dto.PageDossiers;
 import ma.ensa.dop.workflow.entity.Ressort;
 import ma.ensa.dop.workflow.entity.StatutDossier;
@@ -23,7 +24,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Espace magistrat (S25, S26, S30) : dossiers de suivi de SON ressort uniquement (claim "ressort" du JWT).
+ * Espace magistrat (S25, S26, S27, S30) : dossiers de suivi de SON ressort uniquement (claim "ressort" du JWT).
  * Via la gateway : /workflow/dossiers/...
  */
 @RestController
@@ -62,6 +63,13 @@ public class DossierController {
     @PostMapping("/{id}/examen")
     public DossierResponse examiner(@PathVariable Long id, JwtAuthenticationToken auth) {
         return service.commencerExamen(magistrat(auth), id);
+    }
+
+    /** S27 - Observation : texte enregistré, délai de réponse de 60 jours déclenché, déclarant prévenu. */
+    @PostMapping("/{id}/observations")
+    public DossierResponse observer(@PathVariable Long id, @Valid @RequestBody ObservationRequest req,
+                                    JwtAuthenticationToken auth) {
+        return service.observer(magistrat(auth), id, req.texte());
     }
 
     /** S30 - Clôture : le dossier n'est plus modifiable ensuite. */

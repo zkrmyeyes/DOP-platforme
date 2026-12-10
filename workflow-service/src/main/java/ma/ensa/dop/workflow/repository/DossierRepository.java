@@ -7,6 +7,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface DossierRepository extends JpaRepository<Dossier, Long> {
@@ -15,6 +16,11 @@ public interface DossierRepository extends JpaRepository<Dossier, Long> {
 
     /** ABAC : un magistrat n'atteint que les dossiers de son ressort (sinon 404, l'existence n'est pas révélée). */
     Optional<Dossier> findByIdAndRessort(Long id, Ressort ressort);
+
+    /** S28 : le déclarant n'atteint que les dossiers de SES déclarations (sinon 404). */
+    Optional<Dossier> findByIdAndDeclarantEmail(Long id, String declarantEmail);
+
+    List<Dossier> findByDeclarantEmailOrderByOuvertLeDescIdDesc(String declarantEmail);
 
     Page<Dossier> findByRessort(Ressort ressort, Pageable page);
 

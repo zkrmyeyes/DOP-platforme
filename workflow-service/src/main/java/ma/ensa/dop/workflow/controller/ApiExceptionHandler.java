@@ -1,6 +1,7 @@
 package ma.ensa.dop.workflow.controller;
 
 import ma.ensa.dop.workflow.exception.DossierIntrouvableException;
+import ma.ensa.dop.workflow.exception.ObservationIntrouvableException;
 import ma.ensa.dop.workflow.exception.ParametreInvalideException;
 import ma.ensa.dop.workflow.exception.RessortManquantException;
 import ma.ensa.dop.workflow.exception.TransitionInterditeException;
@@ -31,8 +32,8 @@ public class ApiExceptionHandler {
         return corps;
     }
 
-    @ExceptionHandler(DossierIntrouvableException.class)
-    ResponseEntity<Map<String, Object>> introuvable(DossierIntrouvableException e) {
+    @ExceptionHandler({DossierIntrouvableException.class, ObservationIntrouvableException.class})
+    ResponseEntity<Map<String, Object>> introuvable(RuntimeException e) {
         return erreur(HttpStatus.NOT_FOUND, message(e.getMessage()));
     }
 

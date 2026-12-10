@@ -32,6 +32,8 @@ dop:
     # Motifs, observations et réponses chiffrés au repos (AES-256-GCM), 32 octets en Base64 (jamais dans le dépôt)
     encryption-key: ${WORKFLOW_ENCRYPTION_KEY:}
     taille-page-max: 100
+  legal:
+    delai-reponse-jours: 60      # S27 : délai de réponse à une observation (loi 54-06), rendu modifiable par S73
   journal:
-    # S67/S39 : chaque accès aux dossiers (magistrats) est journalisé : qui, quoi, quand, IP
-    chemins: /dossiers/**
+    # S67/S39 : chaque accès aux dossiers (magistrats et déclarants) est journalisé : qui, quoi, quand, IP
+    chemins: /dossiers/**,/mes-dossiers/**
