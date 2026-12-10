@@ -9,6 +9,12 @@ spring:
     gateway:
       server:
         webflux:
+          # S58 : un service arrêté est détecté vite (connexion refusée, ou délai de connexion de 3 s) et un service
+          # bloqué ne retient pas la gateway plus de 60 s (504). Les routes d'un service injoignable répondent 503
+          # (ServiceIndisponibleHandler) ; les autres continuent de répondre.
+          httpclient:
+            connect-timeout: 3000
+            response-timeout: 60s
           routes:
             - id: assujettis-service
               uri: ${ASSUJETTIS_URL:http://localhost:8082}   # en Docker Compose : http://assujettis-service:8082

@@ -1,6 +1,12 @@
 # Profil Spring `docker` : routage + rate limiting de la gateway (DODP-14 / DODP-60).
 # Active par SPRING_PROFILES_ACTIVE=docker dans docker-compose.yml.
 spring:
+  data:
+    redis:
+      # S58 : Redis arrêté ne doit pas bloquer les requêtes. Par défaut, chaque requête attendait 60 s la reconnexion
+      # (délai de commande de Lettuce) ; au-delà de 500 ms, le rate limiter laisse passer la requête (fail-open).
+      timeout: 500ms
+      connect-timeout: 1s
   cloud:
     gateway:
       server:

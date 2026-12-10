@@ -100,6 +100,12 @@ jobs:
           else echo "OK : le compte auth ne peut pas ouvrir la base declaration"; fi
           exit $bad
 
+      # S58 (NF-10) : pannes provoquees (crash, arret d'un service, du broker, de Redis, redemarrage de PostgreSQL et
+      # de la gateway) ; le reste de la plateforme doit repondre et chaque service revenir seul. Resultats dans le
+      # resume du job. L'etape suivante verifie ensuite que tous les consommateurs sont revenus.
+      - name: Resilience - pannes provoquees, redemarrage independant des services (S58)
+        run: ./scripts/test-resilience.sh http://localhost:8080
+
       - name: Evenements RabbitMQ - consommateurs presents, aucune lettre morte
         run: |
           docker compose exec -T rabbitmq rabbitmqctl -q list_queues name messages consumers | tee /tmp/files.txt
