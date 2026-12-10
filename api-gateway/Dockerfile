@@ -12,5 +12,6 @@ RUN useradd --system --uid 10001 app
 WORKDIR /app
 COPY --from=build /build/api-gateway/target/api-gateway-*.jar app.jar
 USER 10001
-EXPOSE 8080
+# S57 : HTTPS uniquement (TLS 1.3, profil tls) ; certificat et cle montes dans /tls par docker-compose.yml
+EXPOSE 8443
 ENTRYPOINT ["java","-jar","/app/app.jar"]

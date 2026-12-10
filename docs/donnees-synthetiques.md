@@ -49,13 +49,15 @@ jamais viser la production.
 2. Charger les données (environ une minute pour 40 agents) :
 
    ```bash
+   scripts/tls-ca.sh                                     # une fois : autorité de test -> infra/tls/ca.crt (S57)
    python3 scripts/donnees-synthetiques.py --env-file .env
    ```
 
    Le script lit seulement `DOP_ADMIN_EMAIL` et `DOP_ADMIN_PASSWORD` dans `.env` (les variables d'environnement
-   du même nom l'emportent). Il ne lit aucune autre valeur et n'exécute rien de ce fichier.
+   du même nom l'emportent). Il ne lit aucune autre valeur et n'exécute rien de ce fichier. Il parle à la gateway en
+   HTTPS (TLS 1.3) et vérifie son certificat avec l'autorité de test (`DOP_CA`, sinon `infra/tls/ca.crt`).
 
-3. Se connecter sur http://localhost:3000 avec un compte du fichier de sortie (voir plus bas).
+3. Se connecter sur https://localhost:3000 avec un compte du fichier de sortie (voir plus bas).
 
 Sortie avec la graine par défaut (les mêmes nombres à chaque premier chargement) :
 
@@ -80,14 +82,14 @@ secret dans `DOP_ADMIN_TOTP_SECRET` (variable d'environnement, jamais versionné
 
 | Option | Défaut | Rôle |
 |---|---|---|
-| `--api` | `http://localhost:8080` | adresse de la gateway |
+| `--api` | `https://localhost:8443` | adresse de la gateway |
 | `--assujettis` | 40 | nombre d'agents, de 1 à 2000 |
 | `--graine` | 2026 | même graine, mêmes personnes ; deux graines qui diffèrent d'un multiple de 100 donnent les mêmes CIN |
 | `--env-file` | aucun | fichier `.env` où lire `DOP_ADMIN_EMAIL` et `DOP_ADMIN_PASSWORD` |
 | `--sortie` | `~/.local/state/dop-demo/comptes.md` | fichier des comptes créés |
 | `--debit` | 8 | requêtes par seconde ; la gateway en accepte 10 par adresse IP (rate limiting) |
 | `--attente-dossiers` | 90 | secondes d'attente des dossiers ouverts par RabbitMQ |
-| `--cacert` | aucun | autorité de certification d'une gateway en HTTPS local |
+| `--cacert` | `$DOP_CA`, sinon `infra/tls/ca.crt` | autorité de test qui a signé le certificat de la gateway locale (`scripts/tls-ca.sh`, `docs/tls.md`) |
 | `--autoriser-hote-distant` | non | charger une plateforme de recette distante |
 
 ### Comptes créés

@@ -10,6 +10,10 @@ node_modules/
 .env
 *.pem
 *.key
+# S57 : certificats de test generes au demarrage (volume dop-tls) ou copies par scripts/tls-ca.sh
+*.crt
+*.csr
+*.srl
 .env.*
 !.env.example
 *.p12

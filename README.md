@@ -8,7 +8,7 @@ Projet  DevSecOps - cycle ingénieur, filière Cybersécurité. Architecture mic
 
 | Dossier | Port | Rôle |
 |---|---|---|
-| `api-gateway` | 8080 | Point d'entrée unique, routage, rate limiting |
+| `api-gateway` | 8443 | Point d'entrée unique (HTTPS, TLS 1.3), routage, rate limiting ; 8080 en HTTP hors Docker |
 | `auth-service` | 8081 | Authentification, autorisation, gestion des rôles (FR-01 à FR-04) |
 | `assujettis-service` | 8082 | Gestion des listes nominatives d'assujettis (FR-05 à FR-08) |
 | `declaration-service` | 8083 | Cœur métier : création et soumission des déclarations (FR-09 à FR-16) |
@@ -19,7 +19,7 @@ Projet  DevSecOps - cycle ingénieur, filière Cybersécurité. Architecture mic
 | `audit-service` | 8088 | Journalisation immuable et traçabilité (FR-37, FR-38) |
 | `reporting-service` | 8089 | Statistiques et tableaux de bord (FR-39, FR-40) |
 | `scoring-service` | 8090 | Score de risque par IA (Python / FastAPI, FR-31 à FR-33) |
-| `frontend/` | 3000 | Interface web React + Vite (nginx, relaie `/api` vers la gateway) |
+| `frontend/` | 3000 | Interface web React + Vite (nginx en HTTPS, TLS 1.3, relaie `/api` vers la gateway) |
 | `infra/` | - | Docker Compose / Kubernetes, CI/CD, outils de sécurité |
 | `docs/` | - | Conception, documentation, ADR |
 
@@ -49,8 +49,14 @@ mvn clean package -DskipTests
 ```bash
 cp .env.example .env      # puis remplacer chaque valeur de DEV (voir les commentaires du fichier)
 docker compose up -d --build
-curl http://localhost:8080/actuator/health          # gateway ; interface web : http://localhost:3000
+scripts/tls-ca.sh         # autorité de test -> infra/tls/ca.crt, à importer dans le navigateur (docs/tls.md)
+curl --cacert infra/tls/ca.crt https://localhost:8443/actuator/health   # gateway ; interface : https://localhost:3000
 ```
+
+HTTPS uniquement, en TLS 1.3 (S57) : les certificats de test sont générés au premier démarrage, jamais versionnés, et
+les services internes sont sur un réseau isolé, sans port publié ni accès à Internet. Pour faire confiance à
+l'autorité de test (navigateur, curl, scripts) et pour mettre à jour une installation existante (`docker compose down`
+avant le premier démarrage), voir `docs/tls.md`.
 
 Pour une démonstration, `scripts/donnees-synthetiques.py` remplit la plateforme par son API avec des données
 inventées (S63) : liste des assujettis validée, comptes (autorité de tutelle, magistrats, déclarants), déclarations
@@ -58,7 +64,7 @@ en brouillon ou déposées, dossiers de suivi à différentes étapes. Les compt
 `docs/donnees-synthetiques.md`.
 
 ```bash
-python3 scripts/donnees-synthetiques.py --env-file .env    # 40 agents par défaut, --assujettis pour en changer
+python3 scripts/donnees-synthetiques.py --env-file .env    # 40 agents par défaut ; HTTPS avec infra/tls/ca.crt
 ```
 
 Chaque service a sa propre base PostgreSQL, créée au premier démarrage, et son schéma est versionné par Flyway
@@ -99,4 +105,4 @@ docker build -t dop/auth-service auth-service
 
 ## Documents
 
-Voir `docs/` et le cahier des charges du projet, notamment `docs/workflow.md` (cycle de contrôle), `docs/parametres-legaux.md` (délais légaux modifiables), `docs/evenements.md` (RabbitMQ, journal d'audit), `docs/bases-de-donnees.md` (PostgreSQL et migrations Flyway, S59), `docs/resilience.md` (redémarrage indépendant des services et test de pannes, S58), `docs/donnees-synthetiques.md` (jeu de données de démonstration, S63), `docs/securite.md` et `docs/rbac-abac.md` (matrice des accès et ses tests, S54).
+Voir `docs/` et le cahier des charges du projet, notamment `docs/workflow.md` (cycle de contrôle), `docs/parametres-legaux.md` (délais légaux modifiables), `docs/evenements.md` (RabbitMQ, journal d'audit), `docs/bases-de-donnees.md` (PostgreSQL et migrations Flyway, S59), `docs/resilience.md` (redémarrage indépendant des services et test de pannes, S58), `docs/tls.md` (HTTPS TLS 1.3, certificats de test, réseau isolé, S57), `docs/donnees-synthetiques.md` (jeu de données de démonstration, S63), `docs/securite.md` et `docs/rbac-abac.md` (matrice des accès et ses tests, S54).
