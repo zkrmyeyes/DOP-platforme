@@ -134,17 +134,27 @@ function ListeComptes({ liste, moi, onAction }: { liste: UserResponse[]; moi: st
                   <td>
                     {!soiMeme && (
                       <div className="dop-actions">
-                        <Button variant="secondary" onClick={() => onAction({ type: 'modifier', compte: c })}>
-                          Modifier<span className="ds-visually-hidden"> {c.email}</span>
+                        <Button
+                          variant="secondary"
+                          onClick={() => onAction({ type: 'modifier', compte: c })}
+                          aria-label={`Modifier ${c.email}`}
+                        >
+                          Modifier
                         </Button>
-                        <Button variant="secondary" onClick={() => onAction({ type: 'statut', compte: c })}>
+                        <Button
+                          variant="secondary"
+                          onClick={() => onAction({ type: 'statut', compte: c })}
+                          aria-label={`${c.actif === false ? 'Réactiver' : 'Désactiver'} ${c.email}`}
+                        >
                           {c.actif === false ? 'Réactiver' : 'Désactiver'}
-                          <span className="ds-visually-hidden"> {c.email}</span>
                         </Button>
                         {c.mfaActif && (
-                          <Button variant="secondary" onClick={() => onAction({ type: 'mfa', compte: c })}>
+                          <Button
+                            variant="secondary"
+                            onClick={() => onAction({ type: 'mfa', compte: c })}
+                            aria-label={`Réinitialiser la double authentification de ${c.email}`}
+                          >
                             Réinitialiser la double authentification
-                            <span className="ds-visually-hidden"> de {c.email}</span>
                           </Button>
                         )}
                       </div>
