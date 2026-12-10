@@ -89,6 +89,7 @@ Aucun certificat n'est dans le dépôt (`.gitignore` : `*.crt`, `*.key`, `*.pem`
    ```bash
    curl --cacert infra/tls/ca.crt https://localhost:8443/actuator/health
    ./scripts/smoke-test.sh            # copie l'autorité de la plateforme démarrée, ou prend DOP_CA=chemin/ca.crt
+   python3 scripts/donnees-synthetiques.py --env-file .env   # autorité : DOP_CA, sinon infra/tls/ca.crt
    NODE_EXTRA_CA_CERTS=../infra/tls/ca.crt npm run dev    # frontend en développement (proxy Vite vers la gateway)
    ```
 
@@ -127,6 +128,8 @@ docker rm -f dop-mailpit     # avant un docker compose down, qui ne retire pas u
 | Où | Ce qui est vérifié |
 |---|---|
 | `api-gateway` : `TlsTests` | réponse en TLS 1.3 avec l'autorité de test ; TLS 1.2 refusé ; HTTP en clair refusé ; client qui ne connaît pas l'autorité refusé |
+| `scripts/tests/test_certificats_tls.py` | fichiers et droits (clé de l'autorité absente) ; noms, clé EC P-256, durée ; contraintes de noms de l'autorité ; poignée de main TLS 1.3 vérifiée par Python pour chaque nom ; autre nom ou autre autorité refusés ; certificats gardés au 2e passage, tout régénéré si un fichier manque ou expire dans moins de 30 jours |
+| `scripts/tests/test_donnees_synthetiques.py` | chargement des données de démonstration en HTTPS TLS 1.3 ; arrêt immédiat, avec la marche à suivre, si l'autorité n'est pas la bonne |
 | Conftest (`infra/policies/compose.rego`) | `dop-net` isolé ; seuls la gateway et le frontend sur un réseau non isolé ; une tâche ponctuelle (`tls-init`) n'est jamais relancée en boucle |
 | DAST (`dast.yml`), étape « TLS 1.3 » | `openssl s_client` : TLS 1.3 accepté et certificat vérifié, TLS 1.2 refusé, sur les ports 8443 et 3000 ; HTTP en clair refusé (gateway) ou redirigé (frontend) ; `dop-net` isolé ; aucun accès à Internet depuis un service |
 | DAST, test de fumée, test de pannes et ZAP | tout passe en HTTPS, certificat vérifié (`DOP_CA`) |

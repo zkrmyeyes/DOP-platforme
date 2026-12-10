@@ -3,7 +3,8 @@
     python3 -m unittest discover -s scripts/tests -v
 
 Les fonctions pures sont testées directement. Le chargement complet tourne contre une fausse plateforme en mémoire
-(serveur HTTP local) qui applique les règles des vrais services utiles ici : mot de passe provisoire (S48), MFA
+(serveur HTTP local, ou HTTPS TLS 1.3 avec les certificats de tls-init, S57) qui applique les règles des vrais
+services utiles ici : mot de passe provisoire (S48), MFA
 obligatoire des magistrats et administrateurs avec refus du rejeu (S64), liste validée avant tout dépôt (S70),
 complétude et version de la déclaration (S17, S19), transitions des dossiers (S26 à S30). Une horloge factice
 remplace le temps du script : les attentes (pas TOTP, débit, dossiers) ne ralentissent pas les tests.
@@ -20,7 +21,10 @@ import os
 import random
 import re
 import secrets
+import shutil
+import ssl
 import stat
+import subprocess
 import sys
 import tempfile
 import threading
@@ -32,6 +36,7 @@ from pathlib import Path
 from unittest import mock
 
 CHEMIN = Path(__file__).resolve().parents[1] / "donnees-synthetiques.py"
+CERTIFICATS = Path(__file__).resolve().parents[2] / "infra" / "tls" / "generer-certificats.sh"   # tls-init (S57)
 _spec = importlib.util.spec_from_file_location("donnees_synthetiques", CHEMIN)
 ds = importlib.util.module_from_spec(_spec)
 sys.modules["donnees_synthetiques"] = ds      # requis par dataclasses avant l'exécution du module
@@ -392,7 +397,7 @@ class Plateforme:
         return 200, {"id": d["id"], "statut": d["statut"]}
 
 
-def serveur(plateforme):
+def serveur(plateforme, tls=None):
     class Gestionnaire(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
@@ -415,8 +420,20 @@ def serveur(plateforme):
         do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = traiter
 
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), Gestionnaire)
+    if tls:     # S57 : HTTPS, TLS 1.3 seulement, comme la gateway ; tls = (certificat, clé)
+        contexte = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        contexte.minimum_version = ssl.TLSVersion.TLSv1_3
+        contexte.load_cert_chain(*tls)
+        httpd.socket = contexte.wrap_socket(httpd.socket, server_side=True)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     return httpd
+
+
+def generer_certificats(dossier: Path) -> Path:
+    """Certificats de test comme les crée tls-init ; renvoie le dossier."""
+    dossier.mkdir(parents=True)
+    subprocess.run(["sh", str(CERTIFICATS), str(dossier)], capture_output=True, check=True)
+    return dossier
 
 
 class FonctionsPures(unittest.TestCase):
@@ -491,6 +508,26 @@ class FonctionsPures(unittest.TestCase):
         with mock.patch.dict(os.environ, {"DOP_ADMIN_EMAIL": "", "DOP_ADMIN_PASSWORD": ""}), \
                 contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             ds.arguments([])
+
+
+    def test_https_local_avec_l_autorite_de_test(self):
+        env = {"DOP_ADMIN_EMAIL": ADMIN_EMAIL, "DOP_ADMIN_PASSWORD": ADMIN_MDP, "DOP_CA": ""}
+        with tempfile.TemporaryDirectory() as dossier, mock.patch.dict(os.environ, env), \
+                mock.patch.object(ds, "AUTORITE_PAR_DEFAUT", Path(dossier) / "absente.crt"):
+            erreur = io.StringIO()
+            with contextlib.redirect_stderr(erreur), self.assertRaises(SystemExit) as fin:
+                ds.arguments([])                                   # https://localhost:8443 par défaut
+            self.assertEqual(fin.exception.code, 2)
+            self.assertIn("scripts/tls-ca.sh", erreur.getvalue())
+            autorite = Path(dossier) / "ca.crt"
+            autorite.write_text("autorité de test", encoding="utf-8")
+            with mock.patch.dict(os.environ, {"DOP_CA": str(autorite)}):
+                self.assertEqual(ds.arguments([]).cacert, str(autorite))
+            with mock.patch.object(ds, "AUTORITE_PAR_DEFAUT", autorite):
+                self.assertEqual(ds.arguments([]).cacert, str(autorite))
+            self.assertIsNone(ds.arguments(["--api", "http://localhost:8080"]).cacert)    # HTTP : sans objet
+            self.assertIsNone(ds.arguments(["--api", "https://recette.example.com",          # autorité publique
+                                            "--autoriser-hote-distant"]).cacert)
 
 
 class ClientApi(unittest.TestCase):
@@ -650,6 +687,50 @@ class Chargement(unittest.TestCase):
         self.assertGreater(self.plateforme.appels.count(("POST", "/auth/mfa/verify")), 0)
         self.assertEqual(len(self.plateforme.dossiers),
                          sum(1 for d in self.plateforme.declarations.values() if d["statut"] == "SOUMISE"))
+
+
+@unittest.skipUnless(shutil.which("openssl"), "openssl est nécessaire pour générer les certificats de test")
+class ChargementHttps(unittest.TestCase):
+    """S57 : chargement en HTTPS TLS 1.3, certificat de la gateway vérifié avec l'autorité de test (DOP_CA)."""
+
+    def setUp(self):
+        self.horloge = Horloge()
+        self.plateforme = Plateforme(self.horloge)
+        self.dossier = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dossier.cleanup)
+        racine = Path(self.dossier.name)
+        self.tls = generer_certificats(racine / "tls")
+        self.httpd = serveur(self.plateforme, (self.tls / "gateway.crt", self.tls / "gateway.key"))
+        self.addCleanup(self.httpd.server_close)
+        self.addCleanup(self.httpd.shutdown)
+        for patch in (mock.patch.object(ds, "time", self.horloge),
+                      mock.patch.dict(os.environ, {"DOP_ADMIN_EMAIL": ADMIN_EMAIL, "DOP_ADMIN_PASSWORD": ADMIN_MDP,
+                                                   "XDG_STATE_HOME": str(racine), "DOP_CA": str(self.tls / "ca.crt")})):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def charger(self) -> str:
+        sortie = io.StringIO()
+        argv = ["--api", f"https://127.0.0.1:{self.httpd.server_port}", "--assujettis", "6", "--graine", "7",
+                "--debit", "10", "--sortie", str(Path(self.dossier.name) / "demo" / "comptes.md")]
+        with contextlib.redirect_stdout(sortie):
+            self.assertEqual(ds.main(argv), 0)
+        return sortie.getvalue()
+
+    def test_charge_en_tls13_avec_l_autorite_de_test(self):
+        journal = self.charger()
+
+        self.assertEqual(len(self.plateforme.assujettis), 6)
+        self.assertIn("6 agent(s) créé(s), 0 mis à jour", journal)
+
+    def test_refuse_une_gateway_dont_l_autorite_n_est_pas_la_bonne(self):
+        autre = generer_certificats(Path(self.dossier.name) / "autre")
+        with mock.patch.dict(os.environ, {"DOP_CA": str(autre / "ca.crt")}), \
+                self.assertRaises(SystemExit) as fin:
+            self.charger()
+
+        self.assertIn("certificat de la gateway refusé", str(fin.exception.code))
+        self.assertEqual(self.plateforme.appels, [])          # aucune requête n'a abouti, aucun nouvel essai
 
 
 if __name__ == "__main__":

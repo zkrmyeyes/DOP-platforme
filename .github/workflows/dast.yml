@@ -154,10 +154,11 @@ jobs:
       - name: Donnees synthetiques - chargement par l'API, puis relance (S63)
         run: |
           set -o pipefail
-          python3 scripts/donnees-synthetiques.py --env-file .env --assujettis 12 --graine 63 \
-            --sortie "$RUNNER_TEMP/demo/comptes.md"
-          python3 scripts/donnees-synthetiques.py --env-file .env --assujettis 12 --graine 63 \
-            --sortie "$RUNNER_TEMP/demo/comptes.md" | tee "$RUNNER_TEMP/demo/relance.log"
+          # HTTPS (S57) : autorite de test lue dans DOP_CA
+          python3 scripts/donnees-synthetiques.py --api https://localhost:8443 --env-file .env --assujettis 12 \
+            --graine 63 --sortie "$RUNNER_TEMP/demo/comptes.md"
+          python3 scripts/donnees-synthetiques.py --api https://localhost:8443 --env-file .env --assujettis 12 \
+            --graine 63 --sortie "$RUNNER_TEMP/demo/comptes.md" | tee "$RUNNER_TEMP/demo/relance.log"
           grep -q "0 agent(s) créé(s), 12 mis à jour" "$RUNNER_TEMP/demo/relance.log" \
             || { echo "::error::la relance a cree de nouveaux agents au lieu de mettre la liste a jour"; exit 1; }
 
