@@ -59,6 +59,20 @@ export function choisirMotDePasse(mfaToken: string, nouveauMotDePasse: string): 
   })
 }
 
+/** S68 : demande d'un lien de réinitialisation ; réponse identique que le compte existe ou non. */
+export function demanderReinitialisation(email: string): Promise<void> {
+  return request<void>('/auth/mot-de-passe/oubli', { method: 'POST', body: { email }, authenticated: false })
+}
+
+/** S68 : nouveau mot de passe avec le jeton du lien reçu par courriel (usage unique, 30 minutes). */
+export function reinitialiserMotDePasse(jeton: string, nouveauMotDePasse: string): Promise<void> {
+  return request<void>('/auth/mot-de-passe/reinitialisation', {
+    method: 'POST',
+    body: { jeton, nouveauMotDePasse },
+    authenticated: false,
+  })
+}
+
 /** Enrôlement forcé (magistrat, administrateur) : secret et URI du QR code. */
 export function demarrerEnrolementMfa(mfaToken: string): Promise<MfaSetupResponse> {
   return request<MfaSetupResponse>('/auth/mfa/enrolement', { method: 'POST', body: { mfaToken }, authenticated: false })
@@ -283,6 +297,11 @@ export function changerStatutCompte(id: number, actif: boolean): Promise<UserRes
 }
 
 /** S64 : appareil perdu ; l'utilisateur se réenrôlera à sa prochaine connexion. */
+/** S68 : nouveau mot de passe provisoire (montré une fois, valable 72 heures). */
+export function reinitialiserMotDePasseCompte(id: number): Promise<CreationCompteResponse> {
+  return request<CreationCompteResponse>(`/auth/users/${id}/mot-de-passe`, { method: 'PUT' })
+}
+
 export function reinitialiserMfaCompte(id: number): Promise<void> {
   return request<void>(`/auth/users/${id}/mfa`, { method: 'DELETE' })
 }
