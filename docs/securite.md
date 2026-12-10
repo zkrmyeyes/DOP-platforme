@@ -129,3 +129,10 @@ Garde-fous :
 - Codes : fenêtre de ±1 pas de 30 s, rejeu refusé, verrouillage de 15 min après 5 échecs. Secret chiffré en base (AES-GCM, `MFA_ENCRYPTION_KEY`).
 
 Risque résiduel : la première activation fait confiance à la personne qui connaît le mot de passe (« trust on first use »). Le compte administrateur initial (`DOP_ADMIN_*`) doit donc s'enrôler dès le déploiement, et l'attribution du rôle MAGISTRAT doit être suivie de la première connexion de l'intéressé.
+
+## Comptes gérés par l'administrateur (S48 / DODP-62)
+
+- **Création** (`POST /auth/users`, ADMIN) : e-mail, rôle, et ressort pour un magistrat (exigé pour lui, refusé pour les autres rôles). La réponse contient un **mot de passe provisoire** aléatoire (16 caractères, environ 92 bits), renvoyé **une seule fois** : il n'est stocké que haché (BCrypt) et jamais journalisé. L'administrateur le transmet à l'intéressé par un canal sûr.
+- **Première connexion** : le mot de passe provisoire ne donne qu'un jeton intermédiaire (`passwordChangeRequired`, claim `purpose: mot-de-passe`, 10 min), refusé par tous les services comme les autres jetons intermédiaires. `POST /auth/mot-de-passe/initial` `{ "mfaToken", "nouveauMotDePasse" }` fixe le mot de passe définitif (8 à 72 caractères, différent du provisoire), puis la connexion continue : défi ou enrôlement MFA (S64) selon le rôle, sinon jeton d'accès. Le mot de passe provisoire seul en HTTP Basic est refusé.
+- **Désactivation / réactivation** (`PUT /auth/users/{id}/statut` `{ "actif": false }`) : la connexion d'un compte désactivé répond comme des identifiants invalides (401, rien n'est révélé), y compris entre le mot de passe et le code MFA. Les jetons déjà délivrés restent valables jusqu'à leur expiration (15 minutes au plus). Un administrateur ne désactive pas son propre compte (409).
+- **Liste des comptes** (`GET /auth/users`) : rôle, ressort, actif, mot de passe provisoire en attente, MFA activé. L'administrateur n'a toujours **aucun accès au contenu métier** (déclarations, listes d'assujettis, dossiers : 403, S65) ; il consulte le journal d'audit (`GET /audit/events`, vérification de la chaîne `GET /audit/events/verify`).
