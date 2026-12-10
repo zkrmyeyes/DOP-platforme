@@ -21,3 +21,6 @@ dop:
   jwt:
     secret: ${JWT_SECRET:}       # MÊME secret que auth-service (jamais dans le dépôt)
     issuer: dop-auth-service
+  # ===== AJOUTÉ (DODP-67) =====
+  data:
+    encryption-key: ${DECLARATION_ENCRYPTION_KEY:}   # AES-256 : 32 octets en Base64 (jamais dans le dépôt)

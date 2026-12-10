@@ -23,6 +23,8 @@ Le dépôt ne contient que des **noms** de variables (`.env.example`, `applicati
 | `NVD_API_KEY` | OWASP Dependency-Check | Secret GitHub Actions | |
 | `DB_PASSWORD` | Mot de passe base de données | `.env` local / env prod | |
 | `JWT_SECRET` | Signature des JWT | `.env` local / env prod | |
+| `MFA_ENCRYPTION_KEY` | Chiffrement AES-256-GCM des secrets TOTP (auth-service) | `.env` local / env prod | |
+| `DECLARATION_ENCRYPTION_KEY` | Chiffrement AES-256-GCM des données sensibles des déclarations (S53) | `.env` local / env prod | Zakaria |
 
 ## 3. Comment les utiliser dans le code
 

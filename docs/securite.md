@@ -47,3 +47,13 @@ Les CVE de score < 9 (log4j, jackson, hibernate-validator...) ne bloquent pas : 
 - Quand Dependency-Check echoue : lire la liste des jars bloquants (avec CVSS), puis soit corriger la version, soit ajouter une suppression par **famille de paquet**
   (regex sur le packageUrl, version exacte, liste de CVE precise, `until`, `notes`).
 - Ne jamais ajouter une exception sans justification ecrite et date de fin.
+
+## Chiffrement des donnees sensibles au repos (S53 / DODP-67)
+- Algorithme : **AES-256-GCM** (cle de 32 octets, IV aleatoire de 12 octets par ecriture, tag d'authentification de 128 bits).
+- Format en base : `v1:` + Base64(IV || chiffre || tag). Le prefixe de version prepare une future rotation de cle.
+- Implementation : `declaration-service/.../crypto/ChiffrementDonnees` + convertisseurs JPA `TexteChiffreConverter` et `MontantChiffreConverter`.
+- Champs chiffres : `declarations.observations`, `biens_immobiliers.adresse`, `biens_immobiliers.valeur`, `revenus.source`, `revenus.montant_annuel`.
+- Cle : variable `DECLARATION_ENCRYPTION_KEY` (32 octets en Base64, `openssl rand -base64 32`), jamais dans le depot.
+  Sans cle valide, le service refuse de demarrer. Une cle perdue rend les donnees illisibles : la sauvegarder dans le gestionnaire de secrets de l'equipe.
+- Une valeur alteree en base est detectee a la lecture (GCM) ; les messages d'erreur ne contiennent jamais la valeur.
+- Limite connue : les colonnes chiffrees ne sont plus filtrables ni triables en SQL (les totaux sont calcules en Java).
