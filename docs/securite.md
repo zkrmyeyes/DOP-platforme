@@ -82,6 +82,14 @@ Règle (RG-08, art. 12-13 de la loi 54-06) : seul le déclarant accède à ses d
 - Téléchargement en `Content-Disposition: attachment`, avec `Cache-Control: no-store` et `X-Content-Type-Options: nosniff`.
 - Défense en profondeur : chaque pièce reste liée à son **déposant** (e-mail du JWT au dépôt). Même si un identifiant de déclaration était réutilisé (base H2 de declaration-service réinitialisée seule), un autre agent ne verrait ni ne supprimerait les pièces.
 
+## Récépissé PDF signé (S24 / DODP-34)
+
+- **Quand** : dès le dépôt, declaration-service annonce `declaration.soumise` sur RabbitMQ (table d'envoi, même transaction) et document-service génère le récépissé. S'il n'est pas encore arrivé, le premier téléchargement le génère. Dans les deux cas, **un seul récépissé par dépôt** (contrainte d'unicité), ensuite toujours le même fichier.
+- **Contenu** : numéro unique de récépissé (`REC-2026-7K3M9Q2XHD`, 50 bits aléatoires, unicité garantie en base), numéro de dépôt, nature, année de référence, déclarant, **date et heure du dépôt et de l'établissement** (heure du Maroc, fuseau `Africa/Casablanca`), mention « démonstrateur académique ». Aucun contenu métier de la déclaration.
+- **Signature électronique** : PAdES (`ETSI.CAdES.detached`), SHA-256 avec RSA 3072, attribut signé `signing-certificate-v2`, heure de signature dans le PDF (`/M`). La signature couvre **tout le fichier** : un seul octet modifié l'invalide (tests `GenerateurRecepisseTest`, vérifiable avec `pdfsig` ou Adobe Reader). L'empreinte SHA-256 du certificat est imprimée sur le récépissé et journalisée au démarrage.
+- **Certificat** : par défaut, auto-signé et **éphémère** (généré à chaque démarrage, acceptable pour le démonstrateur). Pour un certificat stable : `scripts/generer-certificat-recepisse.sh` écrit `RECEPISSE_KEYSTORE_BASE64` et `RECEPISSE_KEYSTORE_PASSWORD` dans `.env` (jamais versionné). En production : certificat délivré par une autorité de certification reconnue et horodatage qualifié RFC 3161 (PAdES B-T), non disponibles ici.
+- **Accès** : téléchargement par le déclarant uniquement (`GET /document/declarations/{id}/recepisse`), après vérification par declaration-service avec son jeton ; 409 tant que la déclaration est un brouillon. Le PDF est chiffré au repos (AES-256-GCM, AAD `recepisse:<numéro>`) et servi avec `Cache-Control: no-store`. Chaque téléchargement est journalisé (S67).
+
 ## Double authentification obligatoire (S64 / DODP-78, NF-02)
 
 Les **magistrats** et les **administrateurs** ne peuvent pas se connecter sans second facteur (TOTP, application d'authentification). Le MFA reste **facultatif** pour le déclarant (et l'autorité de tutelle). La liste des rôles concernés est réglée par `dop.mfa.roles-obligatoires` (auth-service, `MAGISTRAT,ADMIN` par défaut ; un rôle inconnu empêche le démarrage).

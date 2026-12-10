@@ -94,6 +94,8 @@ class JournalAccesFilterTest {
         assertThat(JournalAccesFilter.action("GET", "/declarations/1")).isEqualTo("CONSULTATION");
         assertThat(JournalAccesFilter.action("POST", "/declarations")).isEqualTo("CREATION");
         assertThat(JournalAccesFilter.action("POST", "/declarations/1/soumission")).isEqualTo("SOUMISSION");
+        assertThat(JournalAccesFilter.action("POST", "/assujettis/imports/3/validation")).isEqualTo("VALIDATION");
+        assertThat(JournalAccesFilter.action("POST", "/assujettis/import")).isEqualTo("IMPORT");
         assertThat(JournalAccesFilter.action("PATCH", "/declarations/1/brouillon")).isEqualTo("MODIFICATION");
         assertThat(JournalAccesFilter.action("PUT", "/declarations/1/revenus/2")).isEqualTo("MODIFICATION");
         assertThat(JournalAccesFilter.action("DELETE", "/declarations/1/revenus/2")).isEqualTo("SUPPRESSION");

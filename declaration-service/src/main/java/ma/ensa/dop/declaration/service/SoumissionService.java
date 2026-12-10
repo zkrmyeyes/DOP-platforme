@@ -1,5 +1,7 @@
 package ma.ensa.dop.declaration.service;
 
+import ma.ensa.dop.declaration.client.AssujettisClient;
+import ma.ensa.dop.declaration.client.Habilitation;
 import ma.ensa.dop.declaration.dto.DeclarationResponse;
 import ma.ensa.dop.declaration.dto.SoumissionRequest;
 import ma.ensa.dop.declaration.entity.Declaration;
@@ -11,6 +13,7 @@ import ma.ensa.dop.declaration.exception.DeclarationIncompleteException;
 import ma.ensa.dop.declaration.exception.DeclarationInitialeDejaSoumiseException;
 import ma.ensa.dop.declaration.exception.DeclarationNotFoundException;
 import ma.ensa.dop.declaration.exception.DeclarationVerrouilleeException;
+import ma.ensa.dop.declaration.exception.DepotNonAutoriseException;
 import ma.ensa.dop.declaration.repository.DeclarationRepository;
 import ma.ensa.dop.declaration.repository.RevenuRepository;
 import org.springframework.context.ApplicationEventPublisher;
@@ -26,21 +29,27 @@ import java.util.Map;
 /**
  * S19 - Dépôt d'une déclaration : vérification de complétude, passage au statut SOUMISE, numéro de dépôt.
  * S20 - Après dépôt, plus aucune modification : seul un renouvellement permet une mise à jour.
+ * S70 - Dépôt réservé aux agents d'une liste validée ; catégorie (S69) et juridiction (S25) figées au dépôt.
  */
 @Service
 public class SoumissionService {
     private final DeclarationRepository declarations;
     private final RevenuRepository revenus;
     private final ApplicationEventPublisher evenements;
+    private final AssujettisClient assujettis;
     private final Clock clock;
 
     public SoumissionService(DeclarationRepository declarations, RevenuRepository revenus,
-                             ApplicationEventPublisher evenements, Clock clock) {
-        this.declarations = declarations; this.revenus = revenus; this.evenements = evenements; this.clock = clock;
+                             ApplicationEventPublisher evenements, AssujettisClient assujettis, Clock clock) {
+        this.declarations = declarations; this.revenus = revenus; this.evenements = evenements;
+        this.assujettis = assujettis; this.clock = clock;
     }
 
+    /**
+     * @param jeton JWT de l'agent, relayé à assujettis-service (S70) ; ip : IP d'origine relayée (journal S67).
+     */
     @Transactional
-    public DeclarationResponse soumettre(String email, Long declarationId, SoumissionRequest req) {
+    public DeclarationResponse soumettre(String email, Long declarationId, SoumissionRequest req, String jeton, String ip) {
         String proprietaire = email.trim().toLowerCase(Locale.ROOT);
         Declaration d = declarations.findByIdAndDeclarantEmail(declarationId, proprietaire)
             .orElseThrow(DeclarationNotFoundException::new);
@@ -55,10 +64,16 @@ public class SoumissionService {
             && declarations.existsByDeclarantEmailAndTypeAndStatut(proprietaire, TypeDeclaration.INITIALE, StatutDeclaration.SOUMISE))
             throw new DeclarationInitialeDejaSoumiseException();
 
-        d.soumettre(clock.instant());
+        // S70 (RG-01) : seuls les agents d'une liste validée par l'autorité de tutelle peuvent déposer.
+        Habilitation h = assujettis.verifier(jeton, ip);
+        if (!h.assujetti()) throw DepotNonAutoriseException.horsListe();
+        if (!h.depotAutorise()) throw DepotNonAutoriseException.listeNonValidee();
+
+        d.soumettre(clock.instant(), h.categorie(), h.ressort());
         Declaration enregistree = declarations.saveAndFlush(d);
         evenements.publishEvent(new DeclarationSoumiseEvent(enregistree.getId(), enregistree.getNumeroDepot(),
-            enregistree.getDeclarantEmail(), enregistree.getType().name(), enregistree.getSoumiseLe()));
+            enregistree.getDeclarantEmail(), enregistree.getType().name(), enregistree.getAnneeReference(),
+            enregistree.getSoumiseLe(), enregistree.getCategorieAssujetti(), enregistree.getRessort()));
         return DeclarationResponse.from(enregistree);
     }
 

@@ -8,13 +8,14 @@ ok()  { echo "OK   - $1"; }
 ko()  { echo "FAIL - $1"; fail=1; }
 code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 
-# 1. La gateway route vers les services (sante via StripPrefix)
-c=$(code "$BASE/assujettis/actuator/health"); [ "$c" = 200 ] && ok "gateway -> assujettis-service (health 200)" || ko "gateway -> assujettis health ($c)"
+# 1. La gateway route vers les services (sante via StripPrefix ; /assujettis est transmis tel quel)
+c=$(code "$BASE/document/actuator/health"); [ "$c" = 200 ] && ok "gateway -> document-service (health 200)" || ko "gateway -> document health ($c)"
+c=$(code "$BASE/assujettis/me/verification"); [ "$c" = 401 ] && ok "gateway -> assujettis-service (401 sans jeton)" || ko "gateway -> assujettis ($c)"
 
 # 1b. Frontend (nginx) : page servie et proxy /api -> gateway (meme origine, sans CORS)
 FRONT="${FRONTEND_URL:-http://localhost:3000}"
 c=$(code "$FRONT/"); [ "$c" = 200 ] && ok "frontend sert la page d'accueil (200)" || ko "frontend / ($c)"
-c=$(code "$FRONT/api/assujettis/actuator/health"); [ "$c" = 200 ] && ok "frontend /api -> gateway -> assujettis (200)" || ko "proxy /api ($c)"
+c=$(code "$FRONT/api/document/actuator/health"); [ "$c" = 200 ] && ok "frontend /api -> gateway -> document-service (200)" || ko "proxy /api ($c)"
 c=$(code "$FRONT/une-route-spa"); [ "$c" = 200 ] && ok "routage SPA (index.html en repli)" || ko "repli SPA ($c)"
 
 # 2. Inscription + connexion (auth-service)
@@ -24,6 +25,8 @@ c=$(code -X POST "$BASE/auth/register" -H 'Content-Type: application/json' -d "{
 TOKEN=$(curl -s -X POST "$BASE/auth/login" -H 'Content-Type: application/json' \
   -d "{\"email\":\"$EMAIL\",\"password\":\"$PASS\"}" | python3 -c 'import sys,json; print(json.load(sys.stdin).get("accessToken",""))' 2>/dev/null)
 [ -n "$TOKEN" ] && ok "login : JWT recu" || ko "login : pas de JWT"
+c=$(code "$BASE/assujettis/me/verification" -H "Authorization: Bearer $TOKEN")
+[ "$c" = 200 ] && ok "verification de l'agent sur la liste des assujettis (200)" || ko "GET /assujettis/me/verification ($c)"
 
 # 3. Securite : sans jeton 401, avec jeton accepte (declaration-service valide le JWT d'auth-service)
 c=$(code "$BASE/declarations"); [ "$c" = 401 ] && ok "GET /declarations sans jeton -> 401" || ko "sans jeton attendu 401, recu $c"
@@ -69,6 +72,54 @@ else
 fi
 rm -f "$PIECE"
 
+# 3e. Liste validee (S69/S70) puis depot et recepisse signe (S24). Un compte de test recoit le role "autorite de
+#     tutelle" (attribue par l'administrateur), inscrit l'agent de test sur une liste et la valide. L'agent depose :
+#     le depot est annonce sur RabbitMQ ("declaration.soumise") et document-service genere le recepisse PAdES.
+json_champ() { python3 -c 'import sys,json; d=json.load(sys.stdin); print(d.get(sys.argv[1], "") if isinstance(d, dict) else "")' "$1" 2>/dev/null; }
+if [ -n "${ADMIN_TOKEN:-}" ]; then
+  TUT_EMAIL="smoke-tutelle-$(date +%s)@example.com"
+  curl -s -o /dev/null -X POST "$BASE/auth/register" -H 'Content-Type: application/json' \
+    -d "{\"email\":\"$TUT_EMAIL\",\"password\":\"$PASS\"}"
+  TUT_ID=$(curl -s "$BASE/auth/users" -H "Authorization: Bearer $ADMIN_TOKEN" | CIBLE="$TUT_EMAIL" python3 -c \
+    'import os,sys,json; print(next((u["id"] for u in json.load(sys.stdin) if u["email"]==os.environ["CIBLE"]), ""))' 2>/dev/null)
+  curl -s -o /dev/null -X PUT "$BASE/auth/users/$TUT_ID/role" -H "Authorization: Bearer $ADMIN_TOKEN" \
+    -H 'Content-Type: application/json' -d '{"role":"AUTORITE_TUTELLE"}'
+  TUT_TOKEN=$(curl -s -X POST "$BASE/auth/login" -H 'Content-Type: application/json' \
+    -d "{\"email\":\"$TUT_EMAIL\",\"password\":\"$PASS\"}" | json_champ accessToken)
+  CIN="SM$(date +%s | tail -c 7)"
+  LISTE_ID=$(curl -s -X POST "$BASE/assujettis" -H "Authorization: Bearer $TUT_TOKEN" -H 'Content-Type: application/json' \
+    -d "{\"cin\":\"$CIN\",\"nom\":\"Fumee\",\"prenom\":\"Test\",\"email\":\"$EMAIL\",\"fonction\":\"Chef de service\",
+\"organisme\":\"Ministere de test\",\"dateEntreeFonction\":\"2025-01-15\",\"categorie\":\"FONCTIONNAIRE_ETAT\",
+\"ressort\":\"CRC_RABAT\"}" | json_champ importId)
+  [ -n "$LISTE_ID" ] && ok "agent de test inscrit sur une liste par l'autorite de tutelle (S69)" || ko "inscription sur la liste"
+
+  ANNEE=$(date +%Y)
+  curl -s -o /dev/null -X PATCH "$BASE/declarations/$DECL_ID/brouillon" -H "Authorization: Bearer $TOKEN" \
+    -H 'Content-Type: application/json' -d "{\"anneeReference\":$ANNEE}"
+  curl -s -o /dev/null -X POST "$BASE/declarations/$DECL_ID/revenus" -H "Authorization: Bearer $TOKEN" \
+    -H 'Content-Type: application/json' -d '{"categorie":"TRAITEMENT_SALAIRE","source":"Test de fumee","montantAnnuel":1000}'
+  soumettre() { code -X POST "$BASE/declarations/$DECL_ID/soumission" -H "Authorization: Bearer $TOKEN" \
+    -H 'Content-Type: application/json' -d '{"attestationSurLHonneur":true}'; }
+  c=$(soumettre)
+  [ "$c" = 409 ] && ok "depot refuse tant que la liste n'est pas validee (409, S70)" || ko "depot avant validation : attendu 409, recu $c"
+
+  c=$(code -X POST "$BASE/assujettis/imports/$LISTE_ID/validation" -H "Authorization: Bearer $TUT_TOKEN")
+  [ "$c" = 200 ] && ok "liste validee par l'autorite de tutelle (S70)" || ko "validation de la liste $LISTE_ID ($c)"
+  c=$(soumettre)
+  [ "$c" = 200 ] && ok "declaration deposee apres validation de la liste (200)" || ko "soumission de la declaration $DECL_ID ($c)"
+
+  RECU=$(mktemp)
+  c=$(curl -s -o "$RECU" -w '%{http_code}' "$BASE/document/declarations/$DECL_ID/recepisse" -H "Authorization: Bearer $TOKEN")
+  if [ "$c" = 200 ] && [ "$(head -c 5 "$RECU")" = "%PDF-" ] && grep -aq '/ETSI.CAdES.detached' "$RECU"; then
+    ok "recepisse PDF signe (PAdES) telecharge"
+  else
+    ko "recepisse de la declaration $DECL_ID ($c)"
+  fi
+  rm -f "$RECU"
+else
+  echo "INFO - compte administrateur absent : liste validee, depot et recepisse non verifies"
+fi
+
 # 4. Seule la gateway est exposee : les services internes ne repondent pas depuis l'hote
 for port in 8081 8082 8083; do
   c=$(code -m 2 "http://localhost:$port/actuator/health" || true)
@@ -76,7 +127,7 @@ for port in 8081 8082 8083; do
 done
 
 # 5. Rate limiting : une rafale doit produire au moins un HTTP 429
-codes=$(curl -s -o /dev/null -w '%{http_code}\n' --parallel --parallel-max 60 "$BASE/assujettis/actuator/health?n=[1-400]" | sort | uniq -c | tr '\n' ' ')
+codes=$(curl -s -o /dev/null -w '%{http_code}\n' --parallel --parallel-max 60 "$BASE/document/actuator/health?n=[1-400]" | sort | uniq -c | tr '\n' ' ')
 echo "INFO - repartition des codes sur la rafale : $codes"
 n429=$(echo "$codes" | grep -o '[0-9]* 429' | cut -d' ' -f1)
 n429=${n429:-0}

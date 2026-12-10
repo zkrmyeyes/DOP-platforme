@@ -11,10 +11,14 @@ import ma.ensa.dop.declaration.exception.BrouillonDejaExistantException;
 import ma.ensa.dop.declaration.exception.ConflitVersionException;
 import ma.ensa.dop.declaration.exception.DeclarationNotFoundException;
 import ma.ensa.dop.declaration.exception.DeclarationVerrouilleeException;
+import ma.ensa.dop.declaration.exception.DepotNonAutoriseException;
+import ma.ensa.dop.declaration.exception.ServiceIndisponibleException;
 import ma.ensa.dop.declaration.exception.LimiteBiensAtteinteException;
 import ma.ensa.dop.declaration.exception.LimiteBiensMobiliersAtteinteException;
 import ma.ensa.dop.declaration.exception.LimiteRevenusAtteinteException;
 import ma.ensa.dop.declaration.exception.RevenuNotFoundException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -27,6 +31,8 @@ import java.util.Map;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
+    private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
+
 
     @ExceptionHandler(DeclarationNotFoundException.class)
     ResponseEntity<Map<String, String>> introuvable() {
@@ -103,6 +109,19 @@ public class ApiExceptionHandler {
             "error", "Une déclaration initiale a déjà été soumise : pour la mettre à jour, déposez un renouvellement"));
     }
     // ===== FIN AJOUT =====
+
+    /** S70 - Hors liste (403) ou liste pas encore validée (409). */
+    @ExceptionHandler(DepotNonAutoriseException.class)
+    ResponseEntity<Map<String, String>> depotNonAutorise(DepotNonAutoriseException e) {
+        return ResponseEntity.status(e.getStatut()).body(Map.of("error", e.getMessage()));
+    }
+
+    @ExceptionHandler(ServiceIndisponibleException.class)
+    ResponseEntity<Map<String, String>> indisponible(ServiceIndisponibleException e) {
+        log.warn("Dépendance indisponible : {}", e.getMessage());
+        return ResponseEntity.status(503).body(Map.of(
+            "error", "Service momentanément indisponible, réessayez dans quelques instants"));
+    }
 
     @ExceptionHandler(BrouillonDejaExistantException.class)
     ResponseEntity<Map<String, Object>> brouillonExistant(BrouillonDejaExistantException e) {

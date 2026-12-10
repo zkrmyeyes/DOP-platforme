@@ -86,7 +86,12 @@ public class JournalAccesFilter extends OncePerRequestFilter {
     static String action(String methode, String chemin) {
         return switch (methode) {
             case "GET", "HEAD" -> "CONSULTATION";
-            case "POST" -> chemin.endsWith("/soumission") ? "SOUMISSION" : "CREATION";
+            case "POST" -> {
+                if (chemin.endsWith("/soumission")) yield "SOUMISSION";
+                if (chemin.endsWith("/validation")) yield "VALIDATION";     // S70 : validation d'une liste
+                if (chemin.endsWith("/import")) yield "IMPORT";             // S11 : import d'un fichier
+                yield "CREATION";
+            }
             case "PUT", "PATCH" -> "MODIFICATION";
             case "DELETE" -> "SUPPRESSION";
             default -> methode;

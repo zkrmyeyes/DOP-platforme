@@ -55,6 +55,15 @@
             <artifactId>spring-security-test</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- S24 : récépissé PDF (PDFBox) signé électroniquement en PAdES (Bouncy Castle, CMS) -->
+        <dependency>
+            <groupId>org.apache.pdfbox</groupId>
+            <artifactId>pdfbox</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.bouncycastle</groupId>
+            <artifactId>bcpkix-jdk18on</artifactId>
+        </dependency>
         <!-- Journal des accès (S67) et événements RabbitMQ (S62) -->
         <dependency>
             <groupId>ma.ensa.dop</groupId>
