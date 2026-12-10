@@ -14,7 +14,7 @@ import { Alert, Banner, Breadcrumb, Button, Card, Field, Input, Spinner } from '
 type Etape =
   | { type: 'identifiants' }
   | { type: 'mot-de-passe'; mfaToken: string; expireLe: number }
-  | { type: 'code'; mfaToken: string; expireLe: number }
+  | { type: 'code'; mfaToken: string; expireLe: number; delaiMinutes: number }
   | { type: 'enrolement'; mfaToken: string; expireLe: number }
 
 /** Informations passées à la page de connexion par la navigation (route protégée, inscription réussie). */
@@ -73,10 +73,12 @@ function Login() {
   function apresMotDePasse(reponse: LoginResponse) {
     clearNotice()
     setErreur(null)
-    const expireLe = Date.now() + (reponse.expiresIn ?? 300) * 1000
+    const duree = reponse.expiresIn ?? 300
+    const expireLe = Date.now() + duree * 1000
     if (reponse.passwordChangeRequired && reponse.mfaToken)
       setEtape({ type: 'mot-de-passe', mfaToken: reponse.mfaToken, expireLe })
-    else if (reponse.mfaRequired && reponse.mfaToken) setEtape({ type: 'code', mfaToken: reponse.mfaToken, expireLe })
+    else if (reponse.mfaRequired && reponse.mfaToken)
+      setEtape({ type: 'code', mfaToken: reponse.mfaToken, expireLe, delaiMinutes: Math.max(1, Math.round(duree / 60)) })
     else if (reponse.mfaSetupRequired && reponse.mfaToken)
       setEtape({ type: 'enrolement', mfaToken: reponse.mfaToken, expireLe })
     else terminer(reponse)
@@ -236,6 +238,7 @@ function NouveauMotDePasse({
       </p>
       {refus && <Alert tone="danger">{refus}</Alert>}
       <Field label="Nouveau mot de passe" help="8 à 72 caractères, différent du mot de passe provisoire." error={erreurs.nouveau}>
+        {/* eslint-disable-next-line jsx-a11y-x/no-autofocus -- étape affichée après l'envoi du mot de passe provisoire, pas au chargement de la page */}
         <Input name="nouveau" type="password" autoComplete="new-password" autoFocus />
       </Field>
       <Field label="Confirmer le mot de passe" error={erreurs.confirmation}>
@@ -249,7 +252,7 @@ function NouveauMotDePasse({
 }
 
 /** Champ du code à 6 chiffres, commun au défi MFA et à l'activation. */
-function ChampCode({ erreur, autoFocus = false }: { erreur?: string; autoFocus?: boolean }) {
+function ChampCode({ erreur, focusInitial = false }: { erreur?: string; focusInitial?: boolean }) {
   return (
     <Field label="Code à 6 chiffres" help="Affiché par votre application d’authentification." error={erreur}>
       <Input
@@ -258,7 +261,8 @@ function ChampCode({ erreur, autoFocus = false }: { erreur?: string; autoFocus?:
         autoComplete="one-time-code"
         pattern="[0-9]*"
         maxLength={6}
-        autoFocus={autoFocus}
+        // eslint-disable-next-line jsx-a11y-x/no-autofocus -- étape affichée après l'envoi du mot de passe, pas au chargement de la page
+        autoFocus={focusInitial}
         className="dop-code-input"
       />
     </Field>
@@ -316,7 +320,7 @@ function FormulaireCode({
   onAcces,
   onExpire,
 }: {
-  etape: { mfaToken: string; expireLe: number }
+  etape: { mfaToken: string; expireLe: number; delaiMinutes: number }
   onAcces: (reponse: LoginResponse) => void
   onExpire: (message: string) => void
 }) {
@@ -326,14 +330,13 @@ function FormulaireCode({
     onAcces,
     onExpire,
   )
-  const minutes = Math.max(1, Math.round((etape.expireLe - Date.now()) / 60000))
   return (
     <form onSubmit={soumettre} noValidate>
       <p>
         Votre compte est protégé par la double authentification. Ouvrez votre application d’authentification et
-        saisissez le code affiché pour <strong>DOP</strong> (délai : {minutes} min).
+        saisissez le code affiché pour <strong>DOP</strong> (délai : {etape.delaiMinutes} min).
       </p>
-      <ChampCode erreur={erreur} autoFocus />
+      <ChampCode erreur={erreur} focusInitial />
       <Button type="submit" disabled={envoi}>
         {envoi ? 'Vérification…' : 'Valider le code'}
       </Button>

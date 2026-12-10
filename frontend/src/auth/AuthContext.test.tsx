@@ -1,4 +1,5 @@
 import { act, render, screen } from '@testing-library/react'
+import { useEffect } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { request } from '../api/client'
 import { accessToken, mockApi } from '../test/helpers'
@@ -6,8 +7,11 @@ import { AuthProvider, useAuth } from './AuthContext'
 
 let auth: ReturnType<typeof useAuth>
 function Sonde() {
-  auth = useAuth()
-  return <p>{auth.session ? `connecté : ${auth.session.email} (${auth.session.role})` : 'anonyme'}</p>
+  const valeur = useAuth()
+  useEffect(() => {
+    auth = valeur
+  })
+  return <p>{valeur.session ? `connecté : ${valeur.session.email} (${valeur.session.role})` : 'anonyme'}</p>
 }
 
 describe('AuthProvider', () => {

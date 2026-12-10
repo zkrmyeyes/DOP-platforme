@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
+import { useEffect } from 'react'
 import { createMemoryRouter, Outlet, RouterProvider } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import type { Role } from '../api/types'
@@ -10,7 +11,10 @@ import { RequireAuth } from './RequireAuth'
 
 let auth: ReturnType<typeof useAuth>
 function Sonde() {
-  auth = useAuth()
+  const valeur = useAuth()
+  useEffect(() => {
+    auth = valeur
+  })
   return null
 }
 

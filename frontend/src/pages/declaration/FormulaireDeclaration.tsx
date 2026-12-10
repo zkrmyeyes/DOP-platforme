@@ -52,7 +52,7 @@ function Etapes({ initiale }: { initiale: DeclarationResponse }) {
   const [etape, setEtape] = useState(0)
   const [alerte, setAlerte] = useState<string | null>(null)
   const [saisieEnCours, setSaisieEnCours] = useState(false)
-  const garde = useRef<Garde>(async () => true)
+  const gardeRef = useRef<Garde>(async () => true)
   const titre = useRef<HTMLHeadingElement>(null)
   const lectureSeule = declaration.statut === 'SOUMISE'
 
@@ -65,14 +65,14 @@ function Etapes({ initiale }: { initiale: DeclarationResponse }) {
         setAlerte(SAISIE_EN_COURS)
         return
       }
-      if (!(await garde.current())) return
+      if (!(await gardeRef.current())) return
     } else if (saisieEnCours) {
       setAlerte(SAISIE_EN_COURS)
       return
     }
     setAlerte(null)
     setSaisieEnCours(false)
-    garde.current = async () => true
+    gardeRef.current = async () => true
     setEtape(cible)
     window.scrollTo(0, 0)
     // le titre de l'étape reçoit le focus : les lecteurs d'écran annoncent la nouvelle étape
@@ -82,7 +82,7 @@ function Etapes({ initiale }: { initiale: DeclarationResponse }) {
   const section = (() => {
     switch (etape) {
       case 0:
-        return <SectionGenerale declaration={declaration} lectureSeule={lectureSeule} onEnregistree={setDeclaration} garde={garde} />
+        return <SectionGenerale declaration={declaration} lectureSeule={lectureSeule} onEnregistree={setDeclaration} gardeRef={gardeRef} />
       case 1:
         return <SectionElements config={SECTION_IMMOBILIERS} declarationId={declaration.id} lectureSeule={lectureSeule} onSaisieEnCours={signalerSaisie} />
       case 2:

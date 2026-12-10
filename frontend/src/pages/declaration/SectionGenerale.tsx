@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { MutableRefObject } from 'react'
 import { sauvegarderBrouillon } from '../../api/endpoints'
 import { ApiError } from '../../api/errors'
@@ -18,12 +18,12 @@ export function SectionGenerale({
   declaration,
   lectureSeule,
   onEnregistree,
-  garde,
+  gardeRef,
 }: {
   declaration: DeclarationResponse
   lectureSeule: boolean
   onEnregistree: (d: DeclarationResponse) => void
-  garde: MutableRefObject<Garde>
+  gardeRef: MutableRefObject<Garde>
 }) {
   const [annee, setAnnee] = useState(declaration.anneeReference?.toString() ?? '')
   const [observations, setObservations] = useState(declaration.observations ?? '')
@@ -81,7 +81,9 @@ export function SectionGenerale({
       setEnvoi(false)
     }
   }
-  garde.current = enregistrer
+  useEffect(() => {
+    gardeRef.current = enregistrer
+  })
 
   return (
     <>
