@@ -23,3 +23,12 @@ dop:
   mfa:
     issuer: DOP
     encryption-key: ${MFA_ENCRYPTION_KEY:}
+    # S64 (NF-02) : sans MFA actif, ces rôles ne reçoivent qu'un jeton d'enrôlement à la connexion
+    # et ne peuvent pas désactiver le MFA. Facultatif pour les autres rôles (déclarant).
+    roles-obligatoires: MAGISTRAT,ADMIN
+  comptes:
+    provisoire-duree-heures: 72      # S48/S68 : un mot de passe provisoire non changé expire
+    reinitialisation-duree-minutes: 30 # S68 : durée de vie du lien « mot de passe oublié » (usage unique)
+  journal:
+    # S68 : chaque action sur les comptes (création, rôle, ressort, statut, MFA, mot de passe) est tracée dans l'audit
+    chemins: /auth/users/**,/auth/mot-de-passe/**

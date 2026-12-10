@@ -1,5 +1,7 @@
 package ma.ensa.dop.declaration.service;
 
+import ma.ensa.dop.commons.parametres.ParametresLegaux;
+import ma.ensa.dop.declaration.config.ParametresLegauxConfig;
 import ma.ensa.dop.declaration.dto.CreateDeclarationRequest;
 import ma.ensa.dop.declaration.dto.DeclarationResponse;
 import ma.ensa.dop.declaration.dto.HistoriqueEntree;
@@ -13,7 +15,6 @@ import ma.ensa.dop.declaration.exception.ConflitVersionException;
 import ma.ensa.dop.declaration.exception.DeclarationNotFoundException;
 import ma.ensa.dop.declaration.exception.DeclarationVerrouilleeException;
 import ma.ensa.dop.declaration.repository.DeclarationRepository;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,13 +32,13 @@ import java.util.Locale;
 public class DeclarationService {
     private final DeclarationRepository declarations;
     private final PreRemplissageService preRemplissage;
+    private final ParametresLegaux parametres;
     private final Clock clock;
-    private final int delaiCessationMois;
 
-    public DeclarationService(DeclarationRepository declarations, PreRemplissageService preRemplissage, Clock clock,
-                              @Value("${dop.legal.delai-cessation-mois:2}") int delaiCessationMois) {
-        this.declarations = declarations; this.preRemplissage = preRemplissage; this.clock = clock;
-        this.delaiCessationMois = delaiCessationMois;
+    public DeclarationService(DeclarationRepository declarations, PreRemplissageService preRemplissage,
+                              ParametresLegaux parametres, Clock clock) {
+        this.declarations = declarations; this.preRemplissage = preRemplissage; this.parametres = parametres;
+        this.clock = clock;
     }
 
     /**
@@ -109,9 +110,13 @@ public class DeclarationService {
             throw new ChampInvalideException("dateCessation", "la date de cessation ne peut pas être dans le futur");
     }
 
-    /** S66 - Échéance légale de la déclaration de cessation : date de fin de fonctions + 2 mois (loi 54-06). */
+    /**
+     * S66 - Échéance légale de la déclaration de cessation : date de fin de fonctions + 2 mois (loi 54-06),
+     * délai modifiable par l'administrateur (S73).
+     */
     private void appliquerCessation(Declaration d, LocalDate dateCessation) {
-        d.definirCessation(dateCessation, dateCessation.plusMonths(delaiCessationMois), clock.instant());
+        int delaiMois = parametres.valeur(ParametresLegauxConfig.DELAI_DEPOT_CESSATION);
+        d.definirCessation(dateCessation, dateCessation.plusMonths(delaiMois), clock.instant());
     }
 
     private Declaration trouver(String email, Long id) {

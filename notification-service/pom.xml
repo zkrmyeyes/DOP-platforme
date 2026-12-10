@@ -11,7 +11,7 @@
 
     <artifactId>notification-service</artifactId>
     <name>notification-service</name>
-    <description>Notifications et rappels (FR-34 à FR-36)</description>
+    <description>Notifications et rappels (FR-34 à FR-36) : centre de notifications et courriels</description>
 
     <dependencies>
         <dependency>
@@ -26,6 +26,44 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
+        </dependency>
+        <!-- S25-S30 : dossiers de suivi (H2 en mémoire, PostgreSQL prévu au ticket S59) -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-jpa</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-validation</artifactId>
+        </dependency>
+        <!-- Sécurité : le service vérifie lui-même le JWT émis par auth-service (rôle et ressort du magistrat) -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-oauth2-resource-server</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- Dépôts reçus par RabbitMQ (S62), journal des accès (S67), chiffrement AES-256-GCM partagé -->
+        <dependency>
+            <groupId>ma.ensa.dop</groupId>
+            <artifactId>dop-commons</artifactId>
+        </dependency>
+        <!-- S37/S38/S71 : courriels (SMTP facultatif, désactivé par défaut) -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-mail</artifactId>
         </dependency>
     </dependencies>
 

@@ -39,6 +39,7 @@ services:
       MFA_ENCRYPTION_KEY: "${MFA_ENCRYPTION_KEY:?MFA_ENCRYPTION_KEY manquante (32 octets Base64), copier .env.example vers .env}"
       DOP_ADMIN_EMAIL: "${DOP_ADMIN_EMAIL:?DOP_ADMIN_EMAIL manquant, voir .env.example}"
       DOP_ADMIN_PASSWORD: "${DOP_ADMIN_PASSWORD:?DOP_ADMIN_PASSWORD manquant, voir .env.example}"
+      <<: *rabbitmq-client                              # S68 : audit des comptes, lien de réinitialisation
 
   assujettis-service:
     <<: *java-service
@@ -117,6 +118,14 @@ services:
     container_name: dop-notification
     environment:
       SERVER_PORT: 8087
+      JWT_SECRET: "${JWT_SECRET:?JWT_SECRET manquant, copier .env.example vers .env}"
+      # S37/S38/S71 : courriels désactivés par défaut (journalisés, adresse masquée) ; SMTP_ACTIF=true et SMTP_HOST
+      # pour les envoyer vers un serveur SMTP de test
+      SMTP_ACTIF: "${SMTP_ACTIF:-false}"
+      SMTP_HOST: "${SMTP_HOST:-}"
+      # S68 : adresse publique du frontend, pour le lien de réinitialisation du mot de passe
+      DOP_URL_FRONTEND: "${DOP_URL_FRONTEND:-http://localhost:3000}"
+      <<: *rabbitmq-client                              # S38/S71 : dépôts, observations, mises en demeure
 
   audit-service:
     <<: *java-service

@@ -177,8 +177,19 @@ class AssujettisFlowTests {
 
     private static String token(String secret, String issuer, String role) {
         Instant now = Instant.now();
-        JwtClaimsSet claims = JwtClaimsSet.builder().issuer(issuer).subject("tutelle@test.ma")
-            .issuedAt(now).expiresAt(now.plus(5, ChronoUnit.MINUTES)).claim("role", role).build();
+        return sign(secret, JwtClaimsSet.builder().issuer(issuer).subject("tutelle@test.ma")
+            .issuedAt(now).expiresAt(now.plus(5, ChronoUnit.MINUTES)).claim("role", role).build());
+    }
+
+    /** Jeton intermédiaire d'auth-service (mot de passe seul, claim purpose), même porteur d'un rôle. */
+    private static String intermediateToken(String purpose) {
+        Instant now = Instant.now();
+        return sign(SECRET, JwtClaimsSet.builder().issuer("dop-auth-service").subject("tutelle@test.ma")
+            .issuedAt(now).expiresAt(now.plus(5, ChronoUnit.MINUTES))
+            .claim("role", "AUTORITE_TUTELLE").claim("purpose", purpose).build());
+    }
+
+    private static String sign(String secret, JwtClaimsSet claims) {
         var encoder = new NimbusJwtEncoder(new ImmutableSecret<>(
             new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256")));
         return encoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims)).getTokenValue();
@@ -197,6 +208,13 @@ class AssujettisFlowTests {
             .andExpect(status().isUnauthorized());
         mvc.perform(get("/assujettis").header("Authorization", "Bearer " + token(SECRET, "autre-emetteur", "AUTORITE_TUTELLE")))
             .andExpect(status().isUnauthorized());
+    }
+
+    @Test void password_only_intermediate_tokens_are_rejected() throws Exception {
+        // S64 : défi MFA ou enrôlement MFA forcé (second facteur pas encore fourni) : aucun accès
+        for (String purpose : new String[] {"mfa", "mfa-enrolement"})
+            mvc.perform(get("/assujettis").header("Authorization", "Bearer " + intermediateToken(purpose)))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test void health_is_public() throws Exception {

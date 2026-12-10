@@ -21,8 +21,11 @@ import java.util.Objects;
 @Service
 public class JwtService {
     private static final Duration MFA_TTL = Duration.ofMinutes(5);
+    private static final Duration ENROLEMENT_TTL = Duration.ofMinutes(10);
     private static final String PURPOSE = "purpose";
     private static final String PURPOSE_MFA = "mfa";
+    private static final String PURPOSE_ENROLEMENT = "mfa-enrolement";   // S64 : activation forcée du MFA
+    private static final String PURPOSE_MOT_DE_PASSE = "mot-de-passe";    // S48 : mot de passe provisoire à changer
 
     private final JwtEncoder encoder;
     private final SecretKeySpec hmac;
@@ -56,18 +59,54 @@ public class JwtService {
 
     /** Jeton intermédiaire (5 min) émis après le mot de passe : ne donne accès à aucune ressource. */
     public String generateMfaToken(String email) {
-        Instant now = Instant.now();
-        JwtClaimsSet claims = JwtClaimsSet.builder().issuer(issuer).subject(email)
-            .issuedAt(now).expiresAt(now.plus(MFA_TTL)).claim(PURPOSE, PURPOSE_MFA).build();   // pas de "role"
-        return sign(claims);
+        return intermediaire(email, PURPOSE_MFA, MFA_TTL);
     }
 
     public long mfaTtlSeconds() { return MFA_TTL.toSeconds(); }
 
     public String emailFromMfaToken(String token) {
+        return emailDe(token, PURPOSE_MFA);
+    }
+
+    /**
+     * S64 - Jeton d'enrôlement (10 min) : mot de passe vérifié d'un rôle à MFA obligatoire qui n'a pas encore
+     * activé son second facteur. Il sert uniquement à l'activer (/auth/mfa/enrolement...) ; aucun autre accès.
+     */
+    public String generateEnrolementToken(String email) {
+        return intermediaire(email, PURPOSE_ENROLEMENT, ENROLEMENT_TTL);
+    }
+
+    public long enrolementTtlSeconds() { return ENROLEMENT_TTL.toSeconds(); }
+
+    public String emailFromEnrolementToken(String token) {
+        return emailDe(token, PURPOSE_ENROLEMENT);
+    }
+
+    /**
+     * S48 - Jeton de changement du mot de passe provisoire (10 min) : délivré après le mot de passe provisoire,
+     * il sert uniquement à choisir le mot de passe définitif ; aucun autre accès.
+     */
+    public String generateMotDePasseToken(String email) {
+        return intermediaire(email, PURPOSE_MOT_DE_PASSE, ENROLEMENT_TTL);
+    }
+
+    public long motDePasseTtlSeconds() { return ENROLEMENT_TTL.toSeconds(); }
+
+    public String emailFromMotDePasseToken(String token) {
+        return emailDe(token, PURPOSE_MOT_DE_PASSE);
+    }
+
+    private String intermediaire(String email, String usage, Duration duree) {
+        Instant now = Instant.now();
+        JwtClaimsSet claims = JwtClaimsSet.builder().issuer(issuer).subject(email)
+            .issuedAt(now).expiresAt(now.plus(duree)).claim(PURPOSE, usage).build();   // pas de "role"
+        return sign(claims);
+    }
+
+    private String emailDe(String token, String usage) {
         try {
             Jwt jwt = mfaDecoder().decode(token);
-            if (!PURPOSE_MFA.equals(jwt.getClaimAsString(PURPOSE))) throw new InvalidCredentialsException();
+            if (!usage.equals(jwt.getClaimAsString(PURPOSE))) throw new InvalidCredentialsException();
             return jwt.getSubject();
         } catch (JwtException e) {
             throw new InvalidCredentialsException();

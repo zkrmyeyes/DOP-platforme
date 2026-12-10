@@ -13,7 +13,7 @@ Projet  DevSecOps - cycle ingénieur, filière Cybersécurité. Architecture mic
 | `assujettis-service` | 8082 | Gestion des listes nominatives d'assujettis (FR-05 à FR-08) |
 | `declaration-service` | 8083 | Cœur métier : création et soumission des déclarations (FR-09 à FR-16) |
 | `document-service` | 8084 | Récépissés PDF et stockage sécurisé de documents (FR-17 à FR-19) |
-| `workflow-service` | 8085 | Cycle de contrôle : dossier de suivi par dépôt, examen, observation et réponse sous 60 jours, clôture ; mise en demeure à venir (FR-20 à FR-26), voir [docs/workflow.md](docs/workflow.md) |
+| `workflow-service` | 8085 | Cycle de contrôle : dossier de suivi par dépôt, examen, observation et réponse sous 60 jours, mise en demeure automatique, transmission au parquet, clôture (FR-20 à FR-26), voir [docs/workflow.md](docs/workflow.md) |
 | `reconciliation-service` | 8086 | Recoupement avec administrations externes simulées (FR-27 à FR-30) |
 | `notification-service` | 8087 | Notifications et rappels (FR-34 à FR-36) |
 | `audit-service` | 8088 | Journalisation immuable et traçabilité (FR-37, FR-38) |
@@ -76,4 +76,4 @@ docker build -t dop/auth-service auth-service
 
 ## Documents
 
-Voir `docs/` et le cahier des charges du projet,.
+Voir `docs/` et le cahier des charges du projet, notamment `docs/workflow.md` (cycle de contrôle), `docs/parametres-legaux.md` (délais légaux modifiables), `docs/evenements.md` (RabbitMQ, journal d'audit) et `docs/securite.md`.
