@@ -18,6 +18,9 @@
 
     <modules>
         <module>dop-commons</module>
+        <!-- S61 : annuaire des services (Eureka) et configuration centralisée (Spring Cloud Config) -->
+        <module>discovery-service</module>
+        <module>config-service</module>
         <module>api-gateway</module>
         <module>auth-service</module>
         <module>assujettis-service</module>
@@ -95,6 +98,14 @@
             <groupId>org.bouncycastle</groupId>
             <artifactId>bcutil-jdk18on</artifactId>
             <version>${bouncycastle.version}</version>
+        </dependency>
+
+        <!-- S61 : HttpClient 4 (connecteur Jersey de l'annuaire Eureka) : 4.5.3 tiré par eureka-client, vulnérable
+             (CVE-2020-13956) ; dernière version de la branche 4.5 -->
+        <dependency>
+            <groupId>org.apache.httpcomponents</groupId>
+            <artifactId>httpclient</artifactId>
+            <version>4.5.14</version>
         </dependency>
 
         <!-- Génération des récépissés PDF (S24) -->

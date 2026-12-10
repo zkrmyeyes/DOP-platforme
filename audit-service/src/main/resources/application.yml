@@ -4,6 +4,12 @@ server:
 spring:
   application:
     name: audit-service
+  # S61 : configuration centralisée (config-repo/, servie par config-service), importée seulement quand
+  # SPRING_CONFIG_IMPORT est défini (docker compose) ; sans elle (tests, lancement local), ce fichier suffit.
+  cloud:
+    config:
+      import-check:
+        enabled: false
   # ===== AJOUTÉ (DODP-81) ===== S62 : réception des entrées de journal (hôte et identifiants : SPRING_RABBITMQ_*)
   rabbitmq:
     listener:
@@ -39,3 +45,9 @@ dop:
   jwt:
     secret: ${JWT_SECRET:}       # MÊME secret que auth-service (jamais dans le dépôt)
     issuer: dop-auth-service
+
+# S61 : inscription dans l'annuaire (discovery-service), activée par la configuration centralisée
+# (config-repo/application.yml) ; désactivée ici pour les tests et le lancement local, sans annuaire.
+eureka:
+  client:
+    enabled: false

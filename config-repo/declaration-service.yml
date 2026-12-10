@@ -1,0 +1,10 @@
+# S61 - declaration-service dans docker compose (s'ajoute à application.yml). Mot de passe de la base : DB_PASSWORD,
+# clé de chiffrement : DECLARATION_ENCRYPTION_KEY, dans l'environnement du service (fichier .env), jamais ici.
+spring:
+  datasource:
+    url: jdbc:postgresql://postgres:5432/declaration   # S59 : base propre au service, compte propre au service
+    username: declaration
+
+dop:
+  services:
+    assujettis-url: http://assujettis-service:8082   # S70 : liste validée vérifiée avant chaque dépôt

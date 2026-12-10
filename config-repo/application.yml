@@ -1,0 +1,35 @@
+# S61 - Configuration commune à tous les services Java de la plateforme (docker compose), servie par config-service.
+# Chaque service la reçoit au démarrage avec <nom-du-service>.yml (prioritaire), et toutes deux priment sur son
+# propre application.yml. Voir docs/configuration-centralisee.md.
+#
+# AUCUN SECRET DANS CE DOSSIER. Mots de passe et clés n'y apparaissent que sous la forme ${VARIABLE}, sans valeur par
+# défaut : chaque service les résout dans son propre environnement (fichier .env, jamais versionné). config-service
+# sert ces fichiers tels quels, sans connaître les valeurs. Vérifié par les tests de config-service
+# (ConfigRepoSansSecretTests), par gitleaks et par la DAST (aucune valeur du .env dans la configuration servie).
+
+eureka:
+  client:
+    # Inscription dans l'annuaire (discovery-service) : désactivée dans l'application.yml de chaque service (tests,
+    # lancement local sans annuaire), activée ici.
+    enabled: true
+    service-url:
+      # Mot de passe de l'annuaire : EUREKA_PASSWORD, dans l'environnement de chaque service (hexadécimal).
+      defaultZone: http://eureka:${EUREKA_PASSWORD}@discovery-service:8761/eureka/
+    # Seule la gateway lit l'annuaire (api-gateway.yml) ; les autres services s'y inscrivent seulement.
+    fetch-registry: false
+  instance:
+    # Adresse annoncée : le nom du service sur le réseau dop-net (DNS de Docker). Elle reste valable quand le
+    # conteneur redémarre avec une autre adresse IP (S58) ; l'instance garde le même identifiant.
+    hostname: ${spring.application.name}
+    prefer-ip-address: false
+    instance-id: ${spring.application.name}:${server.port}
+    # Bail renouvelé toutes les 10 s ; sans renouvellement pendant 30 s (arrêt brutal), l'instance est retirée.
+    lease-renewal-interval-in-seconds: 10
+    lease-expiration-duration-in-seconds: 30
+
+spring:
+  # S62 : broker des événements et du journal d'audit. Compte et mot de passe : SPRING_RABBITMQ_USERNAME et
+  # SPRING_RABBITMQ_PASSWORD dans l'environnement des services (fichier .env).
+  rabbitmq:
+    host: rabbitmq
+    port: 5672

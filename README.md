@@ -8,7 +8,9 @@ Projet  DevSecOps - cycle ingénieur, filière Cybersécurité. Architecture mic
 
 | Dossier | Port | Rôle |
 |---|---|---|
-| `api-gateway` | 8443 | Point d'entrée unique (HTTPS, TLS 1.3), routage, rate limiting ; 8080 en HTTP hors Docker |
+| `api-gateway` | 8443 | Point d'entrée unique (HTTPS, TLS 1.3), routage vers les services de l'annuaire, rate limiting ; 8080 en HTTP hors Docker |
+| `discovery-service` | 8761 | Annuaire des services (Eureka, S61) : chaque service s'y inscrit, la gateway y trouve les services |
+| `config-service` | 8888 | Configuration centralisée (Spring Cloud Config, S61) : sert `config-repo/` aux services |
 | `auth-service` | 8081 | Authentification, autorisation, gestion des rôles (FR-01 à FR-04) |
 | `assujettis-service` | 8082 | Gestion des listes nominatives d'assujettis (FR-05 à FR-08) |
 | `declaration-service` | 8083 | Cœur métier : création et soumission des déclarations (FR-09 à FR-16) |
@@ -20,6 +22,7 @@ Projet  DevSecOps - cycle ingénieur, filière Cybersécurité. Architecture mic
 | `reporting-service` | 8089 | Statistiques et tableaux de bord (FR-39, FR-40) |
 | `scoring-service` | 8090 | Score de risque par IA (Python / FastAPI, FR-31 à FR-33) |
 | `frontend/` | 3000 | Interface web React + Vite (nginx en HTTPS, TLS 1.3, relaie `/api` vers la gateway) |
+| `config-repo/` | - | Configuration des services dans docker compose (adresses, routes, réglages), **sans aucun secret** (S61) |
 | `infra/` | - | Docker Compose / Kubernetes, CI/CD, outils de sécurité |
 | `docs/` | - | Conception, documentation, ADR |
 
@@ -75,6 +78,11 @@ Chaque service a sa propre base PostgreSQL, créée au premier démarrage, et so
 DB_URL=jdbc:postgresql://localhost:5432/auth DB_USER=auth DB_PASSWORD=... mvn -pl auth-service spring-boot:run
 curl http://localhost:8081/actuator/health
 ```
+
+Dans docker compose, chaque service Java lit sa configuration au démarrage dans `config-service` (dossier versionné
+`config-repo/`, où les secrets ne sont que des `${VARIABLES}` résolues par le service avec `.env`) et s'inscrit dans
+l'annuaire `discovery-service`, où la gateway trouve les services (routes `lb://nom-du-service`). Voir
+`docs/configuration-centralisee.md` (S61).
 
 Chaque conteneur a un healthcheck et redémarre seul s'il s'arrête ; un service arrêté ne bloque pas les autres, la
 gateway répond 503 pour ses seules routes (S58). `scripts/test-resilience.sh` provoque ces pannes (service, base,
@@ -153,4 +161,4 @@ Toute exception passe par une PR relue, comme le reste : suppression de CVE dat�
 
 ## Documents
 
-Voir `docs/` et le cahier des charges du projet, notamment `docs/workflow.md` (cycle de contrôle), `docs/parametres-legaux.md` (délais légaux modifiables), `docs/evenements.md` (RabbitMQ, journal d'audit), `docs/bases-de-donnees.md` (PostgreSQL et migrations Flyway, S59), `docs/resilience.md` (redémarrage indépendant des services et test de pannes, S58), `docs/tls.md` (HTTPS TLS 1.3, certificats de test, réseau isolé, S57), `docs/donnees-synthetiques.md` (jeu de données de démonstration, S63), `docs/securite.md` et `docs/rbac-abac.md` (matrice des accès et ses tests, S54).
+Voir `docs/` et le cahier des charges du projet, notamment `docs/workflow.md` (cycle de contrôle), `docs/parametres-legaux.md` (délais légaux modifiables), `docs/evenements.md` (RabbitMQ, journal d'audit), `docs/bases-de-donnees.md` (PostgreSQL et migrations Flyway, S59), `docs/resilience.md` (redémarrage indépendant des services et test de pannes, S58), `docs/configuration-centralisee.md` (annuaire Eureka et configuration centralisée sans secret, S61), `docs/tls.md` (HTTPS TLS 1.3, certificats de test, réseau isolé, S57), `docs/donnees-synthetiques.md` (jeu de données de démonstration, S63), `docs/securite.md` et `docs/rbac-abac.md` (matrice des accès et ses tests, S54).

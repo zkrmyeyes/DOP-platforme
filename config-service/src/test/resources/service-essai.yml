@@ -1,0 +1,13 @@
+# Configuration locale d'un service d'essai (ClientDeConfigurationTests), comme l'application.yml d'un vrai service.
+server:
+  port: 8083
+spring:
+  application:
+    name: declaration-service
+  datasource:
+    url: ${DB_URL:}
+eureka:
+  client:
+    enabled: false
+dop:
+  reglage-local: garde

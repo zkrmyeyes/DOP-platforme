@@ -179,13 +179,49 @@ else
 fi
 attendre "$DELAI_MAX" est_sain dop-gateway >/dev/null || ko "dop-gateway : healthcheck pas revenu a healthy"
 
+# ---- 7. Annuaire et configuration arretes puis redemarres (S61) : l'API reste servie ----
+# La gateway garde le dernier registre lu, chaque service la configuration lue a son demarrage. Au redemarrage,
+# l'annuaire (vide) refuse les lectures pendant 15 s, le temps que chaque service se reinscrive (bail : 10 s).
+inscrits() {   # nombre de services inscrits avec le statut UP ; mot de passe lu dans l'environnement du conteneur
+  docker exec dop-discovery sh -c 'curl -fsS -u "eureka:$EUREKA_PASSWORD" -H "Accept: application/json" http://localhost:8761/eureka/apps' 2>/dev/null \
+    | python3 -c 'import sys,json; a=json.load(sys.stdin)["applications"]["application"]; print(sum(any(i["status"] == "UP" for i in x["instance"]) for x in a))' 2>/dev/null
+}
+NB_SERVICES=11   # 10 services Java (gateway comprise) et scoring-service
+tous_inscrits() { [ "$(inscrits)" = "$NB_SERVICES" ]; }
+# Jeton neuf (15 min) : les scenarios precedents ont pu durer plusieurs minutes.
+TOKEN=$(curl -s -X POST "$BASE/auth/login" -H 'Content-Type: application/json' \
+  -d "{\"email\":\"$EMAIL\",\"password\":\"$PASS\"}" | python3 -c 'import sys,json; print(json.load(sys.stdin).get("accessToken",""))' 2>/dev/null)
+tous_inscrits && ok "annuaire : les $NB_SERVICES services sont inscrits avant la panne" || ko "annuaire avant la panne : $(inscrits)/$NB_SERVICES services inscrits"
+docker stop dop-discovery dop-config >/dev/null
+sleep 15   # plus d'un renouvellement de bail (10 s) et deux lectures de l'annuaire par la gateway (5 s)
+n200=0
+for _ in 1 2 3; do declarations_ok && n200=$((n200 + 1)); done
+[ "$n200" = 3 ] && ok "annuaire et configuration arretes : /declarations repond (3/3), la gateway garde le dernier registre lu" \
+  || ko "annuaire et configuration arretes : /declarations en echec ($n200/3)"
+docker start dop-discovery dop-config >/dev/null
+debut=$SECONDS; total=0; echecs=0
+until tous_inscrits || [ $((SECONDS - debut)) -ge "$DELAI_MAX" ]; do
+  total=$((total + 1)); declarations_ok || echecs=$((echecs + 1))
+  sleep 1
+done
+t=$((SECONDS - debut))
+if tous_inscrits && declarations_ok; then
+  ok "annuaire redemarre : les $NB_SERVICES services se sont reinscrits en ${t} s ; /declarations pendant ce temps : $echecs echec(s) sur $total"
+  resultat "Arret de l'annuaire et de la configuration (S61)" "API servie pendant la panne (registre garde par la gateway) ; au redemarrage, $echecs echec(s) sur $total requetes" "services reinscrits en ${t} s"
+else
+  ko "annuaire redemarre : $(inscrits)/$NB_SERVICES services inscrits apres ${t} s"
+  resultat "Arret de l'annuaire et de la configuration (S61)" "ECHEC" "-"
+fi
+attendre "$DELAI_MAX" est_sain dop-discovery >/dev/null || ko "dop-discovery : healthcheck pas revenu a healthy"
+attendre "$DELAI_MAX" est_sain dop-config >/dev/null || ko "dop-config : healthcheck pas revenu a healthy"
+
 # ---- Etat final : tous les conteneurs sains (tls-init : termine avec succes) ----
 malades=$(docker ps -a --filter name=dop- --format '{{.Names}}' | while read -r c; do est_sain "$c" || fini_ok "$c" || echo "$c($(etat "$c"))"; done | tr '\n' ' ')
 [ -z "${malades// /}" ] && ok "etat final : tous les conteneurs sont sains" || ko "etat final : $malades"
 
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
   {
-    echo "### Resilience (S58) : pannes provoquees"
+    echo "### Resilience (S58, S61) : pannes provoquees"
     echo
     echo "| Scenario | Resultat | Mesure |"
     echo "|---|---|---|"

@@ -1,5 +1,5 @@
 # S57 (NF-01) - Profil Spring `tls` : la gateway ne répond qu'en HTTPS, et seulement en TLS 1.3. Aucun port HTTP.
-# Activé dans docker-compose.yml (SPRING_PROFILES_ACTIVE=docker,tls). Le certificat et sa clé (PEM) sont générés au
+# Activé dans docker-compose.yml (SPRING_PROFILES_ACTIVE=tls). Le certificat et sa clé (PEM) sont générés au
 # premier démarrage par le service tls-init dans le volume dop-tls, jamais versionnés (voir docs/tls.md).
 server:
   port: 8443

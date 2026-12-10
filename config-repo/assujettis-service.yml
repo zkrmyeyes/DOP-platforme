@@ -1,0 +1,6 @@
+# S61 - assujettis-service dans docker compose (s'ajoute à application.yml). Mot de passe de la base : DB_PASSWORD, dans
+# l'environnement du service (fichier .env), jamais ici.
+spring:
+  datasource:
+    url: jdbc:postgresql://postgres:5432/assujettis   # S59 : base propre au service, compte propre au service
+    username: assujettis

@@ -40,9 +40,9 @@ jobs:
           sed -i "s|^DOCUMENT_ENCRYPTION_KEY=.*|DOCUMENT_ENCRYPTION_KEY=$(openssl rand -base64 32)|" .env
           sed -i "s|^WORKFLOW_ENCRYPTION_KEY=.*|WORKFLOW_ENCRYPTION_KEY=$(openssl rand -base64 32)|" .env
           sed -i "s|^RABBITMQ_PASSWORD=.*|RABBITMQ_PASSWORD=$(openssl rand -hex 24)|" .env
-          # S59 : comptes PostgreSQL (administration + un par service)
+          # S59 : comptes PostgreSQL (administration + un par service) ; S61 : comptes de l'annuaire et de la configuration
           for v in POSTGRES_PASSWORD AUTH_DB_PASSWORD ASSUJETTIS_DB_PASSWORD DECLARATION_DB_PASSWORD DOCUMENT_DB_PASSWORD \
-            WORKFLOW_DB_PASSWORD NOTIFICATION_DB_PASSWORD AUDIT_DB_PASSWORD; do
+            WORKFLOW_DB_PASSWORD NOTIFICATION_DB_PASSWORD AUDIT_DB_PASSWORD EUREKA_PASSWORD CONFIG_SERVER_PASSWORD; do
             sed -i "s|^${v}=.*|${v}=$(openssl rand -hex 24)|" .env
           done
 
@@ -141,6 +141,65 @@ jobs:
           else echo "OK : le compte auth ne peut pas ouvrir la base declaration"; fi
           exit $bad
 
+      # S61 : chaque service est inscrit dans l'annuaire (Eureka) et a lu sa configuration dans config-service, qui ne sert
+      # aucun secret. Les mots de passe des comptes "eureka" et "config" sont lus dans l'environnement des conteneurs
+      # (docker exec), jamais passes en argument ni affiches.
+      - name: Annuaire et configuration centralisee - services inscrits, aucun secret servi (S61)
+        run: |
+          bad=0
+          annuaire() { docker exec dop-discovery sh -c 'curl -fsS -u "eureka:$EUREKA_PASSWORD" -H "Accept: application/json" "http://localhost:8761$1"' sh "$1"; }
+          configuration() { docker exec dop-config sh -c 'curl -fsS -u "config:$CONFIG_SERVER_PASSWORD" "http://localhost:8888$1"' sh "$1"; }
+          sans_compte() { docker exec "$1" curl -s -o /dev/null -w '%{http_code}' "$2"; }
+
+          # 1. Tous les services inscrits, avec le statut UP
+          annuaire /eureka/apps > "$RUNNER_TEMP/annuaire.json" || { echo "::error::annuaire illisible"; bad=1; }
+          python3 - "$RUNNER_TEMP/annuaire.json" <<'PY' || bad=1
+          import json, sys
+          attendus = {"API-GATEWAY", "AUTH-SERVICE", "ASSUJETTIS-SERVICE", "DECLARATION-SERVICE", "DOCUMENT-SERVICE",
+                      "WORKFLOW-SERVICE", "RECONCILIATION-SERVICE", "NOTIFICATION-SERVICE", "AUDIT-SERVICE",
+                      "REPORTING-SERVICE", "SCORING-SERVICE"}
+          apps = json.load(open(sys.argv[1]))["applications"]["application"]
+          inscrits = {a["name"]: [f'{i["instanceId"]} {i["status"]}' for i in a["instance"]] for a in apps}
+          for nom in sorted(inscrits):
+              print(f"inscrit : {nom} -> {', '.join(inscrits[nom])}")
+          manquants = sorted(n for n in attendus if not any(s.endswith(" UP") for s in inscrits.get(n, [])))
+          if manquants:
+              print(f"::error::services absents de l'annuaire ou pas UP : {', '.join(manquants)}")
+              sys.exit(1)
+          print(f"OK : les {len(attendus)} services sont inscrits dans l'annuaire (UP)")
+          PY
+
+          # 2. Annuaire et configuration refuses sans mot de passe (sante ouverte pour Docker)
+          c=$(sans_compte dop-discovery http://localhost:8761/eureka/apps)
+          [ "$c" = 401 ] && echo "OK : annuaire sans mot de passe -> 401" || { echo "::error::annuaire sans mot de passe : $c"; bad=1; }
+          c=$(sans_compte dop-config http://localhost:8888/auth-service/default)
+          [ "$c" = 401 ] && echo "OK : configuration sans mot de passe -> 401" || { echo "::error::configuration sans mot de passe : $c"; bad=1; }
+
+          # 3. Configuration servie a chaque service, sans aucune valeur secrete du .env
+          : > "$RUNNER_TEMP/configuration-servie.json"
+          for s in api-gateway auth-service assujettis-service declaration-service document-service workflow-service \
+            reconciliation-service notification-service audit-service reporting-service; do
+            configuration "/$s/default" >> "$RUNNER_TEMP/configuration-servie.json" \
+              || { echo "::error::configuration de $s illisible"; bad=1; }
+          done
+          fuites=""
+          while IFS='=' read -r nom valeur; do
+            case "$nom" in *PASSWORD*|*SECRET*|*KEY*|*TOKEN*) ;; *) continue ;; esac
+            [ ${#valeur} -ge 8 ] || continue
+            grep -qF -- "$valeur" "$RUNNER_TEMP/configuration-servie.json" && fuites="$fuites $nom"
+          done < <(grep -E '^[A-Z][A-Z0-9_]*=' .env)
+          if [ -n "$fuites" ]; then echo "::error::valeurs du .env servies par config-service :$fuites"; bad=1
+          else echo "OK : aucune valeur secrete du .env dans la configuration servie (seulement des \${VARIABLES})"; fi
+
+          # 4. Les adresses des bases ne sont plus dans l'environnement des services : elles viennent de config-repo/
+          for c in dop-auth dop-assujettis dop-declaration dop-document dop-workflow dop-notification dop-audit; do
+            if docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$c" | grep -qE '^(DB_URL|DB_USER)='; then
+              echo "::error::$c recoit encore DB_URL ou DB_USER par son environnement"; bad=1
+            fi
+          done
+          [ $bad = 0 ] && echo "OK : les services connectes a leur base ont lu son adresse dans la configuration centralisee"
+          exit $bad
+
       # S58 (NF-10) : pannes provoquees (crash, arret d'un service, du broker, de Redis, redemarrage de PostgreSQL et
       # de la gateway) ; le reste de la plateforme doit repondre et chaque service revenir seul. Resultats dans le
       # resume du job. L'etape suivante verifie ensuite que tous les consommateurs sont revenus.
@@ -201,7 +260,7 @@ jobs:
           echo "--- logs gateway (hors migration de proprietes)"
           docker logs dop-gateway 2>&1 | grep -vE '^\s+(Key|Line|Replacement)|^Property source' | grep -iE 'redis|rate|lettuce|error|warn|exception|profile' | tail -30 || true
           echo "--- profils actifs"
-          docker exec dop-gateway printenv SPRING_PROFILES_ACTIVE SPRING_DATA_REDIS_HOST || true
+          docker exec dop-gateway printenv SPRING_PROFILES_ACTIVE SPRING_CONFIG_IMPORT || true
 
       - name: Logs des conteneurs
         if: always()

@@ -12,6 +12,9 @@ Les secrets vivent hors du dépôt et sont injectés à l'exécution.
 | Production / staging | Variables d'environnement de la plateforme, ou Vault (voir §6) | Variables d'environnement lues par l'application |
 
 Le dépôt ne contient que des **noms** de variables (`.env.example`, `application.yml`), jamais leurs **valeurs**.
+C'est aussi le cas de la configuration centralisée (`config-repo/`, S61) : un secret n'y figure que sous la forme
+`${VARIABLE}`, résolue par chaque service dans son propre environnement ; un test le vérifie (voir
+[configuration-centralisee.md](configuration-centralisee.md)).
 
 ## 2. Inventaire des secrets
 
@@ -28,6 +31,8 @@ Le dépôt ne contient que des **noms** de variables (`.env.example`, `applicati
 | `DECLARATION_ENCRYPTION_KEY` | Chiffrement AES-256-GCM des données sensibles des déclarations (S53) | `.env` local / env prod | Zakaria |
 | `DOCUMENT_ENCRYPTION_KEY` | Chiffrement AES-256-GCM des pièces justificatives et des récépissés (S23), clé propre à document-service | `.env` local / env prod ; aléatoire en CI | |
 | `WORKFLOW_ENCRYPTION_KEY` | Chiffrement AES-256-GCM des motifs, observations et réponses des dossiers de suivi (S27, S28, S30), clé propre à workflow-service | `.env` local / env prod ; aléatoire en CI | |
+| `EUREKA_PASSWORD` | Compte `eureka` de l'annuaire des services (S61) : inscription des services et lecture par la gateway. Hexadécimal (placé dans l'adresse de l'annuaire) | `.env` local / env prod ; aléatoire en CI | |
+| `CONFIG_SERVER_PASSWORD` | Compte `config` du serveur de configuration centralisée (S61), lu par chaque service Java au démarrage | `.env` local / env prod ; aléatoire en CI | |
 | `RABBITMQ_USER` / `RABBITMQ_PASSWORD` | Compte du broker RabbitMQ, utilisé par les services pour le journal d'audit et les événements (S62) | `.env` local / env prod ; aléatoire en CI | |
 | `RECEPISSE_KEYSTORE_BASE64` / `RECEPISSE_KEYSTORE_PASSWORD` | Optionnel : certificat et clé privée qui signent les récépissés PDF (S24), keystore PKCS#12 en Base64. Vides : certificat éphémère | `.env` local (`scripts/generer-certificat-recepisse.sh`) / env prod | |
 

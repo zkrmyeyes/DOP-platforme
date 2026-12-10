@@ -9,7 +9,7 @@ import reactor.core.publisher.Mono;
 
 /**
  * Cle de rate limiting : l'adresse IP du client. Chaque IP dispose de son propre seuil
- * (voir application-docker.yml : redis-rate-limiter.replenishRate / burstCapacity).
+ * (voir config-repo/api-gateway.yml, S61 : redis-rate-limiter.replenishRate / burstCapacity).
  * S67 : derriere le frontend (nginx), c'est l'IP du navigateur qui compte, pas celle de nginx.
  */
 @Configuration
