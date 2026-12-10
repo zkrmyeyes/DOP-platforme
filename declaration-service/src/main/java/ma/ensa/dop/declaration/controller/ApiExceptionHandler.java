@@ -6,6 +6,8 @@ import ma.ensa.dop.declaration.exception.ConflitVersionException;
 import ma.ensa.dop.declaration.exception.DeclarationNotFoundException;
 import ma.ensa.dop.declaration.exception.DeclarationVerrouilleeException;
 import ma.ensa.dop.declaration.exception.LimiteBiensAtteinteException;
+import ma.ensa.dop.declaration.exception.LimiteRevenusAtteinteException;
+import ma.ensa.dop.declaration.exception.RevenuNotFoundException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -33,6 +35,18 @@ public class ApiExceptionHandler {
     @ExceptionHandler(LimiteBiensAtteinteException.class)
     ResponseEntity<Map<String, String>> limiteBiens() {
         return ResponseEntity.status(409).body(Map.of("error", "Nombre maximum de biens atteint pour cette déclaration"));
+    }
+    // ===== FIN AJOUT =====
+
+    // ===== AJOUTÉ (DODP-27) =====
+    @ExceptionHandler(RevenuNotFoundException.class)
+    ResponseEntity<Map<String, String>> revenuIntrouvable() {
+        return ResponseEntity.status(404).body(Map.of("error", "Revenu introuvable"));
+    }
+
+    @ExceptionHandler(LimiteRevenusAtteinteException.class)
+    ResponseEntity<Map<String, String>> limiteRevenus() {
+        return ResponseEntity.status(409).body(Map.of("error", "Nombre maximum de revenus atteint pour cette déclaration"));
     }
     // ===== FIN AJOUT =====
 
