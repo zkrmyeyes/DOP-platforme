@@ -51,6 +51,20 @@ jobs:
       - name: Build (vérification des types par TypeScript 7, puis Vite)
         run: npm run build
 
+      # S83 : les maquettes d'API (MSW) ne partent jamais en production, même construites avec VITE_USE_MOCKS=true :
+      # ni service worker, ni code de MSW, ni compte ou donnée de démonstration dans le build.
+      - name: Maquettes d'API absentes du build de production (S83)
+        run: |
+          VITE_USE_MOCKS=true npx vite build --outDir "$RUNNER_TEMP/dist-maquettes" --emptyOutDir --logLevel warn
+          for d in dist "$RUNNER_TEMP/dist-maquettes"; do
+            if [ -e "$d/mockServiceWorker.js" ] \
+               || grep -rlI -E 'mockServiceWorker|\[MSW\]|dop-demo\.test|Maquette-2026' "$d"; then
+              echo "::error::$d contient les maquettes d'API (MSW)"
+              exit 1
+            fi
+          done
+          echo "Aucune maquette d'API dans le build, avec ou sans VITE_USE_MOCKS=true"
+
       # S84 : la CI échoue si une dépendance (production ou développement) a une vulnérabilité HIGH ou CRITICAL.
       - name: Audit des dépendances (npm audit, HIGH et CRITICAL bloquants)
         run: npm audit --audit-level=high

@@ -12,8 +12,22 @@ if (!root) {
 // tout le reste passe par le routeur de l'application (#/...).
 const Page = window.location.pathname === '/ui' ? UiGuide : App
 
-createRoot(root).render(
-  <StrictMode>
-    <Page />
-  </StrictMode>,
-)
+// S83 : maquettes d'API (MSW), en développement seulement et sur demande (VITE_USE_MOCKS=true). Au build de
+// production, import.meta.env.DEV vaut false : la condition disparaît, et le module ./mocks avec elle (vérifié
+// dans dist/ par la CI). Si les maquettes ne démarrent pas, l'application s'affiche quand même, sur le vrai backend.
+async function maquettesSiDemandees(): Promise<void> {
+  if (import.meta.env.DEV && import.meta.env.VITE_USE_MOCKS === 'true') {
+    const { demarrerMaquettes } = await import('./mocks/browser')
+    await demarrerMaquettes()
+  }
+}
+
+maquettesSiDemandees()
+  .catch((erreur: unknown) => console.error("[DOP] Maquettes d'API non démarrées :", erreur))
+  .finally(() =>
+    createRoot(root).render(
+      <StrictMode>
+        <Page />
+      </StrictMode>,
+    ),
+  )
