@@ -17,7 +17,10 @@ x-java-service: &java-service
     interval: 15s
     timeout: 5s
     retries: 10
-    start_period: 40s
+    # Sur un poste Windows/Docker Desktop, les 10 JVM demarrent en meme temps : ~3 min chacune juste apres un build.
+    # Avec 40s, compose declarait "unhealthy" et ne lancait pas la gateway. start_period ne retarde rien : le service
+    # passe "healthy" des que le check reussit ; il donne juste plus de temps avant de compter les echecs.
+    start_period: 180s
 
 services:
   auth-service:
@@ -162,7 +165,7 @@ services:
       interval: 15s
       timeout: 5s
       retries: 10
-      start_period: 40s
+      start_period: 90s
     depends_on:
       redis:
         condition: service_healthy
