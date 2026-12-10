@@ -1,6 +1,9 @@
 package ma.ensa.dop.auth.controller;
 
 import ma.ensa.dop.auth.exception.EmailAlreadyUsedException;
+import ma.ensa.dop.auth.exception.MotDePasseIdentiqueException;
+import ma.ensa.dop.auth.exception.RessortInvalideException;
+import ma.ensa.dop.auth.exception.SelfStatusChangeException;
 import ma.ensa.dop.auth.exception.InvalidCredentialsException;
 import ma.ensa.dop.auth.exception.MfaInvalidCodeException;
 import ma.ensa.dop.auth.exception.MfaLockedException;
@@ -29,6 +32,21 @@ public class ApiExceptionHandler {
     @ExceptionHandler(InvalidCredentialsException.class)
     ResponseEntity<Map<String, String>> unauthorized() {
         return ResponseEntity.status(401).body(Map.of("error", "Identifiants invalides"));
+    }
+
+    @ExceptionHandler(SelfStatusChangeException.class)
+    ResponseEntity<Map<String, String>> selfStatus() {
+        return ResponseEntity.status(409).body(Map.of("error", "Vous ne pouvez pas désactiver votre propre compte"));
+    }
+
+    @ExceptionHandler(RessortInvalideException.class)
+    ResponseEntity<Map<String, String>> ressortInvalide() {
+        return ResponseEntity.badRequest().body(Map.of("error", "Un ressort est exigé pour un magistrat, et seulement pour lui"));
+    }
+
+    @ExceptionHandler(MotDePasseIdentiqueException.class)
+    ResponseEntity<Map<String, String>> motDePasseIdentique() {
+        return ResponseEntity.badRequest().body(Map.of("error", "Choisissez un mot de passe différent du mot de passe provisoire"));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
