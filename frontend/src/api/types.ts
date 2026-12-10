@@ -34,6 +34,17 @@ export interface LoginResponse {
 // ----- GET /assujettis -----
 export type StatutEcheance = 'A_VENIR' | 'PROCHE' | 'DEPASSEE'
 
+// S69 : catégories d'assujettis ; S25/S70 : juridiction compétente (mêmes codes que le ressort des magistrats)
+export type Categorie =
+  | 'FONCTIONNAIRE_ETAT'
+  | 'AGENT_COLLECTIVITE_TERRITORIALE'
+  | 'AGENT_ETABLISSEMENT_PUBLIC'
+  | 'ELU_COLLECTIVITE_TERRITORIALE'
+  | 'ELU_CHAMBRE_PROFESSIONNELLE'
+export type Ressort = 'COUR_DES_COMPTES' | 'CRC_RABAT' | 'CRC_CASABLANCA' | 'CRC_FES' | 'CRC_MARRAKECH'
+// S70 : une liste importée reste un brouillon tant que l'autorité de tutelle ne l'a pas validée
+export type StatutListe = 'BROUILLON' | 'VALIDEE'
+
 export interface AssujettiResponse {
   id: number
   cin: string
@@ -43,12 +54,19 @@ export interface AssujettiResponse {
   fonction: string
   organisme: string
   dateEntreeFonction: string
+  categorie: Categorie
+  libelleCategorie: string
+  ressort: Ressort
   echeanceDeclaration: string
   echeanceRenouvellement: string
   statutEcheance: StatutEcheance
   joursRestants: number
+  importId: number
+  statutListe: StatutListe
   importedAt: string
   importedBy: string
+  categorieModifieeLe: string | null
+  categorieModifieePar: string | null
 }
 
 // ----- GET /assujettis/me/verification -----
@@ -56,11 +74,14 @@ export interface AssujettiResponse {
 export interface VerificationResponse {
   assujetti: boolean
   accesFormulaire: boolean
+  depotAutorise: boolean // S70 : présent sur une liste validée
   message?: string
   formulaireUrl?: string
   echeanceDeclaration?: string
   echeanceRenouvellement?: string
   statutEcheance?: StatutEcheance
+  categorie?: Categorie
+  ressort?: Ressort
 }
 
 // ----- GET /actuator/health (Spring Boot Actuator) -----

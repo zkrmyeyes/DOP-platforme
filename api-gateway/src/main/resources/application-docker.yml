@@ -22,9 +22,7 @@ spring:
             - id: assujettis
               uri: http://assujettis-service:8082
               predicates:
-                - Path=/assujettis/**
-              filters:
-                - StripPrefix=1
+                - Path=/assujettis/**      # sans StripPrefix : les contrôleurs sont sous /assujettis (comme en local)
             - id: declaration
               uri: http://declaration-service:8083
               predicates:
