@@ -27,4 +27,6 @@ public interface AuditEventRepository extends Repository<AuditEvent, Long> {
     Page<AuditEvent> findByActor(String actor, Pageable pageable);
 
     Page<AuditEvent> findByAction(String action, Pageable pageable);
+    /** S62 : un message déjà journalisé (même identifiant) n'est pas enregistré deux fois. */
+    boolean existsBySourceEventId(String sourceEventId);
 }

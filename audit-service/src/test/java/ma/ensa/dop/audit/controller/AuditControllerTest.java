@@ -41,6 +41,21 @@ class AuditControllerTest {
     private static RequestPostProcessor agent() { return as("AGENT_DECLARANT", "agent@test.ma"); }
 
     @Test
+    void le_role_et_l_ip_d_origine_sont_enregistres_et_visibles_par_l_admin() throws Exception {
+        mvc.perform(post("/audit/events").with(agent()).with(r -> {
+                    r.setRemoteAddr("172.18.0.9");               // gateway, réseau Docker interne
+                    r.addHeader("X-Real-IP", "203.0.113.7");
+                    return r;
+                }).contentType(MediaType.APPLICATION_JSON).content(CORPS))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.actorRole").value("AGENT_DECLARANT"))
+                .andExpect(jsonPath("$.sourceIp").value("203.0.113.7"));
+        mvc.perform(get("/audit/events").with(admin()))
+                .andExpect(jsonPath("$[0].sourceIp").value("203.0.113.7"))
+                .andExpect(jsonPath("$[0].actorRole").value("AGENT_DECLARANT"));
+    }
+
+    @Test
     void sans_token_on_ne_peut_ni_ecrire_ni_lire() throws Exception {
         mvc.perform(post("/audit/events").contentType(MediaType.APPLICATION_JSON).content(CORPS))
                 .andExpect(status().isUnauthorized());

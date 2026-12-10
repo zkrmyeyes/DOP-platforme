@@ -7,6 +7,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import ma.ensa.dop.audit.service.Contexte;
 import org.hibernate.annotations.Immutable;
 
 import java.time.Instant;
@@ -52,10 +53,36 @@ public class AuditEvent {
     @Column(name = "entry_hash", nullable = false, updatable = false, length = 64)
     private String hash;
 
+    // ===== AJOUTÉ (DODP-81) : contexte de l'accès (S67), scellé dans l'empreinte =====
+    @Column(updatable = false, length = 50)
+    private String service;                     // service émetteur (declaration-service...)
+
+    @Column(name = "actor_role", updatable = false, length = 30)
+    private String actorRole;
+
+    @Column(name = "source_ip", updatable = false, length = 45)
+    private String sourceIp;                    // IP d'origine (IPv4 ou IPv6)
+
+    @Column(updatable = false, length = 10)
+    private String outcome;                     // code HTTP de la réponse (200, 403...)
+
+    @Column(name = "source_event_id", updatable = false, unique = true, length = 36)
+    private String sourceEventId;               // identifiant du message RabbitMQ : un doublon est écarté
+
     protected AuditEvent() { }   // requis par JPA
 
     public AuditEvent(long seqNo, Instant occurredAt, String actor, String action, String resource,
                       String details, String previousHash, String hash) {
+        this(seqNo, occurredAt, actor, action, resource, details, previousHash, hash, Contexte.AUCUN);
+    }
+
+    public AuditEvent(long seqNo, Instant occurredAt, String actor, String action, String resource,
+                      String details, String previousHash, String hash, Contexte contexte) {
+        this.service = contexte.service();
+        this.actorRole = contexte.actorRole();
+        this.sourceIp = contexte.sourceIp();
+        this.outcome = contexte.outcome();
+        this.sourceEventId = contexte.sourceEventId();
         this.seqNo = seqNo;
         this.occurredAt = occurredAt;
         this.actor = actor;
@@ -75,4 +102,10 @@ public class AuditEvent {
     public String getDetails() { return details; }
     public String getPreviousHash() { return previousHash; }
     public String getHash() { return hash; }
+    public String getService() { return service; }
+    public String getActorRole() { return actorRole; }
+    public String getSourceIp() { return sourceIp; }
+    public String getOutcome() { return outcome; }
+    public String getSourceEventId() { return sourceEventId; }
+    public Contexte contexte() { return new Contexte(service, actorRole, sourceIp, outcome, sourceEventId); }
 }

@@ -1,10 +1,14 @@
 package ma.ensa.dop.audit.controller;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import ma.ensa.dop.audit.dto.AuditEventRequest;
 import ma.ensa.dop.audit.dto.AuditEventResponse;
 import ma.ensa.dop.audit.service.AuditService;
+import ma.ensa.dop.audit.service.Contexte;
 import ma.ensa.dop.audit.service.VerificationResult;
+import ma.ensa.dop.audit.web.IpClient;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
@@ -33,8 +37,13 @@ public class AuditController {
     @PostMapping("/events")
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("isAuthenticated()")
-    public AuditEventResponse enregistrer(@Valid @RequestBody AuditEventRequest req, Authentication auth) {
-        return AuditEventResponse.from(service.append(auth.getName(), req.action(), req.resource(), req.details()));
+    public AuditEventResponse enregistrer(@Valid @RequestBody AuditEventRequest req, Authentication auth,
+                                          HttpServletRequest requete) {
+        String role = auth.getAuthorities().stream().map(GrantedAuthority::getAuthority)
+            .filter(a -> a.startsWith("ROLE_")).map(a -> a.substring(5)).findFirst().orElse(null);
+        Contexte contexte = new Contexte(null, role, IpClient.resoudre(requete), null, null);   // S67 : rôle et IP
+        return AuditEventResponse.from(service.append(auth.getName(), req.action(), req.resource(), req.details(),
+            contexte, null).orElseThrow());
     }
 
     /** Consultation réservée à l'administrateur. */

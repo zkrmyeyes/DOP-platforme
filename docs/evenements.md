@@ -1,0 +1,76 @@
+# Événements et journal des accès (S62, S67, S39)
+
+## Pourquoi un broker, et pourquoi RabbitMQ
+
+Plusieurs services doivent réagir à ce qui se passe ailleurs sans s'appeler directement : le journal d'audit reçoit chaque accès aux déclarations (S67), le dossier de suivi naît du dépôt d'une déclaration (S25) et les notifications partent après un dépôt ou une observation (S38, S71). Un broker découple ces services. Si l'un d'eux est arrêté, les autres continuent (S58) et les messages l'attendent.
+
+**RabbitMQ** a été préféré à Kafka pour ce démonstrateur :
+
+| Critère | RabbitMQ | Kafka |
+|---|---|---|
+| Besoin | Messages métier peu nombreux, routage par type | Flux massifs, rejeu d'historique |
+| Lettres mortes (DLQ) | Natives (`x-dead-letter-exchange`) | À construire (topics d'erreur) |
+| Intégration Spring | `spring-boot-starter-amqp`, `@RabbitListener` | `spring-kafka` |
+| Empreinte Docker | Un conteneur d'environ 150 Mo | Broker et contrôleur KRaft, plus lourds |
+
+## Topologie
+
+```
+services ──(table d'envoi + relais)──▶ échange topic "dop.evenements"
+                                         ├─ "audit.#"  ──▶ file "dop.audit" ──▶ audit-service
+                                         └─ (S25, S38 : files de workflow et notification à venir)
+messages refusés ──▶ échange "dop.evenements.dlx" ──▶ file "dop.audit.dlq" (à examiner)
+```
+
+- Les noms sont définis dans `dop-commons` (`TopologieAmqp`) et dans `audit-service` (`TopologieAudit`). Les deux déclarent la file d'audit avec **les mêmes arguments**, pour qu'aucune entrée ne se perde si audit-service démarre après les émetteurs.
+- Le broker n'est joignable que sur le réseau interne `dop-net` : aucun port n'est publié. Ses identifiants viennent de `.env` (`RABBITMQ_USER`, `RABBITMQ_PASSWORD`), et la CI en tire de nouveaux au hasard à chaque exécution.
+
+## Envoi fiable : table d'envoi (outbox) et relais
+
+1. Un service n'envoie jamais directement au broker. `PublicateurEvenements.publier(clé, contenu)` écrit l'événement dans sa table `evenements_sortants`. Dans une transaction métier, l'événement est validé ou annulé avec elle.
+2. `RelaisEvenements` lit cette table chaque seconde. Il publie dans l'ordre et attend l'**accusé de réception** du broker (publisher confirms) avant de supprimer la ligne.
+3. Si le broker est arrêté, l'envoi s'interrompt et reprend au passage suivant, **sans perte**. Le service reste `UP` : la santé RabbitMQ n'entre pas dans `/actuator/health`.
+4. Un message peut partir deux fois, par exemple si un accusé est perdu. Chaque message porte un identifiant unique (`messageId`) et audit-service écarte les doublons.
+
+Côté consommateur, un message illisible ou invalide est refusé sans remise en file et part en **DLQ**. Une erreur passagère est réessayée 3 fois, avec une attente de 1 s puis 2 s, avant la DLQ.
+
+Pour examiner la DLQ en local : `docker exec dop-rabbitmq rabbitmqctl list_queues name messages`.
+
+## Journal des accès (S67, S39)
+
+Dans chaque service métier, le filtre `JournalAccesFilter` de `dop-commons` enregistre **chaque requête** sur les chemins listés par `dop.journal.chemins` (declaration-service : `/declarations/**`). Il couvre les consultations, les créations, les modifications, les suppressions et les dépôts, **y compris les accès refusés** (403, 404...).
+
+| Champ | Exemple | Sens |
+|---|---|---|
+| `actor`, `actorRole` | `sara@test.ma`, `DECLARANT` | qui (lu dans le JWT, jamais dans la requête) |
+| `action` | `CONSULTATION`, `CREATION`, `MODIFICATION`, `SUPPRESSION`, `SOUMISSION` | quoi |
+| `resource`, `details` | `/declarations/42`, `GET /declarations/{id}` | sur quoi (identifiants techniques uniquement) |
+| `occurredAt` | `2026-12-10T09:15:30.123Z` | quand |
+| `sourceIp` | `203.0.113.7` | d'où |
+| `outcome` | `200`, `403` | résultat (code HTTP) |
+
+**Aucun contenu métier** n'est transmis : ni corps de requête, ni réponse, ni paramètres. L'administrateur consulte le journal via `GET /audit/events` (filtres `actor` et `action`). Chaque entrée, contexte compris, est scellée dans la chaîne de hachages (`GET /audit/events/verify`).
+
+### Adresse IP d'origine
+
+- nginx (frontend) pose `X-Real-IP` avec l'adresse du navigateur.
+- La gateway calcule l'IP du client (`ClientIpFilter`) et la transmet dans `X-Real-IP`, en **remplaçant** toute valeur envoyée par le client. Elle ne croit l'en-tête de nginx que si la connexion vient d'un proxy de confiance : `dop.gateway.proxies-de-confiance`, par défaut les réseaux privés, donc le réseau Docker. Le rate limiting compte désormais par navigateur, et non plus par conteneur nginx.
+- Les services appliquent la même règle (`dop.journal.proxies-de-confiance`).
+- Limite du démonstrateur : un client sur la machine hôte passe par l'adresse privée du pont Docker et pourrait donc annoncer une autre IP. En production, il faut n'exposer qu'un seul point d'entrée et restreindre ces propriétés à l'adresse du reverse proxy.
+
+## Contrat JSON d'une entrée de journal (clé `audit.<service>`)
+
+```json
+{"service":"declaration-service","actor":"sara@test.ma","actorRole":"DECLARANT","action":"CONSULTATION",
+ "resource":"/declarations/42","outcome":"200","sourceIp":"203.0.113.7",
+ "occurredAt":"2026-12-10T09:15:30.123Z","details":"GET /declarations/{id}"}
+```
+
+Propriétés AMQP : `messageId` (UUID, dédoublonnage), `appId` (service émetteur), `content_type=application/json`, livraison persistante.
+
+## Ajouter le journal à un autre service
+
+1. Dépendance Maven `ma.ensa.dop:dop-commons`.
+2. `dop.journal.chemins: /mon-chemin/**` dans `application.yml`.
+3. Dans `docker-compose.yml`, ajouter `<<: *rabbitmq-client` aux variables d'environnement du service.
+4. Dans les tests sans broker, ajouter `dop.evenements.relais.actif=false` : les tests vérifient la table d'envoi.

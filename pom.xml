@@ -17,6 +17,7 @@
     <description>Plateforme de digitalisation de la Déclaration Obligatoire du Patrimoine - projet académique DevSecOps</description>
 
     <modules>
+        <module>dop-commons</module>
         <module>api-gateway</module>
         <module>auth-service</module>
         <module>assujettis-service</module>
@@ -53,6 +54,13 @@
             <version>${spring-cloud.version}</version>
             <type>pom</type>
             <scope>import</scope>
+        </dependency>
+
+        <!-- Briques techniques partagées (journal des accès, événements) -->
+        <dependency>
+            <groupId>ma.ensa.dop</groupId>
+            <artifactId>dop-commons</artifactId>
+            <version>${project.version}</version>
         </dependency>
 
         <!-- Override Bouncy Castle -->
