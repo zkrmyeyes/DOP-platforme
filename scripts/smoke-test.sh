@@ -117,7 +117,7 @@ if [ -n "${ADMIN_TOKEN:-}" ]; then
   fi
   rm -f "$RECU"
 
-  # 3f. Dossier de suivi (S25 a S30). Le depot annonce sur RabbitMQ ouvre un dossier dans workflow-service, affecte
+  # 3f. Dossier de suivi (S25 a S30, S72). Le depot annonce sur RabbitMQ ouvre un dossier dans workflow-service, affecte
   #     a la juridiction de l'agent (CRC_RABAT). Un magistrat de ce ressort ouvre l'examen, lit la declaration, emet
   #     une observation a laquelle l'agent repond, puis clot le dossier ; un magistrat d'un autre ressort ne voit ni
   #     le dossier ni la declaration.
@@ -174,6 +174,11 @@ if [ -n "${ADMIN_TOKEN:-}" ]; then
   [ "$c" = 200 ] && ok "dossier cloture (S30)" || ko "cloture du dossier ($c)"
   c=$(code -X POST "$BASE/workflow/dossiers/$DOSSIER_ID/examen" -H "Authorization: Bearer $JUGE_TOKEN")
   [ "$c" = 409 ] && ok "dossier cloture non modifiable (409)" || ko "action sur un dossier cloture : attendu 409, recu $c"
+  # S72 : la transmission au parquet exige une mise en demeure sans regularisation (S29, apres 60 jours) : 409 ici.
+  c=$(code -X POST "$BASE/workflow/dossiers/$DOSSIER_ID/transmission-parquet" -H "Authorization: Bearer $JUGE_TOKEN" \
+    -H 'Content-Type: application/json' -d '{"motif":"Defaut de regularisation (test de fumee)"}')
+  [ "$c" = 409 ] && ok "transmission au parquet refusee sans mise en demeure (409)" \
+    || ko "transmission au parquet d'un dossier cloture : attendu 409, recu $c"
 else
   echo "INFO - compte administrateur absent : liste validee, depot, recepisse et dossier de suivi non verifies"
 fi

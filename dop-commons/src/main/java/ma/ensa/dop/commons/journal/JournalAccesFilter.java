@@ -94,6 +94,7 @@ public class JournalAccesFilter extends OncePerRequestFilter {
                 if (chemin.endsWith("/cloture")) yield "CLOTURE";           // S30 : clôture d'un dossier
                 if (chemin.endsWith("/observations")) yield "OBSERVATION";  // S27 : observation d'un magistrat
                 if (chemin.endsWith("/reponse")) yield "REPONSE";           // S28 : réponse du déclarant
+                if (chemin.endsWith("/transmission-parquet")) yield "TRANSMISSION_PARQUET"; // S72
                 yield "CREATION";
             }
             case "PUT", "PATCH" -> "MODIFICATION";
