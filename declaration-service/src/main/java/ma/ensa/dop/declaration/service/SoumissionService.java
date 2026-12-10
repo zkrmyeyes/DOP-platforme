@@ -70,6 +70,9 @@ public class SoumissionService {
         if (revenus.countByDeclarationId(d.getId()) == 0)
             manquants.add(Map.of("champ", "revenus",
                 "message", "au moins un revenu de l'année précédente doit être déclaré (S17)"));
+        if (d.getType() == TypeDeclaration.CESSATION && d.getDateCessation() == null)
+            manquants.add(Map.of("champ", "dateCessation",
+                "message", "la date de cessation des fonctions est obligatoire pour une déclaration de cessation"));
         return manquants;
     }
 }

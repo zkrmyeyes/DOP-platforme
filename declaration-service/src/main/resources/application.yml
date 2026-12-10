@@ -24,3 +24,7 @@ dop:
   # ===== AJOUTÉ (DODP-67) =====
   data:
     encryption-key: ${DECLARATION_ENCRYPTION_KEY:}   # AES-256 : 32 octets en Base64 (jamais dans le dépôt)
+  # ===== AJOUTÉ (DODP-80) ===== délais et seuils légaux (loi 54-06), rendus modifiables par S73
+  legal:
+    age-majorite: 18              # S18 : un enfant déclaré doit être mineur
+    delai-cessation-mois: 2       # S66 : dépôt dans les 2 mois suivant la cessation des fonctions

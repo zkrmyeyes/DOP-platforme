@@ -33,7 +33,7 @@ public class DeclarationController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public DeclarationResponse creer(@Valid @RequestBody CreateDeclarationRequest req, Authentication auth) {
-        return service.creer(auth.getName(), req.type());
+        return service.creer(auth.getName(), req);
     }
 
     @GetMapping
