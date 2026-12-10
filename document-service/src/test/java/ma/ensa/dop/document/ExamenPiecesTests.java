@@ -19,11 +19,13 @@ import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
@@ -49,7 +51,12 @@ class ExamenPiecesTests {
     private static RequestPostProcessor as(String role, String email) {
         return jwt().jwt(j -> j.subject(email)).authorities(new SimpleGrantedAuthority("ROLE_" + role));
     }
-    private static RequestPostProcessor magistrat() { return as("MAGISTRAT", "juge.rabat@test.ma"); }
+    /** Jeton d'un magistrat : son ressort (claim "ressort") vient de son compte, null s'il n'en a pas. */
+    private static RequestPostProcessor magistrat(String email, String ressort) {
+        return jwt().jwt(j -> { j.subject(email); if (ressort != null) j.claim("ressort", ressort); })
+            .authorities(new SimpleGrantedAuthority("ROLE_MAGISTRAT"));
+    }
+    private static RequestPostProcessor magistrat() { return magistrat("juge.rabat@test.ma", "CRC_RABAT"); }
 
     @BeforeEach void preparer() throws Exception {
         pieces.deleteAll();
@@ -85,9 +92,18 @@ class ExamenPiecesTests {
     @Test void outside_the_jurisdiction_or_for_a_draft_nothing_is_revealed() throws Exception {
         // declaration-service répond 404 (autre ressort, brouillon, inconnue) : vide ici
         when(declarations.declarantEnExamen(eq(42L), anyString(), any())).thenReturn(Optional.empty());
-        mvc.perform(get("/examen/declarations/42/pieces").with(as("MAGISTRAT", "juge.fes@test.ma"))).andExpect(status().isNotFound());
-        mvc.perform(get("/examen/declarations/42/pieces/" + pieceId).with(as("MAGISTRAT", "juge.fes@test.ma")))
+        mvc.perform(get("/examen/declarations/42/pieces").with(magistrat("juge.fes@test.ma", "CRC_FES"))).andExpect(status().isNotFound());
+        mvc.perform(get("/examen/declarations/42/pieces/" + pieceId).with(magistrat("juge.fes@test.ma", "CRC_FES")))
             .andExpect(status().isNotFound());
+    }
+
+    @Test void a_magistrate_without_jurisdiction_is_told_why_before_any_call_to_declaration_service() throws Exception {
+        mvc.perform(get("/examen/declarations/42/pieces").with(magistrat("juge.sans.ressort@test.ma", null)))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.error").value(containsString("Aucun ressort")));
+        mvc.perform(get("/examen/declarations/42/pieces/" + pieceId).with(magistrat("juge.sans.ressort@test.ma", " ")))
+            .andExpect(status().isForbidden());
+        verify(declarations, never()).declarantEnExamen(anyLong(), anyString(), any());
     }
 
     @Test void a_piece_of_another_declaration_is_not_reachable_through_this_one() throws Exception {

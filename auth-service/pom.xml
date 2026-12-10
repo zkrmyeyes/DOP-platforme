@@ -60,6 +60,13 @@
             <artifactId>spring-security-test</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- S54 : matrice des accès RBAC/ABAC (outils de test de dop-commons) -->
+        <dependency>
+            <groupId>ma.ensa.dop</groupId>
+            <artifactId>dop-commons</artifactId>
+            <type>test-jar</type>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>
