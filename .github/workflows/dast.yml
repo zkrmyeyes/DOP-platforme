@@ -35,6 +35,7 @@ jobs:
           sed -i "s|^JWT_SECRET=.*|JWT_SECRET=$(openssl rand -hex 32)|" .env
           sed -i "s|^MFA_ENCRYPTION_KEY=.*|MFA_ENCRYPTION_KEY=$(openssl rand -base64 32)|" .env
           sed -i "s|^DECLARATION_ENCRYPTION_KEY=.*|DECLARATION_ENCRYPTION_KEY=$(openssl rand -base64 32)|" .env
+          sed -i "s|^RABBITMQ_PASSWORD=.*|RABBITMQ_PASSWORD=$(openssl rand -hex 24)|" .env
 
       - name: Demarrer la stack (build des images + attente des healthchecks)
         run: docker compose up -d --build --wait --wait-timeout 600
@@ -65,8 +66,13 @@ jobs:
           (cd /tmp/dbs && sudo ./docker-bench-security.sh -c container_runtime,docker_security_operations -l "$GITHUB_WORKSPACE/docker-bench.log") || true
 
       # ---- Test d'integration ----
-      - name: Smoke test (routage, JWT, 401, ports, rate limiting)
-        run: ./scripts/smoke-test.sh http://localhost:8080
+      - name: Smoke test (routage, JWT, 401, ports, journal d'audit, rate limiting)
+        run: |
+          # Compte admin de test (valeurs de .env.example) : lecture du journal d'audit (S67)
+          DOP_ADMIN_EMAIL="$(grep '^DOP_ADMIN_EMAIL=' .env | cut -d= -f2-)"
+          DOP_ADMIN_PASSWORD="$(grep '^DOP_ADMIN_PASSWORD=' .env | cut -d= -f2-)"
+          export DOP_ADMIN_EMAIL DOP_ADMIN_PASSWORD
+          ./scripts/smoke-test.sh http://localhost:8080
 
       # ---- DAST ----
       - name: Relever le rate limiting pour que ZAP ne soit pas bride

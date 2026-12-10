@@ -59,6 +59,11 @@
             <scope>test</scope>
         </dependency>
         <!-- ===== FIN AJOUT ===== -->
+        <!-- ===== AJOUTÉ (DODP-81) : journal des accès + événements via RabbitMQ (outbox) ===== -->
+        <dependency>
+            <groupId>ma.ensa.dop</groupId>
+            <artifactId>dop-commons</artifactId>
+        </dependency>
     </dependencies>
 
     <build>
