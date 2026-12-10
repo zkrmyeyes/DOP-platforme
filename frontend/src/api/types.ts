@@ -13,6 +13,42 @@ export interface UserResponse {
   id: number
   email: string
   role: Role
+  // S48 : champs renvoyés à l'administrateur (absents de la réponse d'inscription)
+  ressort?: Ressort | null
+  actif?: boolean
+  motDePasseProvisoire?: boolean
+  mfaActif?: boolean
+}
+
+/** S48 : compte créé et son mot de passe provisoire, montré une seule fois. */
+export interface CreationCompteResponse {
+  utilisateur: UserResponse
+  motDePasseProvisoire: string
+}
+
+/** Entrée du journal d'audit : qui, quoi, quand, d'où, résultat ; aucun contenu métier (S65). */
+export interface AuditEventResponse {
+  sequence: number
+  occurredAt: string
+  actor: string
+  actorRole: string | null
+  action: string
+  resource: string | null
+  outcome: string | null
+  sourceIp: string | null
+  service: string | null
+  details: string | null
+  previousHash: string
+  hash: string
+}
+
+/** Contrôle de la chaîne de hachages du journal. */
+export interface VerificationJournal {
+  valid: boolean
+  checked: number
+  firstBrokenSequence: number | null
+  reason: string | null
+  headHash: string | null
 }
 
 // ----- POST /auth/login -----
@@ -32,6 +68,7 @@ export interface LoginResponse {
   mfaRequired?: boolean
   mfaSetupRequired?: boolean
   mfaToken?: string
+  passwordChangeRequired?: boolean // S48 : compte créé par un administrateur, mot de passe à choisir
 }
 
 // ----- POST /auth/mfa/setup et /auth/mfa/enrolement -----

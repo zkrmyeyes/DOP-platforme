@@ -95,6 +95,6 @@ describe('Menus selon le rôle (S43)', () => {
     expect(hrefs('AUTORITE_TUTELLE')).toEqual(['#/', '#/assujettis'])
     expect(hrefs('MAGISTRAT')).not.toContain('#/assujettis')
     expect(hrefs('MAGISTRAT')).toContain('#/dossiers')
-    expect(hrefs('ADMIN')).not.toContain('#/espace-declarant')
+    expect(hrefs('ADMIN')).toEqual(['#/', '#/comptes', '#/journal-audit'])
   })
 })
