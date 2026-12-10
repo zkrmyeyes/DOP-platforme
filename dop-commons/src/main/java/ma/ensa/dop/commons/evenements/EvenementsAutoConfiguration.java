@@ -1,6 +1,7 @@
 package ma.ensa.dop.commons.evenements;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.validation.Validator;
 import org.springframework.amqp.core.Binding;
 import org.springframework.amqp.core.BindingBuilder;
 import org.springframework.amqp.core.Declarables;
@@ -31,6 +32,12 @@ public class EvenementsAutoConfiguration {
     @Bean
     PublicateurEvenements publicateurEvenements(EvenementSortantRepository depot, ObjectMapper json) {
         return new PublicateurEvenements(depot, json);
+    }
+
+    /** Consommateurs : lecture et contrôle des annonces reçues (refus vers la DLQ si illisibles ou invalides). */
+    @Bean
+    LecteurAnnonces lecteurAnnonces(ObjectMapper json, Validator validateur) {
+        return new LecteurAnnonces(json, validateur);
     }
 
     @Bean
@@ -80,6 +87,13 @@ public class EvenementsAutoConfiguration {
     @Bean
     Declarables dopFileRecepisses() {
         return fileAvecLettresMortes(TopologieAmqp.FILE_RECEPISSES, TopologieAmqp.FILE_RECEPISSES_DLQ,
+            TopologieAmqp.CLE_DECLARATION_SOUMISE);
+    }
+
+    /** S25 - Dossiers de suivi : chaque déclaration déposée, avec sa file de lettres mortes. */
+    @Bean
+    Declarables dopFileDossiers() {
+        return fileAvecLettresMortes(TopologieAmqp.FILE_DOSSIERS, TopologieAmqp.FILE_DOSSIERS_DLQ,
             TopologieAmqp.CLE_DECLARATION_SOUMISE);
     }
 

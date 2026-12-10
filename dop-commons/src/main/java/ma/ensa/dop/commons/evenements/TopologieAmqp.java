@@ -24,6 +24,13 @@ public final class TopologieAmqp {
     public static final String FILE_RECEPISSES = "dop.document.recepisses";
     public static final String FILE_RECEPISSES_DLQ = "dop.document.recepisses.dlq";
 
+    /** S25 - workflow-service ouvre le dossier de suivi de chaque déclaration déposée. */
+    public static final String FILE_DOSSIERS = "dop.workflow.dossiers";
+    public static final String FILE_DOSSIERS_DLQ = "dop.workflow.dossiers.dlq";
+
+    /** S27/S71 - workflow-service : observation émise, le délai de réponse court (notification du déclarant). */
+    public static final String CLE_OBSERVATION_EMISE = "dossier.observation.emise";
+
     private TopologieAmqp() { }
 
     /** Clé de routage d'une entrée de journal émise par un service. */

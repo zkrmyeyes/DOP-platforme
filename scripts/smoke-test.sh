@@ -116,8 +116,66 @@ if [ -n "${ADMIN_TOKEN:-}" ]; then
     ko "recepisse de la declaration $DECL_ID ($c)"
   fi
   rm -f "$RECU"
+
+  # 3f. Dossier de suivi (S25 a S30). Le depot annonce sur RabbitMQ ouvre un dossier dans workflow-service, affecte
+  #     a la juridiction de l'agent (CRC_RABAT). Un magistrat de ce ressort ouvre l'examen, lit la declaration, emet
+  #     une observation a laquelle l'agent repond, puis clot le dossier ; un magistrat d'un autre ressort ne voit ni
+  #     le dossier ni la declaration.
+  sleep 2   # le seau du rate limiting (20 requetes, 10/s) se remplit avant cette serie d'appels
+  creer_magistrat() {   # $1 = ressort ; ecrit le jeton du magistrat cree
+    local mail id
+    mail="smoke-juge-$(echo "$1" | tr 'A-Z_' 'a-z-')-$(date +%s)@example.com"
+    curl -s -o /dev/null -X POST "$BASE/auth/register" -H 'Content-Type: application/json' \
+      -d "{\"email\":\"$mail\",\"password\":\"$PASS\"}"
+    id=$(curl -s "$BASE/auth/users" -H "Authorization: Bearer $ADMIN_TOKEN" | CIBLE="$mail" python3 -c \
+      'import os,sys,json; print(next((u["id"] for u in json.load(sys.stdin) if u["email"]==os.environ["CIBLE"]), ""))' 2>/dev/null)
+    curl -s -o /dev/null -X PUT "$BASE/auth/users/$id/role" -H "Authorization: Bearer $ADMIN_TOKEN" \
+      -H 'Content-Type: application/json' -d '{"role":"MAGISTRAT"}'
+    curl -s -o /dev/null -X PUT "$BASE/auth/users/$id/ressort" -H "Authorization: Bearer $ADMIN_TOKEN" \
+      -H 'Content-Type: application/json' -d "{\"ressort\":\"$1\"}"
+    curl -s -X POST "$BASE/auth/login" -H 'Content-Type: application/json' \
+      -d "{\"email\":\"$mail\",\"password\":\"$PASS\"}" | json_champ accessToken
+  }
+  JUGE_TOKEN=$(creer_magistrat CRC_RABAT)
+  JUGE_FES_TOKEN=$(creer_magistrat CRC_FES)
+  DOSSIER_ID=""
+  for _ in $(seq 1 30); do
+    DOSSIER_ID=$(curl -s "$BASE/workflow/dossiers?taille=100" -H "Authorization: Bearer $JUGE_TOKEN" | DECL="$DECL_ID" \
+      python3 -c 'import os,sys,json; print(next((d["id"] for d in json.load(sys.stdin)["dossiers"] if str(d["declarationId"])==os.environ["DECL"]), ""))' 2>/dev/null)
+    [ -n "$DOSSIER_ID" ] && break
+    sleep 1
+  done
+  [ -n "$DOSSIER_ID" ] && ok "dossier de suivi ouvert au depot, affecte au ressort CRC_RABAT (S25, via RabbitMQ)" \
+    || ko "aucun dossier de suivi pour la declaration $DECL_ID apres 30 s"
+  c=$(code "$BASE/workflow/dossiers/$DOSSIER_ID" -H "Authorization: Bearer $JUGE_FES_TOKEN")
+  [ "$c" = 404 ] && ok "dossier invisible pour un magistrat d'un autre ressort (404)" || ko "dossier vu hors ressort ($c)"
+  c=$(code -X POST "$BASE/workflow/dossiers/$DOSSIER_ID/examen" -H "Authorization: Bearer $JUGE_TOKEN")
+  [ "$c" = 200 ] && ok "examen ouvert par le magistrat du ressort : statut En examen (S26)" || ko "examen du dossier ($c)"
+  c=$(code "$BASE/declarations/examen/$DECL_ID" -H "Authorization: Bearer $JUGE_TOKEN")
+  [ "$c" = 200 ] && ok "vue detaillee de la declaration pour le magistrat (S26)" || ko "vue magistrat de la declaration ($c)"
+  c=$(code "$BASE/declarations/examen/$DECL_ID" -H "Authorization: Bearer $JUGE_FES_TOKEN")
+  [ "$c" = 404 ] && ok "declaration invisible pour un autre ressort (404)" || ko "declaration vue hors ressort ($c)"
+
+  # S27/S28 : observation du magistrat (delai de 60 jours), lue et repondue par le declarant dans son espace
+  sleep 1
+  OBS_ID=$(curl -s -X POST "$BASE/workflow/dossiers/$DOSSIER_ID/observations" -H "Authorization: Bearer $JUGE_TOKEN" \
+    -H 'Content-Type: application/json' -d '{"texte":"Preciser la source du revenu declare (test de fumee)"}' \
+    | python3 -c 'import sys,json; print(json.load(sys.stdin)["observations"][-1]["id"])' 2>/dev/null)
+  [ -n "$OBS_ID" ] && ok "observation emise, delai de reponse declenche (S27)" || ko "observation sur le dossier $DOSSIER_ID"
+  ECHEANCE=$(curl -s "$BASE/workflow/mes-dossiers/$DOSSIER_ID" -H "Authorization: Bearer $TOKEN" \
+    | python3 -c 'import sys,json; print(json.load(sys.stdin)["observations"][0]["echeance"])' 2>/dev/null)
+  [ -n "$ECHEANCE" ] && ok "le declarant lit l'observation, reponse attendue au plus tard le $ECHEANCE" \
+    || ko "observation invisible dans l'espace du declarant"
+  c=$(code -X POST "$BASE/workflow/mes-dossiers/$DOSSIER_ID/observations/$OBS_ID/reponse" -H "Authorization: Bearer $TOKEN" \
+    -H 'Content-Type: application/json' -d '{"texte":"Salaire verse par le ministere (test de fumee)"}')
+  [ "$c" = 200 ] && ok "reponse horodatee du declarant (S28)" || ko "reponse a l'observation $OBS_ID ($c)"
+  c=$(code -X POST "$BASE/workflow/dossiers/$DOSSIER_ID/cloture" -H "Authorization: Bearer $JUGE_TOKEN" \
+    -H 'Content-Type: application/json' -d '{"motif":"Declaration conforme (test de fumee)"}')
+  [ "$c" = 200 ] && ok "dossier cloture (S30)" || ko "cloture du dossier ($c)"
+  c=$(code -X POST "$BASE/workflow/dossiers/$DOSSIER_ID/examen" -H "Authorization: Bearer $JUGE_TOKEN")
+  [ "$c" = 409 ] && ok "dossier cloture non modifiable (409)" || ko "action sur un dossier cloture : attendu 409, recu $c"
 else
-  echo "INFO - compte administrateur absent : liste validee, depot et recepisse non verifies"
+  echo "INFO - compte administrateur absent : liste validee, depot, recepisse et dossier de suivi non verifies"
 fi
 
 # 4. Seule la gateway est exposee : les services internes ne repondent pas depuis l'hote

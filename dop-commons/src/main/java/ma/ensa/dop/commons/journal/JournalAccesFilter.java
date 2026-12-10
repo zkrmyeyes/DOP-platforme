@@ -90,6 +90,10 @@ public class JournalAccesFilter extends OncePerRequestFilter {
                 if (chemin.endsWith("/soumission")) yield "SOUMISSION";
                 if (chemin.endsWith("/validation")) yield "VALIDATION";     // S70 : validation d'une liste
                 if (chemin.endsWith("/import")) yield "IMPORT";             // S11 : import d'un fichier
+                if (chemin.endsWith("/examen")) yield "EXAMEN";             // S26 : examen d'un dossier de suivi
+                if (chemin.endsWith("/cloture")) yield "CLOTURE";           // S30 : clôture d'un dossier
+                if (chemin.endsWith("/observations")) yield "OBSERVATION";  // S27 : observation d'un magistrat
+                if (chemin.endsWith("/reponse")) yield "REPONSE";           // S28 : réponse du déclarant
                 yield "CREATION";
             }
             case "PUT", "PATCH" -> "MODIFICATION";
