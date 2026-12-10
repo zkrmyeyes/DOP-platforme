@@ -46,6 +46,11 @@ public final class TopologieAmqp {
     public static final String FILE_NOTIF_MISES_EN_DEMEURE = "dop.notification.mises-en-demeure";
     public static final String FILE_NOTIF_MISES_EN_DEMEURE_DLQ = "dop.notification.mises-en-demeure.dlq";
 
+    /** S68 - auth-service : lien de réinitialisation du mot de passe (jeton à durée limitée) à envoyer par courriel. */
+    public static final String CLE_REINITIALISATION = "compte.reinitialisation.demandee";
+    public static final String FILE_NOTIF_REINITIALISATIONS = "dop.notification.reinitialisations";
+    public static final String FILE_NOTIF_REINITIALISATIONS_DLQ = "dop.notification.reinitialisations.dlq";
+
     private TopologieAmqp() { }
 
     /** Clé de routage d'une entrée de journal émise par un service. */

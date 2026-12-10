@@ -23,6 +23,8 @@ class TopologieAmqpTest {
         verifier(conf.dopFileNotificationsDepots(), "dop.notification.depots", "declaration.soumise");
         verifier(conf.dopFileNotificationsObservations(), "dop.notification.observations", "dossier.observation.emise");
         verifier(conf.dopFileNotificationsMisesEnDemeure(), "dop.notification.mises-en-demeure", "dossier.mise-en-demeure");
+        verifier(conf.dopFileNotificationsReinitialisations(), "dop.notification.reinitialisations",
+            "compte.reinitialisation.demandee");
     }
 
     private static void verifier(Declarables d, String nom, String cle) {
