@@ -1,5 +1,6 @@
 package ma.ensa.dop.declaration;
 
+import ma.ensa.dop.declaration.client.AssujettisClient;
 import com.jayway.jsonpath.JsonPath;
 import ma.ensa.dop.declaration.entity.Beneficiaire;
 import ma.ensa.dop.declaration.entity.LienParente;
@@ -12,6 +13,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
@@ -41,7 +43,9 @@ class RenouvellementCessationFlowTests {
     @Autowired DeclarationRepository declarations;
     @Autowired BeneficiaireRepository beneficiaires;
 
-    @BeforeEach void clean() { declarations.deleteAll(); }
+    @MockitoBean AssujettisClient assujettis;
+
+    @BeforeEach void clean() { declarations.deleteAll(); AgentHabilite.parDefaut(assujettis); }
 
     private static RequestPostProcessor as(String role, String email) {
         return jwt().jwt(j -> j.subject(email)).authorities(new SimpleGrantedAuthority("ROLE_" + role));

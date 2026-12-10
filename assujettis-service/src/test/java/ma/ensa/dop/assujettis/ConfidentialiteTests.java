@@ -36,7 +36,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 class ConfidentialiteTests {
     private static final String FORMULAIRE = """
         {"cin":"AB123456","nom":"Alaoui","prenom":"Sara","email":"sara@test.ma",
-         "fonction":"Chef de service","organisme":"Ministère X","dateEntreeFonction":"2026-03-15"}""";
+         "fonction":"Chef de service","organisme":"Ministère X","dateEntreeFonction":"2026-03-15",
+         "categorie":"FONCTIONNAIRE_ETAT","ressort":"CRC_RABAT"}""";
+    private static final String CATEGORIE = "{\"categorie\":\"FONCTIONNAIRE_ETAT\"}";
     private static final Set<String> RESERVES_AU_DECLARANT = Set.of("GET /assujettis/me/verification");
 
     @Autowired MockMvc mvc;
@@ -65,12 +67,15 @@ class ConfidentialiteTests {
 
     private int statut(Endpoint e, RequestPostProcessor qui) throws Exception {
         MockHttpServletRequestBuilder r;
+        String url = e.motif().replaceAll("\\{[^}]+}", "1");             // variables de chemin : un id quelconque
         if (e.multipart()) {
-            r = multipart(e.motif()).file(new MockMultipartFile("file", "liste.csv", "text/csv",
-                "cin,nom,prenom,email,fonction,organisme,date_entree_fonction\n".getBytes(StandardCharsets.UTF_8)));
+            r = multipart(url).file(new MockMultipartFile("file", "liste.csv", "text/csv",
+                "cin,nom,prenom,email,fonction,organisme,date_entree_fonction,categorie,ressort\n"
+                    .getBytes(StandardCharsets.UTF_8)));
         } else {
-            r = request(e.methode(), e.motif());
+            r = request(e.methode(), url);
             if (e.methode() == HttpMethod.POST) r.contentType(MediaType.APPLICATION_JSON).content(FORMULAIRE);
+            if (e.methode() == HttpMethod.PATCH) r.contentType(MediaType.APPLICATION_JSON).content(CATEGORIE);
         }
         if (qui != null) r.with(qui);
         return mvc.perform(r).andReturn().getResponse().getStatus();

@@ -1,5 +1,6 @@
 package ma.ensa.dop.declaration;
 
+import ma.ensa.dop.declaration.client.AssujettisClient;
 import com.jayway.jsonpath.JsonPath;
 import ma.ensa.dop.declaration.repository.DeclarationRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -9,6 +10,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
@@ -36,7 +38,9 @@ class HistoriqueFlowTests {
     @Autowired MockMvc mvc;
     @Autowired DeclarationRepository declarations;
 
-    @BeforeEach void clean() { declarations.deleteAll(); }
+    @MockitoBean AssujettisClient assujettis;
+
+    @BeforeEach void clean() { declarations.deleteAll(); AgentHabilite.parDefaut(assujettis); }
 
     private static RequestPostProcessor as(String role, String email) {
         return jwt().jwt(j -> j.subject(email)).authorities(new SimpleGrantedAuthority("ROLE_" + role));

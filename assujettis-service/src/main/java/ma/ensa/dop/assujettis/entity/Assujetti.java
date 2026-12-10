@@ -26,6 +26,21 @@ public class Assujetti {
     @Column(name = "date_entree_fonction", nullable = false)
     private LocalDate dateEntreeFonction;
 
+    // --- S69 : catégorie (obligatoire, modifiable) ; S25/S70 : juridiction compétente ---
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 40)
+    private Categorie categorie;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 30)
+    private Ressort ressort;
+
+    @Column(name = "categorie_modifiee_le")
+    private Instant categorieModifieeLe;
+
+    @Column(name = "categorie_modifiee_par", length = 254)
+    private String categorieModifieePar;
+
     // --- S13 : échéances calculées automatiquement ---
     @Column(name = "echeance_declaration", nullable = false)
     private LocalDate echeanceDeclaration;     // date d'entrée + 3 mois
@@ -49,7 +64,10 @@ public class Assujetti {
 
     /** Remplit / met à jour la fiche et recalcule les échéances (S13) à chaque modification. */
     public void remplir(String nom, String prenom, String email, String fonction, String organisme,
-                        LocalDate dateEntreeFonction, Instant importedAt, String importedBy, Long importId) {
+                        LocalDate dateEntreeFonction, Categorie categorie, Ressort ressort,
+                        Instant importedAt, String importedBy, Long importId) {
+        this.categorie = categorie;
+        this.ressort = ressort;
         this.nom = nom;
         this.prenom = prenom;
         this.email = email;
@@ -63,7 +81,18 @@ public class Assujetti {
         this.importId = importId;
     }
 
+    /** S69 - Changement de catégorie par l'autorité de tutelle, tracé (qui, quand). */
+    public void changerCategorie(Categorie nouvelle, Instant le, String par) {
+        this.categorie = nouvelle;
+        this.categorieModifieeLe = le;
+        this.categorieModifieePar = par;
+    }
+
     public Long getId() { return id; }
+    public Categorie getCategorie() { return categorie; }
+    public Ressort getRessort() { return ressort; }
+    public Instant getCategorieModifieeLe() { return categorieModifieeLe; }
+    public String getCategorieModifieePar() { return categorieModifieePar; }
     public String getCin() { return cin; }
     public String getNom() { return nom; }
     public String getPrenom() { return prenom; }

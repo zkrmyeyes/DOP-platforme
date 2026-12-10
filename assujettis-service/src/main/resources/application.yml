@@ -28,3 +28,5 @@ dop:
   assujettis:
     import-max-rows: 5000        # garde-fou : nombre max de lignes par fichier CSV
     formulaire-url: /declarations/nouvelle   # lien renvoyé à l'agent présent sur la liste (S12)
+  journal:
+    chemins: /assujettis/**      # S67/S39 : imports, validations, consultations des listes et vérifications journalisés

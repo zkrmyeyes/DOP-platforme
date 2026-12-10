@@ -3,7 +3,7 @@
 #
 #   cp .env.example .env      # definir JWT_SECRET (32 car. min) et le compte admin
 #   docker compose up --build
-#   curl http://localhost:8080/assujettis/actuator/health   # via la gateway
+#   curl http://localhost:8080/document/actuator/health     # via la gateway
 #
 # Exposition : seuls l'api-gateway (8080) et le frontend (3000) publient un port. Les autres services et Redis ne sont
 # joignables que par le reseau interne `dop-net` (par nom de service, ex. http://auth-service:8081).
@@ -50,6 +50,7 @@ services:
     environment:
       SERVER_PORT: 8082
       JWT_SECRET: "${JWT_SECRET:?JWT_SECRET manquant, copier .env.example vers .env}"
+      <<: *rabbitmq-client
 
   declaration-service:
     <<: *java-service
@@ -62,6 +63,7 @@ services:
       SERVER_PORT: 8083
       JWT_SECRET: "${JWT_SECRET:?JWT_SECRET manquant, copier .env.example vers .env}"
       DECLARATION_ENCRYPTION_KEY: "${DECLARATION_ENCRYPTION_KEY:?DECLARATION_ENCRYPTION_KEY manquante (32 octets Base64), copier .env.example vers .env}"
+      ASSUJETTIS_URL: http://assujettis-service:8082     # S70 : liste validée vérifiée avant chaque dépôt
       <<: *rabbitmq-client
 
   document-service:

@@ -2,6 +2,8 @@ package ma.ensa.dop.assujettis.service;
 
 import jakarta.validation.Validation;
 import ma.ensa.dop.assujettis.dto.AssujettiRequest;
+import ma.ensa.dop.assujettis.entity.Categorie;
+import ma.ensa.dop.assujettis.entity.Ressort;
 import ma.ensa.dop.assujettis.exception.CsvImportException;
 import ma.ensa.dop.assujettis.exception.InvalidFileException;
 import org.junit.jupiter.api.Test;
@@ -17,7 +19,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /** S11 - Tests du parseur CSV (sans base de données). */
 class AssujettiCsvParserTest {
 
-    private static final String ENTETE = "cin,nom,prenom,email,fonction,organisme,date_entree_fonction\n";
+    private static final String ENTETE = "cin,nom,prenom,email,fonction,organisme,date_entree_fonction,categorie,ressort\n";
 
     private final AssujettiCsvParser parser =
         new AssujettiCsvParser(Validation.buildDefaultValidatorFactory().getValidator(), 100);
@@ -28,8 +30,8 @@ class AssujettiCsvParserTest {
 
     @Test void valid_file_is_parsed_and_normalised() {
         List<AssujettiRequest> r = parser.parse(csv(ENTETE
-            + "ab123456,Alaoui,Sara,SARA@Test.ma,Chef de service,Ministère X,2026-03-15\n"
-            + "CD654321,Benani,Omar,omar@test.ma,Directeur,Ministère Y,2025-01-10\n"));
+            + "ab123456,Alaoui,Sara,SARA@Test.ma,Chef de service,Ministère X,2026-03-15,FONCTIONNAIRE_ETAT,CRC_RABAT\n"
+            + "CD654321,Benani,Omar,omar@test.ma,Directeur,Ministère Y,2025-01-10,FONCTIONNAIRE_ETAT,CRC_RABAT\n"));
         assertThat(r).hasSize(2);
         assertThat(r.get(0).cin()).isEqualTo("AB123456");           // majuscules
         assertThat(r.get(0).email()).isEqualTo("sara@test.ma");     // minuscules
@@ -37,8 +39,8 @@ class AssujettiCsvParserTest {
     }
 
     @Test void excel_style_file_semicolon_bom_and_french_dates() {
-        String contenu = "﻿cin;nom;prenom;email;fonction;organisme;date_entree_fonction\n"
-            + "AB123456;Alaoui;Sara;sara@test.ma;Chef;Ministère X;15/03/2026\n";
+        String contenu = "﻿cin;nom;prenom;email;fonction;organisme;date_entree_fonction;categorie;ressort\n"
+            + "AB123456;Alaoui;Sara;sara@test.ma;Chef;Ministère X;15/03/2026;fonctionnaire_etat;crc_rabat\n";
         List<AssujettiRequest> r = parser.parse(csv(contenu));
         assertThat(r).hasSize(1);
         assertThat(r.get(0).dateEntreeFonction()).isEqualTo(LocalDate.of(2026, 3, 15));
@@ -46,7 +48,7 @@ class AssujettiCsvParserTest {
 
     @Test void quoted_field_with_comma_is_kept() {
         List<AssujettiRequest> r = parser.parse(csv(ENTETE
-            + "AB123456,Alaoui,Sara,sara@test.ma,\"Chef, division A\",Ministère X,2026-03-15\n"));
+            + "AB123456,Alaoui,Sara,sara@test.ma,\"Chef, division A\",Ministère X,2026-03-15,FONCTIONNAIRE_ETAT,CRC_RABAT\n"));
         assertThat(r.get(0).fonction()).isEqualTo("Chef, division A");
     }
 
@@ -57,8 +59,8 @@ class AssujettiCsvParserTest {
 
     @Test void invalid_line_is_reported_with_its_number_and_nothing_is_returned() {
         assertThatThrownBy(() -> parser.parse(csv(ENTETE
-            + "AB123456,Alaoui,Sara,sara@test.ma,Chef,Ministère X,2026-03-15\n"
-            + "123,Benani,Omar,pas-un-email,Directeur,Ministère Y,2025-01-10\n")))
+            + "AB123456,Alaoui,Sara,sara@test.ma,Chef,Ministère X,2026-03-15,FONCTIONNAIRE_ETAT,CRC_RABAT\n"
+            + "123,Benani,Omar,pas-un-email,Directeur,Ministère Y,2025-01-10,FONCTIONNAIRE_ETAT,CRC_RABAT\n")))
             .isInstanceOfSatisfying(CsvImportException.class, e -> {
                 assertThat(e.getErreurs()).isNotEmpty();
                 assertThat(e.getErreurs()).allMatch(err -> err.ligne() == 2);
@@ -68,21 +70,57 @@ class AssujettiCsvParserTest {
 
     @Test void bad_date_format_is_reported() {
         assertThatThrownBy(() -> parser.parse(csv(ENTETE
-            + "AB123456,Alaoui,Sara,sara@test.ma,Chef,Ministère X,15-03-2026\n")))
+            + "AB123456,Alaoui,Sara,sara@test.ma,Chef,Ministère X,15-03-2026,FONCTIONNAIRE_ETAT,CRC_RABAT\n")))
             .isInstanceOfSatisfying(CsvImportException.class, e ->
                 assertThat(e.getErreurs()).extracting("champ").contains("date_entree_fonction"));
     }
 
     @Test void duplicate_cin_in_the_same_file_is_rejected() {
         assertThatThrownBy(() -> parser.parse(csv(ENTETE
-            + "AB123456,Alaoui,Sara,sara@test.ma,Chef,Ministère X,2026-03-15\n"
-            + "ab123456,Benani,Omar,omar@test.ma,Directeur,Ministère Y,2025-01-10\n")))
+            + "AB123456,Alaoui,Sara,sara@test.ma,Chef,Ministère X,2026-03-15,FONCTIONNAIRE_ETAT,CRC_RABAT\n"
+            + "ab123456,Benani,Omar,omar@test.ma,Directeur,Ministère Y,2025-01-10,FONCTIONNAIRE_ETAT,CRC_RABAT\n")))
             .isInstanceOf(CsvImportException.class);
+    }
+
+    // ================= S69 : catégorie obligatoire ; juridiction compétente =================
+
+    @Test void category_and_jurisdiction_are_read_whatever_their_case() {
+        List<AssujettiRequest> r = parser.parse(csv(ENTETE
+            + "AB123456,Alaoui,Sara,sara@test.ma,Chef,Commune Y,2026-03-15, elu_collectivite_territoriale ,Crc_Fes\n"));
+        assertThat(r.get(0).categorie()).isEqualTo(Categorie.ELU_COLLECTIVITE_TERRITORIALE);
+        assertThat(r.get(0).ressort()).isEqualTo(Ressort.CRC_FES);
+    }
+
+    @Test void an_unknown_category_is_reported_with_the_accepted_values() {
+        assertThatThrownBy(() -> parser.parse(csv(ENTETE
+            + "AB123456,Alaoui,Sara,sara@test.ma,Chef,Ministère X,2026-03-15,MINISTRE,CRC_RABAT\n")))
+            .isInstanceOfSatisfying(CsvImportException.class, e -> {
+                assertThat(e.getErreurs()).hasSize(1);
+                assertThat(e.getErreurs().get(0).champ()).isEqualTo("categorie");
+                assertThat(e.getErreurs().get(0).message()).contains("valeurs acceptées").contains("FONCTIONNAIRE_ETAT");
+            });
+    }
+
+    @Test void category_and_jurisdiction_are_mandatory() {
+        assertThatThrownBy(() -> parser.parse(csv(ENTETE
+            + "AB123456,Alaoui,Sara,sara@test.ma,Chef,Ministère X,2026-03-15,,\n")))
+            .isInstanceOfSatisfying(CsvImportException.class, e ->
+                assertThat(e.getErreurs()).extracting("champ").containsExactlyInAnyOrder("categorie", "ressort"));
+        assertThatThrownBy(() -> parser.parse(csv("cin,nom,prenom,email,fonction,organisme,date_entree_fonction\n"
+            + "AB123456,Alaoui,Sara,sara@test.ma,Chef,Ministère X,2026-03-15\n")))
+            .isInstanceOf(InvalidFileException.class).hasMessageContaining("categorie, ressort");
+    }
+
+    @Test void an_unknown_jurisdiction_is_reported() {
+        assertThatThrownBy(() -> parser.parse(csv(ENTETE
+            + "AB123456,Alaoui,Sara,sara@test.ma,Chef,Ministère X,2026-03-15,FONCTIONNAIRE_ETAT,CRC_PARIS\n")))
+            .isInstanceOfSatisfying(CsvImportException.class, e ->
+                assertThat(e.getErreurs()).extracting("champ").containsExactly("ressort"));
     }
 
     @Test void formula_injection_is_rejected() {
         assertThatThrownBy(() -> parser.parse(csv(ENTETE
-            + "AB123456,=CMD|' /C calc'!A0,Sara,sara@test.ma,Chef,Ministère X,2026-03-15\n")))
+            + "AB123456,=CMD|' /C calc'!A0,Sara,sara@test.ma,Chef,Ministère X,2026-03-15,FONCTIONNAIRE_ETAT,CRC_RABAT\n")))
             .isInstanceOf(CsvImportException.class);
     }
 
@@ -99,7 +137,7 @@ class AssujettiCsvParserTest {
     @Test void too_many_rows_are_rejected() {
         StringBuilder sb = new StringBuilder(ENTETE);
         for (int i = 0; i < 101; i++)
-            sb.append("AB%06d,Nom,Prenom,a%d@test.ma,Chef,Org,2026-03-15\n".formatted(i, i));
+            sb.append("AB%06d,Nom,Prenom,a%d@test.ma,Chef,Org,2026-03-15,FONCTIONNAIRE_ETAT,CRC_RABAT\n".formatted(i, i));
         assertThatThrownBy(() -> parser.parse(csv(sb.toString()))).isInstanceOf(InvalidFileException.class);
     }
 }

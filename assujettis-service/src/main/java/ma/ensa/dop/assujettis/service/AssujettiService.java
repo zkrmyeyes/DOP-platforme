@@ -4,7 +4,12 @@ import ma.ensa.dop.assujettis.dto.AssujettiRequest;
 import ma.ensa.dop.assujettis.dto.AssujettiResponse;
 import ma.ensa.dop.assujettis.dto.ImportResultResponse;
 import ma.ensa.dop.assujettis.entity.Assujetti;
+import ma.ensa.dop.assujettis.entity.Categorie;
 import ma.ensa.dop.assujettis.entity.ListeImport;
+import ma.ensa.dop.assujettis.entity.StatutListe;
+import ma.ensa.dop.assujettis.exception.AssujettiIntrouvableException;
+import ma.ensa.dop.assujettis.exception.ListeDejaValideeException;
+import ma.ensa.dop.assujettis.exception.ListeIntrouvableException;
 import ma.ensa.dop.assujettis.repository.AssujettiRepository;
 import ma.ensa.dop.assujettis.repository.ListeImportRepository;
 import org.springframework.stereotype.Service;
@@ -14,9 +19,12 @@ import org.springframework.web.multipart.MultipartFile;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
-/** S11 (import + liste horodatée) et S13 (liste des échéances à notifier). */
+/** S11 (import + liste horodatée), S13 (échéances à notifier), S69 (catégories) et S70 (validation de la liste). */
 @Service
 public class AssujettiService {
     private final AssujettiRepository assujettis;
@@ -52,7 +60,8 @@ public class AssujettiService {
             Assujetti a = assujettis.findByCin(l.cin()).orElse(null);
             if (a == null) { a = new Assujetti(l.cin()); crees++; } else { misAJour++; }
             a.remplir(l.nom(), l.prenom(), l.email(), l.fonction(), l.organisme(),
-                      l.dateEntreeFonction(), maintenant, par, imp.getId());   // recalcule aussi les échéances (S13)
+                      l.dateEntreeFonction(), l.categorie(), l.ressort(),
+                      maintenant, par, imp.getId());   // recalcule aussi les échéances (S13)
             assujettis.save(a);
         }
         imp.bilan(crees, misAJour);
@@ -61,11 +70,43 @@ public class AssujettiService {
 
     // ---------- S11 : consultation ----------
 
+    /** S11 + S69 : liste complète, ou filtrée par catégorie. */
     @Transactional(readOnly = true)
-    public List<AssujettiResponse> lister() {
+    public List<AssujettiResponse> lister(Categorie categorie) {
+        List<Assujetti> trouves = categorie == null
+            ? assujettis.findAllByOrderByNomAscPrenomAsc()
+            : assujettis.findByCategorieOrderByNomAscPrenomAsc(categorie);
+        return reponses(trouves);
+    }
+
+    // ---------- S69 : catégorie modifiable ----------
+
+    @Transactional
+    public AssujettiResponse changerCategorie(Long id, Categorie categorie, String par) {
+        Assujetti a = assujettis.findById(id).orElseThrow(AssujettiIntrouvableException::new);
+        a.changerCategorie(categorie, clock.instant(), par);
+        return reponses(List.of(a)).get(0);
+    }
+
+    // ---------- S70 : validation de la liste ----------
+
+    @Transactional
+    public ImportResultResponse valider(Long importId, String par) {
+        ListeImport liste = imports.findById(importId).orElseThrow(ListeIntrouvableException::new);
+        if (liste.estValidee()) throw new ListeDejaValideeException();
+        liste.valider(clock.instant(), par);
+        return ImportResultResponse.from(liste);
+    }
+
+    /** Statut de la liste qui a enregistré la version actuelle de chaque fiche. */
+    private List<AssujettiResponse> reponses(List<Assujetti> trouves) {
         LocalDate today = aujourdHui();
-        return assujettis.findAllByOrderByNomAscPrenomAsc().stream()
-            .map(a -> AssujettiResponse.from(a, today)).toList();
+        Map<Long, StatutListe> statuts = new HashMap<>();
+        imports.findAllById(trouves.stream().map(Assujetti::getImportId).collect(Collectors.toSet()))
+            .forEach(l -> statuts.put(l.getId(), l.getStatut()));
+        return trouves.stream()
+            .map(a -> AssujettiResponse.from(a, today, statuts.getOrDefault(a.getImportId(), StatutListe.BROUILLON)))
+            .toList();
     }
 
     @Transactional(readOnly = true)
@@ -78,9 +119,8 @@ public class AssujettiService {
     /** Assujettis dont l'échéance de déclaration tombe dans les N prochains jours (ou est déjà dépassée). */
     @Transactional(readOnly = true)
     public List<AssujettiResponse> echeancesAvant(int jours) {
-        LocalDate today = aujourdHui();
-        return assujettis.findByEcheanceDeclarationLessThanEqualOrderByEcheanceDeclarationAsc(today.plusDays(jours))
-            .stream().map(a -> AssujettiResponse.from(a, today)).toList();
+        LocalDate limite = aujourdHui().plusDays(jours);
+        return reponses(assujettis.findByEcheanceDeclarationLessThanEqualOrderByEcheanceDeclarationAsc(limite));
     }
 
     private LocalDate aujourdHui() { return LocalDate.now(clock); }
