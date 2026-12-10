@@ -18,6 +18,8 @@ import org.springframework.stereotype.Service;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Arrays;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -88,5 +90,23 @@ public class RecepisseService {
         return sb.toString();
     }
 
-    public record RecepisseDechiffre(String numero, String nomFichier, byte[] contenu) {}
+    /**
+     * Récépissé déchiffré, prêt à être servi. Égalité sur le contenu du tableau (et non sur sa référence) ;
+     * toString n'affiche pas le contenu du PDF.
+     */
+    public record RecepisseDechiffre(String numero, String nomFichier, byte[] contenu) {
+        @Override
+        public boolean equals(Object autre) {
+            return autre instanceof RecepisseDechiffre r && Objects.equals(numero, r.numero)
+                && Objects.equals(nomFichier, r.nomFichier) && Arrays.equals(contenu, r.contenu);
+        }
+
+        @Override
+        public int hashCode() { return 31 * Objects.hash(numero, nomFichier) + Arrays.hashCode(contenu); }
+
+        @Override
+        public String toString() {
+            return "RecepisseDechiffre[numero=" + numero + ", taille=" + (contenu == null ? 0 : contenu.length) + " octets]";
+        }
+    }
 }

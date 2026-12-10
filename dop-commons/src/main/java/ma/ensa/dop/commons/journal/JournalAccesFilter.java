@@ -29,7 +29,7 @@ import java.util.List;
  */
 public class JournalAccesFilter extends OncePerRequestFilter {
     private static final Logger log = LoggerFactory.getLogger(JournalAccesFilter.class);
-    private static final AntPathMatcher CHEMINS = new AntPathMatcher();
+    private static final AntPathMatcher COMPARATEUR = new AntPathMatcher();
 
     private final PublicateurEvenements publicateur;
     private final ResolveurIpClient ips;
@@ -46,7 +46,7 @@ public class JournalAccesFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest requete) {
         String chemin = chemin(requete);
-        return chemins.stream().noneMatch(motif -> CHEMINS.match(motif, chemin));
+        return chemins.stream().noneMatch(motif -> COMPARATEUR.match(motif, chemin));
     }
 
     @Override
