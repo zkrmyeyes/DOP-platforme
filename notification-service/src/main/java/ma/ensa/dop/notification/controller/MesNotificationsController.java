@@ -3,6 +3,7 @@ package ma.ensa.dop.notification.controller;
 import ma.ensa.dop.notification.dto.NotificationResponse;
 import ma.ensa.dop.notification.service.NotificationService;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,6 +24,7 @@ import java.util.NoSuchElementException;
  */
 @RestController
 @RequestMapping("/mes-notifications")
+@PreAuthorize("isAuthenticated()")   // S54 : règle explicite ; le contrôle fin porte sur le destinataire (ABAC)
 public class MesNotificationsController {
     private final NotificationService service;
 

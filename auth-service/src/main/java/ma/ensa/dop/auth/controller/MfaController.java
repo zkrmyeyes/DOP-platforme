@@ -10,6 +10,7 @@ import ma.ensa.dop.auth.dto.UserResponse;
 import ma.ensa.dop.auth.service.JwtService;
 import ma.ensa.dop.auth.service.MfaService;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -30,18 +31,21 @@ public class MfaController {
 
     /** Démarre l'enrôlement : renvoie le secret et l'URI du QR code. */
     @PostMapping("/setup")
+    @PreAuthorize("isAuthenticated()")   // S54 : règle explicite (tout compte connecté, pour lui-même)
     public MfaSetupResponse setup(Authentication a) {
         return service.setup(a.getName());
     }
 
     /** Confirme l'enrôlement avec un premier code valide. */
     @PostMapping("/enable")
+    @PreAuthorize("isAuthenticated()")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void enable(@Valid @RequestBody CodeRequest r, Authentication a) {
         service.enable(a.getName(), r.code());
     }
 
     @PostMapping("/disable")
+    @PreAuthorize("isAuthenticated()")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void disable(@Valid @RequestBody CodeRequest r, Authentication a) {
         service.disable(a.getName(), r.code());

@@ -67,7 +67,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  *   <li>sans jeton, ou avec le jeton intermédiaire de la double authentification (claim {@code purpose}) : 401 ;</li>
  *   <li>chaque rôle non autorisé : 403 émis par la couche d'autorisation (en-tête {@code WWW-Authenticate} portant
  *       {@code insufficient_scope}), et non un refus métier qui masquerait l'absence de règle ;</li>
- *   <li>chaque rôle autorisé : ni 401 ni ce 403 (la réponse métier, 200, 400, 404, 409..., n'est pas jugée ici) ;</li>
+ *   <li>chaque rôle autorisé : ni le 401 ni le 403 de la couche de sécurité (la réponse métier, 200, 400, 404, 409,
+ *       ou même un 401 « code MFA invalide » porteur d'un message, n'est pas jugée ici) ;</li>
  *   <li>ABAC, si le point d'entrée l'exige ({@link Regle#ressortExige()}) : un magistrat sans ressort est refusé (403) ;</li>
  *   <li>jetons altérés (expiré, autre clé, autre émetteur, {@code "alg":"none"}) : 401.</li>
  * </ul>
@@ -289,8 +290,10 @@ public final class MatriceAcces {
 
     private void nonAuthentifie(Regle r, String colonne, String jeton) throws Exception {
         MockHttpServletResponse rep = appeler(r, jeton);
-        noter(r, colonne, rep.getStatus() == 401, (rep.getStatus() == 401 ? "🔒 " : "❌ ") + rep.getStatus());
+        boolean ok = refusAuthentification(rep);
+        noter(r, colonne, ok, (ok ? "🔒 " : "❌ ") + rep.getStatus());
         assertThat(rep.getStatus()).as(r.cle + " [" + colonne + "]").isEqualTo(401);
+        assertThat(ok).as(r.cle + " [" + colonne + "] : le 401 doit venir de la couche d'authentification").isTrue();
     }
 
     private void refuse(Regle r, String colonne, String jeton) throws Exception {
@@ -304,7 +307,7 @@ public final class MatriceAcces {
 
     private void autorise(Regle r, String colonne, String jeton) throws Exception {
         MockHttpServletResponse rep = appeler(r, jeton);
-        boolean ok = rep.getStatus() != 401 && !refusAutorisation(rep);
+        boolean ok = !refusAuthentification(rep) && !refusAutorisation(rep);
         noter(r, colonne, ok, (ok ? "✅ " : "❌ ") + rep.getStatus());
         assertThat(ok).as(r.cle + " [" + colonne + "] doit passer les contrôles d'accès, statut " + rep.getStatus()).isTrue();
     }
@@ -313,6 +316,16 @@ public final class MatriceAcces {
         MockHttpServletResponse rep = appeler(r, jeton);
         noter(r, SANS_RESSORT, rep.getStatus() == 403, (rep.getStatus() == 403 ? "⛔ " : "❌ ") + rep.getStatus());
         assertThat(rep.getStatus()).as(r.cle + " [" + SANS_RESSORT + "]").isEqualTo(403);
+    }
+
+    /**
+     * 401 de la couche d'authentification : en-tête WWW-Authenticate (jeton absent ou invalide, RFC 6750) ou réponse
+     * sans corps (point d'entrée d'auth-service). Un 401 porteur d'un message vient du métier, après les contrôles
+     * d'accès (ex. « Code MFA invalide »).
+     */
+    private static boolean refusAuthentification(MockHttpServletResponse rep) {
+        return rep.getStatus() == 401
+            && (rep.getHeader(HttpHeaders.WWW_AUTHENTICATE) != null || rep.getContentAsByteArray().length == 0);
     }
 
     /** 403 de la couche d'autorisation (BearerTokenAccessDeniedHandler), par opposition à un refus métier. */
@@ -393,7 +406,7 @@ public final class MatriceAcces {
         jetons.put("non signé (alg none)", jetonNonSigne(role));
         return jetons.entrySet().stream().map(e -> DynamicTest.dynamicTest(e.getKey() + " : 401 sur " + cible.cle, () -> {
             MockHttpServletResponse rep = appeler(cible, e.getValue());
-            boolean ok = rep.getStatus() == 401;
+            boolean ok = refusAuthentification(rep);
             synchronized (this) {
                 verifications++;
                 if (!ok) ecarts++;
@@ -410,12 +423,16 @@ public final class MatriceAcces {
         md.append("### ").append(service).append("\n\n")
           .append(regles.size()).append(" points d'entrée, ").append(verifications).append(" vérifications, ")
           .append(ecarts == 0 ? "aucun écart" : ecarts + " écart(s)").append(".\n\n");
-        md.append("| Point d'entrée | Accès attendu | ").append(String.join(" | ", COLONNES)).append(" |\n")
-          .append("|---|---|").append("---|".repeat(COLONNES.size())).append('\n');
+        // colonne "Magistrat sans ressort" seulement pour un service qui a des points d'entrée liés au ressort
+        List<String> colonnes = COLONNES.stream()
+            .filter(c -> !c.equals(SANS_RESSORT) || regles.values().stream().anyMatch(r -> r.ressortExige))
+            .toList();
+        md.append("| Point d'entrée | Accès attendu | ").append(String.join(" | ", colonnes)).append(" |\n")
+          .append("|---|---|").append("---|".repeat(colonnes.size())).append('\n');
         regles.values().forEach(r -> {
             Map<String, String> cellules = observe.getOrDefault(r.cle, Map.of());
             md.append("| `").append(r.cle).append("` | ").append(r.attendu()).append(" | ")
-              .append(COLONNES.stream().map(c -> cellules.getOrDefault(c, "")).collect(Collectors.joining(" | ")))
+              .append(colonnes.stream().map(c -> cellules.getOrDefault(c, "")).collect(Collectors.joining(" | ")))
               .append(" |\n");
         });
         if (!jetonsAlteres.isEmpty()) {

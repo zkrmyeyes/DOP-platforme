@@ -71,6 +71,7 @@ Règle (RG-08, art. 12-13 de la loi 54-06) : seul le déclarant accède à ses d
 
 - Le refus d'un autre déclarant renvoie **404** et non 403 : l'existence d'une déclaration n'est même pas révélée.
 - Les tests `ConfidentialiteTests` (declaration-service et assujettis-service) **découvrent automatiquement tous les endpoints** du service et vérifient ces refus. Un endpoint ajouté plus tard est donc couvert sans test supplémentaire. Ils s'exécutent dans la CI à chaque pull request.
+- S54 généralise ce contrôle à tous les services : matrice rôle × point d'entrée éprouvée avec de vrais jetons, publiée dans le résumé de la CI. Voir `docs/rbac-abac.md`.
 - Chaque accès, refusé ou non, est tracé dans le journal d'audit avec l'IP d'origine (S67, voir `docs/evenements.md`).
 
 ## Pièces justificatives (S22 / DODP-32, S23 / DODP-33)
