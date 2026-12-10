@@ -91,9 +91,10 @@ describe('Menus selon le rôle (S43)', () => {
 
   it('chaque rôle ne voit que ses espaces', () => {
     expect(hrefs()).toEqual(['#/', '#/connexion'])
-    expect(hrefs('DECLARANT')).toEqual(['#/', '#/espace-declarant'])
+    expect(hrefs('DECLARANT')).toEqual(['#/', '#/espace-declarant', '#/declarations'])
     expect(hrefs('AUTORITE_TUTELLE')).toEqual(['#/', '#/assujettis'])
     expect(hrefs('MAGISTRAT')).not.toContain('#/assujettis')
+    expect(hrefs('MAGISTRAT')).toContain('#/dossiers')
     expect(hrefs('ADMIN')).not.toContain('#/espace-declarant')
   })
 })

@@ -34,8 +34,8 @@ function Declarant() {
 
         <h2>Mes démarches</h2>
         <TileGrid>
-          <Tile title="Ma déclaration" icon={DocumentIcon}>
-            Disponible prochainement.
+          <Tile title="Mes déclarations" icon={DocumentIcon} href="#/declarations" moreLabel="Ouvrir">
+            Créer, reprendre ou consulter vos déclarations de patrimoine et télécharger vos récépissés.
           </Tile>
           <Tile title="Mon profil" icon={UserIcon}>
             Disponible prochainement.

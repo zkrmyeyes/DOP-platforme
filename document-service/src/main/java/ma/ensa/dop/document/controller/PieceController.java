@@ -29,8 +29,12 @@ public class PieceController {
 
     public PieceController(PieceService service, ResolveurIpClient ips) { this.service = service; this.ips = ips; }
 
-    private Appelant appelant(JwtAuthenticationToken auth, HttpServletRequest requete) {
+    static Appelant appelant(ResolveurIpClient ips, JwtAuthenticationToken auth, HttpServletRequest requete) {
         return new Appelant(auth.getName(), auth.getToken().getTokenValue(), ips.resoudre(requete));
+    }
+
+    private Appelant appelant(JwtAuthenticationToken auth, HttpServletRequest requete) {
+        return appelant(ips, auth, requete);
     }
 
     /** Un ou plusieurs fichiers dans le champ multipart "fichiers". */
@@ -49,7 +53,11 @@ public class PieceController {
     @GetMapping("/{pieceId}")
     public ResponseEntity<byte[]> telecharger(@PathVariable long declarationId, @PathVariable String pieceId,
                                               JwtAuthenticationToken auth, HttpServletRequest requete) {
-        FichierDechiffre f = service.telecharger(declarationId, pieceId, appelant(auth, requete));
+        return servir(service.telecharger(declarationId, pieceId, appelant(auth, requete)));
+    }
+
+    /** Fichier déchiffré servi en pièce jointe, jamais mis en cache. */
+    static ResponseEntity<byte[]> servir(FichierDechiffre f) {
         return ResponseEntity.ok()
             .contentType(MediaType.parseMediaType(f.typeMime()))
             .header("Content-Disposition", enTeteTelechargement(f.nomFichier()))

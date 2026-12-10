@@ -28,11 +28,23 @@ public final class TopologieAmqp {
     public static final String FILE_DOSSIERS = "dop.workflow.dossiers";
     public static final String FILE_DOSSIERS_DLQ = "dop.workflow.dossiers.dlq";
 
+    /** S47 - assujettis-service note chaque dépôt pour l'indicateur de conformité de l'autorité de tutelle. */
+    public static final String FILE_CONFORMITE = "dop.assujettis.depots";
+    public static final String FILE_CONFORMITE_DLQ = "dop.assujettis.depots.dlq";
+
     /** S27/S71 - workflow-service : observation émise, le délai de réponse court (notification du déclarant). */
     public static final String CLE_OBSERVATION_EMISE = "dossier.observation.emise";
 
     /** S29/S71 - workflow-service : mise en demeure (aucune réponse à l'échéance), le délai de régularisation court. */
     public static final String CLE_MISE_EN_DEMEURE = "dossier.mise-en-demeure";
+
+    /** S38/S71 - notification-service : confirmation de dépôt, observation émise, mise en demeure (une file chacune). */
+    public static final String FILE_NOTIF_DEPOTS = "dop.notification.depots";
+    public static final String FILE_NOTIF_DEPOTS_DLQ = "dop.notification.depots.dlq";
+    public static final String FILE_NOTIF_OBSERVATIONS = "dop.notification.observations";
+    public static final String FILE_NOTIF_OBSERVATIONS_DLQ = "dop.notification.observations.dlq";
+    public static final String FILE_NOTIF_MISES_EN_DEMEURE = "dop.notification.mises-en-demeure";
+    public static final String FILE_NOTIF_MISES_EN_DEMEURE_DLQ = "dop.notification.mises-en-demeure.dlq";
 
     private TopologieAmqp() { }
 

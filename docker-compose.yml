@@ -117,6 +117,12 @@ services:
     container_name: dop-notification
     environment:
       SERVER_PORT: 8087
+      JWT_SECRET: "${JWT_SECRET:?JWT_SECRET manquant, copier .env.example vers .env}"
+      # S37/S38/S71 : courriels désactivés par défaut (journalisés, adresse masquée) ; SMTP_ACTIF=true et SMTP_HOST
+      # pour les envoyer vers un serveur SMTP de test
+      SMTP_ACTIF: "${SMTP_ACTIF:-false}"
+      SMTP_HOST: "${SMTP_HOST:-}"
+      <<: *rabbitmq-client                              # S38/S71 : dépôts, observations, mises en demeure
 
   audit-service:
     <<: *java-service
