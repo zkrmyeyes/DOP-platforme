@@ -69,6 +69,12 @@ public class Declaration {
     @Column(length = 30)
     private String ressort;                     // S25 : juridiction compétente au dépôt (Cour des comptes ou CRC)
 
+    // S37 : échéance pour laquelle le rappel est parti (cessation en brouillon). Écrite seulement par la mise à jour
+    // conditionnelle de DeclarationRepository.noterRappel : ni la sauvegarde du déclarant ni le verrou optimiste
+    // (@Version) ne la touchent, l'onglet ouvert du déclarant reste donc valide.
+    @Column(name = "rappel_echeance", insertable = false, updatable = false)
+    private LocalDate rappelEcheance;
+
     protected Declaration() {}                  // exigé par JPA
 
     public Declaration(String declarantEmail, TypeDeclaration type, Instant maintenant) {
@@ -138,4 +144,5 @@ public class Declaration {
     public LocalDate getEcheanceDepot() { return echeanceDepot; }
     public Boolean getHorsDelai() { return horsDelai; }
     public Long getPreRemplieDepuis() { return preRemplieDepuis; }
+    public LocalDate getRappelEcheance() { return rappelEcheance; }
 }

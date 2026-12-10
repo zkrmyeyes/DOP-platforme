@@ -10,11 +10,15 @@ L'administrateur adapte les délais de la loi 54-06 **sans modifier le code ni r
 | `DELAI_DEPOT_CESSATION` | `/declarations/parametres-legaux` | 2 mois | 0 à 12 mois | échéance de la déclaration de cessation (S66) |
 | `DELAI_REPONSE_OBSERVATION` | `/workflow/parametres-legaux` | 60 jours | 0 à 365 jours | réponse du déclarant à une observation (S27, S28) |
 | `DELAI_REGULARISATION` | `/workflow/parametres-legaux` | 60 jours | 0 à 365 jours | régularisation après une mise en demeure, avant le parquet (S29, S72) |
+| `DELAI_RAPPEL_ECHEANCE` | `/assujettis/parametres-legaux` | 15 jours | 1 à 60 jours | rappel à l'agent avant l'échéance de sa déclaration initiale (S37) |
+| `DELAI_RAPPEL_ECHEANCE` | `/declarations/parametres-legaux` | 15 jours | 1 à 60 jours | rappel au déclarant avant l'échéance de sa cessation encore en brouillon (S37) |
+| `DELAI_RAPPEL_ECHEANCE` | `/workflow/parametres-legaux` | 15 jours | 1 à 60 jours | rappel au déclarant avant l'échéance de sa réponse ou de sa régularisation (S37) |
 
 - Les valeurs par défaut sont celles du backlog (3 mois, 60 jours, 2 mois). Elles se règlent aussi dans `application.yml` (`dop.legal.*`). Le délai de régularisation n'est pas fixé par le backlog : 60 jours, **à confirmer**.
 - Une modification s'applique **aux décisions suivantes** : nouveaux agents importés, nouvelles cessations, nouvelles observations, prochaines mises en demeure. Une échéance déjà fixée garde le délai en vigueur à sa date ; le délai appliqué est conservé sur chaque observation.
 - La valeur 0 est acceptée pour les démonstrations. Avec un délai de réponse de 0 jour, l'échéance est le jour même et la mise en demeure intervient au contrôle du lendemain.
 - L'âge de la majorité (18 ans, enfants mineurs à déclarer) reste un réglage de `application.yml` : il relève du Code de la famille, pas de la loi 54-06.
+- `DELAI_RAPPEL_ECHEANCE` n'est **pas un délai légal** : c'est un réglage de la plateforme (S37), modifiable de la même façon dans chacun des trois services qui suivent une échéance. Il s'applique dès le rappel quotidien suivant (8 h, heure du Maroc), y compris aux échéances déjà fixées ; un rappel déjà parti ne repart pas.
 
 ## API
 

@@ -364,8 +364,8 @@ export interface DeclarationExamen {
   beneficiaires: Beneficiaire[]
 }
 
-// S38/S71/S49 : centre de notifications (notification-service)
-export type TypeNotification = 'DEPOT_CONFIRME' | 'OBSERVATION' | 'MISE_EN_DEMEURE'
+// S38/S71/S49 : centre de notifications (notification-service) ; S37 : rappels avant échéance
+export type TypeNotification = 'DEPOT_CONFIRME' | 'OBSERVATION' | 'MISE_EN_DEMEURE' | 'RAPPEL_ECHEANCE'
 
 export interface NotificationResponse {
   id: number

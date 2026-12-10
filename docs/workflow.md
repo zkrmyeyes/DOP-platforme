@@ -41,6 +41,15 @@ Le dossier ne contient que les références du dépôt (numéro, type, année, d
 - **Transmission au parquet** : possible seulement pour un dossier **mis en demeure, sans régularisation**, à partir du lendemain de la date limite de régularisation (sinon 409 avec la date). Le magistrat donne un motif (chiffré au repos). Le statut est définitif, l'étape est historisée et l'accès est tracé dans l'audit (action `TRANSMISSION_PARQUET`).
 - Pendant la mise en demeure, le magistrat ne peut ni émettre une autre observation, ni clôturer le dossier (409).
 
+## Rappels avant échéance (S37)
+
+Une tâche planifiée (chaque jour à 8 h, heure du Maroc ; `dop.workflow.rappels.cron`, `-` pour la désactiver) prévient le déclarant **15 jours avant** l'échéance (`DELAI_RAPPEL_ECHEANCE`, 1 à 60 jours, modifiable par l'administrateur) :
+
+- d'une observation encore **sans réponse** : rappel avant l'échéance de réponse (exemple : observation émise le 10/12/2026, échéance le 08/02/2027, rappel le 24/01/2027) ;
+- d'une **mise en demeure non régularisée** : rappel avant la fin du délai de régularisation (exemple : régularisation attendue au plus tard le 10/04/2027, rappel le 26/03/2027).
+
+Un seul rappel de chaque sorte par observation, par l'annonce `echeance.rappel` (notification et courriel, voir [evenements.md](evenements.md)), tracé dans le journal d'audit (action `RAPPEL_ECHEANCE`, acteur `systeme`). Le rappel ne change ni le statut ni l'historique du dossier. Un rappel manqué est rattrapé jusqu'au jour de l'échéance inclus.
+
 Le délai de réponse de 60 jours vient du backlog (S28, S29). Le backlog ne fixe pas le délai de régularisation après la mise en demeure : il vaut 60 jours par défaut, comme le délai de réponse, et reste **à confirmer**. Le rapport de la Cour des comptes sur ses activités non juridictionnelles cite des mises en demeure sans en donner le délai. L'administrateur modifie ces deux délais sans redéployer (S73, voir `docs/parametres-legaux.md`).
 
 Chaque changement de statut est **historisé** : ancien et nouveau statut, auteur (e-mail du magistrat, ou `systeme`), date.

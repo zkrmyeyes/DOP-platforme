@@ -66,10 +66,13 @@ class ParametresLegauxTests {
         for (String role : List.of("DECLARANT", "MAGISTRAT", "AUTORITE_TUTELLE", "ADMIN")) {
             mvc.perform(get("/assujettis/parametres-legaux").with(as(role)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$.length()").value(2))
                 .andExpect(jsonPath("$[0].code").value("DELAI_DECLARATION_INITIALE"))
                 .andExpect(jsonPath("$[0].valeur").value(3))
-                .andExpect(jsonPath("$[0].unite").value("MOIS"));
+                .andExpect(jsonPath("$[0].unite").value("MOIS"))
+                // S37 : rappel N jours avant l'échéance
+                .andExpect(jsonPath("$[?(@.code=='DELAI_RAPPEL_ECHEANCE')].valeur").value(15))
+                .andExpect(jsonPath("$[?(@.code=='DELAI_RAPPEL_ECHEANCE')].unite").value("JOURS"));
         }
     }
 

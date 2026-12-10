@@ -19,11 +19,18 @@ const miseEnDemeure: NotificationResponse = {
   message: 'Vous êtes mis en demeure de régulariser dans un délai de 60 jours.',
 }
 
+const rappel: NotificationResponse = {
+  id: 4, type: 'RAPPEL_ECHEANCE', titre: 'Rappel : déclaration de cessation à déposer', lien: '/declarations/57',
+  creeLe: '2026-12-10T08:00:00Z', lue: false,
+  message: 'Votre déclaration de cessation de fonctions doit être déposée au plus tard le 20/12/2026 (dans 10 jours).',
+}
+
 function afficher() {
   const router = createMemoryRouter(
     [
       { path: '/notifications', element: <Notifications /> },
       { path: '/espace-declarant', element: <h1>Espace déclarant</h1> },
+      { path: '/declarations/:id', element: <h1>Brouillon de déclaration</h1> },
     ],
     { initialEntries: ['/notifications'] },
   )
@@ -68,6 +75,22 @@ describe('Centre de notifications (S49)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Voir le détail : Observation sur votre déclaration' }))
     expect(await screen.findByRole('heading', { name: 'Espace déclarant' })).toBeDefined()
     expect(appels.some((a) => a.method === 'POST')).toBe(true)
+  })
+
+  it('un rappel d’échéance (S37) est signalé en avertissement et mène au brouillon concerné', async () => {
+    mockApi({
+      'GET /notification/mes-notifications?limite=50': [
+        { status: 200, body: [rappel, depot] },
+        { status: 200, body: [{ ...rappel, lue: true }, depot] },
+      ],
+      'POST /notification/mes-notifications/4/lue': [{ status: 204 }],
+    })
+    afficher()
+    const titre = await screen.findByText('Rappel : déclaration de cessation à déposer')
+    expect(titre.className).toContain('ds-badge--warning')
+    expect(screen.getByText(/au plus tard le 20\/12\/2026 \(dans 10 jours\)/)).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: 'Voir le détail : Rappel : déclaration de cessation à déposer' }))
+    expect(await screen.findByRole('heading', { name: 'Brouillon de déclaration' })).toBeDefined()
   })
 
   it('aucune notification : message clair', async () => {

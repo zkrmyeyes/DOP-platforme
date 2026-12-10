@@ -112,7 +112,7 @@ jobs:
           bad=0
           for f in dop.audit dop.document.recepisses dop.workflow.dossiers dop.assujettis.depots dop.assujettis.mises-en-demeure \
             dop.notification.depots dop.notification.observations dop.notification.mises-en-demeure \
-            dop.notification.reinitialisations; do
+            dop.notification.reinitialisations dop.notification.rappels; do
             awk -v f="$f" '$1 == f && $3 >= 1 {ok = 1} END {exit !ok}' /tmp/files.txt \
               || { echo "::error::aucun consommateur sur la file $f"; bad=1; }
           done

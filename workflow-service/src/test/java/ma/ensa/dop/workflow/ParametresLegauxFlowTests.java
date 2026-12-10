@@ -3,6 +3,7 @@ package ma.ensa.dop.workflow;
 import com.jayway.jsonpath.JsonPath;
 import ma.ensa.dop.commons.evenements.EvenementSortantRepository;
 import ma.ensa.dop.commons.parametres.ParametreLegalRepository;
+import ma.ensa.dop.commons.test.HorlogeReglable;
 import ma.ensa.dop.workflow.amqp.ConsommateurDepots;
 import ma.ensa.dop.workflow.repository.DossierRepository;
 import ma.ensa.dop.workflow.repository.EtapeDossierRepository;
@@ -86,14 +87,17 @@ class ParametresLegauxFlowTests {
         for (String r : List.of("DECLARANT", "MAGISTRAT", "AUTORITE_TUTELLE", "ADMIN")) {
             mvc.perform(get("/parametres-legaux").with(role(r)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$.length()").value(3))
                 .andExpect(jsonPath("$[0].code").value("DELAI_REPONSE_OBSERVATION"))
                 .andExpect(jsonPath("$[0].valeur").value(60))
                 .andExpect(jsonPath("$[0].defaut").value(60))
                 .andExpect(jsonPath("$[0].unite").value("JOURS"))
                 .andExpect(jsonPath("$[0].modifie").value(false))
                 .andExpect(jsonPath("$[1].code").value("DELAI_REGULARISATION"))
-                .andExpect(jsonPath("$[1].valeur").value(60));
+                .andExpect(jsonPath("$[1].valeur").value(60))
+                // S37 : rappel N jours avant l'échéance de réponse ou de régularisation
+                .andExpect(jsonPath("$[?(@.code=='DELAI_RAPPEL_ECHEANCE')].valeur").value(15))
+                .andExpect(jsonPath("$[?(@.code=='DELAI_RAPPEL_ECHEANCE')].unite").value("JOURS"));
         }
         mvc.perform(get("/parametres-legaux")).andExpect(status().isUnauthorized());
     }

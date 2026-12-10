@@ -25,6 +25,7 @@ class TopologieAmqpTest {
         verifier(conf.dopFileNotificationsMisesEnDemeure(), "dop.notification.mises-en-demeure", "dossier.mise-en-demeure");
         verifier(conf.dopFileNotificationsReinitialisations(), "dop.notification.reinitialisations",
             "compte.reinitialisation.demandee");
+        verifier(conf.dopFileNotificationsRappels(), "dop.notification.rappels", "echeance.rappel");
     }
 
     @Test void the_dashboard_queue_receives_formal_notices() {

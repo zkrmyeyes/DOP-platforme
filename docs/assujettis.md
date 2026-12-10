@@ -54,6 +54,10 @@ Les populations reprennent celles que vise la Cour des comptes dans ses campagne
 
 Au dépôt, la catégorie et la juridiction de l'agent sont figées sur la déclaration (`categorieAssujetti`, `ressort`) et annoncées dans l'événement `declaration.soumise` (voir [evenements.md](evenements.md)).
 
+## Rappel avant l'échéance de la déclaration initiale (S37)
+
+Chaque jour à 8 h (heure du Maroc ; `dop.assujettis.rappels.cron`, `-` pour la désactiver), assujettis-service prévient l'agent **15 jours avant** l'échéance de sa déclaration initiale (`DELAI_RAPPEL_ECHEANCE`, 1 à 60 jours, modifiable par l'administrateur), une seule fois par échéance, s'il figure sur une **liste validée** et n'a encore **rien déposé** depuis son entrée en fonction. Le rappel part par l'annonce `echeance.rappel` (notification et courriel, voir [evenements.md](evenements.md)) et il est tracé dans le journal d'audit (action `RAPPEL_ECHEANCE`). Une fiche réimportée avec une autre date d'entrée en fonction donne une nouvelle échéance, donc un nouveau rappel. Les déclarations de cessation encore en brouillon sont rappelées de la même façon par declaration-service.
+
 ## Tableau de bord de conformité (S74, FR-39)
 
 `GET /assujettis/tableau-de-bord` (écran « Tableau de bord ») renvoie uniquement des nombres, sans donnée nominative :
