@@ -1,7 +1,8 @@
 package ma.ensa.dop.declaration.entity;
 
 import jakarta.persistence.*;
-import ma.ensa.dop.declaration.entity.ModeAcquisition;
+import ma.ensa.dop.declaration.crypto.MontantChiffreConverter;
+import ma.ensa.dop.declaration.crypto.TexteChiffreConverter;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 
@@ -22,13 +23,15 @@ public class BienImmobilier {
     @OnDelete(action = OnDeleteAction.CASCADE)
     private Declaration declaration;
 
-    @Column(nullable = false, length = 300)
+    @Convert(converter = TexteChiffreConverter.class)   // S53 : chiffré AES-256-GCM au repos
+    @Column(nullable = false, length = 1700)     // 300 caractères saisis max, chiffré + Base64 plus long
     private String adresse;
 
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal superficie;               // en m²
 
-    @Column(nullable = false, precision = 17, scale = 2)
+    @Convert(converter = MontantChiffreConverter.class) // S53 : chiffré AES-256-GCM au repos
+    @Column(nullable = false, length = 100)
     private BigDecimal valeur;                   // en dirhams (MAD)
 
     @Enumerated(EnumType.STRING)
