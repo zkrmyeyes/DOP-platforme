@@ -101,6 +101,12 @@ Règle (RG-08, art. 12-13 de la loi 54-06) : seul le déclarant accède à ses d
 - **Espace déclarant** (`/mes-dossiers`) : le déclarant ne voit que les dossiers de ses déclarations (404 sinon), lit les observations et y répond une fois. Il ne voit ni l'identité des magistrats ni la conclusion interne de clôture. L'annonce `dossier.observation.emise` ne transporte aucun texte.
 - **Chiffrement** : motifs de clôture et de transmission au parquet, observations et réponses chiffrés au repos (AES-256-GCM, clé `WORKFLOW_ENCRYPTION_KEY` propre à workflow-service). Détails dans `docs/workflow.md`.
 
+## Paramètres légaux (S73)
+
+- **Modification réservée à l'administrateur** (`PUT .../parametres-legaux/{code}`, rôle `ADMIN`, 403 sinon) ; lecture pour tout utilisateur connecté, car ce sont les délais de la loi. L'auteur d'une modification n'est pas exposé par l'API.
+- **Bornes contrôlées** côté serveur (ex. : 0 à 365 jours) : une valeur hors bornes, d'un mauvais type ou un code inconnu est refusé (400, 404). Verrou optimiste si deux administrateurs modifient le même délai (409).
+- **Traçabilité** : chaque modification, et chaque tentative refusée, est journalisée dans l'audit (action `PARAMETRE_LEGAL`, ancienne et nouvelle valeur, IP). Les échéances déjà fixées ne changent pas rétroactivement. Détails dans `docs/parametres-legaux.md`.
+
 ## Double authentification obligatoire (S64 / DODP-78, NF-02)
 
 Les **magistrats** et les **administrateurs** ne peuvent pas se connecter sans second facteur (TOTP, application d'authentification). Le MFA reste **facultatif** pour le déclarant (et l'autorité de tutelle). La liste des rôles concernés est réglée par `dop.mfa.roles-obligatoires` (auth-service, `MAGISTRAT,ADMIN` par défaut ; un rôle inconnu empêche le démarrage).

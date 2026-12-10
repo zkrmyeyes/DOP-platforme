@@ -62,9 +62,12 @@ public class Assujetti {
 
     public Assujetti(String cin) { this.cin = cin; }
 
-    /** Remplit / met à jour la fiche et recalcule les échéances (S13) à chaque modification. */
+    /**
+     * Remplit / met à jour la fiche et recalcule les échéances (S13) à chaque modification, avec le délai légal
+     * de déclaration initiale en vigueur (S73).
+     */
     public void remplir(String nom, String prenom, String email, String fonction, String organisme,
-                        LocalDate dateEntreeFonction, Categorie categorie, Ressort ressort,
+                        LocalDate dateEntreeFonction, Categorie categorie, Ressort ressort, int delaiDeclarationMois,
                         Instant importedAt, String importedBy, Long importId) {
         this.categorie = categorie;
         this.ressort = ressort;
@@ -74,8 +77,8 @@ public class Assujetti {
         this.fonction = fonction;
         this.organisme = organisme;
         this.dateEntreeFonction = dateEntreeFonction;
-        this.echeanceDeclaration = EcheanceCalculator.echeanceDeclaration(dateEntreeFonction);
-        this.echeanceRenouvellement = EcheanceCalculator.echeanceRenouvellement(dateEntreeFonction);
+        this.echeanceDeclaration = EcheanceCalculator.echeanceDeclaration(dateEntreeFonction, delaiDeclarationMois);
+        this.echeanceRenouvellement = EcheanceCalculator.echeanceRenouvellement(dateEntreeFonction, delaiDeclarationMois);
         this.importedAt = importedAt;
         this.importedBy = importedBy;
         this.importId = importId;

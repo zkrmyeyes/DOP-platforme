@@ -88,6 +88,7 @@ class ConfidentialiteTests {
             for (String motif : info.getPatternValues()) {
                 if (!motif.startsWith("/declarations")) continue;
                 if (motif.startsWith("/declarations/examen")) continue;   // espace magistrat (S26) : voir ExamenFlowTests
+                if (motif.startsWith("/declarations/parametres-legaux")) continue;   // délais légaux (S73) : ParametresLegauxTests
                 for (RequestMethod m : info.getMethodsCondition().getMethods()) liste.add(new Endpoint(m.asHttpMethod(), motif));
             }
         }
