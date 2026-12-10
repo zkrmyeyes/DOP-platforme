@@ -840,3 +840,131 @@ a.ds-tile:hover {
 .ds-footer__linkbtn:hover {
   color: var(--color-on-banner-muted);
 }
+
+/* ----- Groupe d'actions (boutons côte à côte, passent à la ligne sur mobile) ----- */
+.ds-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+/* ----- Chargement d'une page (S81) : indicateur discret sous l'en-tête ----- */
+.ds-route-loading {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-3) var(--space-4) 0;
+}
+
+/* ----- En-tête sur petit écran (S81) : la navigation passe sous l'identité de la plateforme ----- */
+@media (max-width: 48rem) {
+  .ds-header__inner {
+    flex-wrap: wrap;
+  }
+  .ds-nav {
+    width: 100%;
+    margin-inline-start: 0;
+  }
+  .ds-utility__inner {
+    flex-wrap: wrap;
+  }
+}
+
+/* ----- Compte connecté dans l'en-tête (S42) ----- */
+.ds-header__account {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex: none;
+}
+.ds-header__user {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+  text-align: end;
+}
+.ds-header__email {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.ds-header__role {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+.ds-notice {
+  padding-block: var(--space-3) 0;
+}
+@media (max-width: 48rem) {
+  .ds-header__account {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .ds-header__user {
+    text-align: start;
+  }
+}
+
+/* ----- Connexion : étapes, QR code, code à 6 chiffres (S42, S64, S86) ----- */
+.dop-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.dop-steps {
+  padding-inline-start: var(--space-5);
+}
+.dop-steps li {
+  margin-bottom: var(--space-3);
+}
+.dop-qrcode-box {
+  display: flex;
+  justify-content: center;
+  margin: var(--space-3) 0;
+}
+.dop-qrcode {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: #ffffff;
+}
+.dop-secret {
+  overflow-wrap: anywhere;
+  font-size: var(--text-lg);
+  letter-spacing: 0.05em;
+}
+.dop-code-input {
+  max-width: 10rem;
+  font-size: var(--text-lg);
+  letter-spacing: 0.3em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ----- Liste de définitions en deux colonnes (fiches) ----- */
+.dop-dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-2) var(--space-5);
+  margin: 0;
+}
+.dop-dl dd {
+  margin: 0;
+}
+@media (max-width: 36rem) {
+  .dop-dl {
+    grid-template-columns: 1fr;
+  }
+  .dop-dl dd {
+    margin-bottom: var(--space-2);
+  }
+}
+
+/* ----- Grilles d'écran : cartes de synthèse et filtres ----- */
+.dop-cards {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+}
+.dop-filters {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+}
