@@ -38,6 +38,14 @@ public final class TopologieAmqp {
     /** S29/S71 - workflow-service : mise en demeure (aucune réponse à l'échéance), le délai de régularisation court. */
     public static final String CLE_MISE_EN_DEMEURE = "dossier.mise-en-demeure";
 
+    /** S38/S71 - notification-service : confirmation de dépôt, observation émise, mise en demeure (une file chacune). */
+    public static final String FILE_NOTIF_DEPOTS = "dop.notification.depots";
+    public static final String FILE_NOTIF_DEPOTS_DLQ = "dop.notification.depots.dlq";
+    public static final String FILE_NOTIF_OBSERVATIONS = "dop.notification.observations";
+    public static final String FILE_NOTIF_OBSERVATIONS_DLQ = "dop.notification.observations.dlq";
+    public static final String FILE_NOTIF_MISES_EN_DEMEURE = "dop.notification.mises-en-demeure";
+    public static final String FILE_NOTIF_MISES_EN_DEMEURE_DLQ = "dop.notification.mises-en-demeure.dlq";
+
     private TopologieAmqp() { }
 
     /** Clé de routage d'une entrée de journal émise par un service. */
