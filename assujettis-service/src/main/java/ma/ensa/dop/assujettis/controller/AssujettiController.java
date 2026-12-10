@@ -5,6 +5,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import ma.ensa.dop.assujettis.dto.AssujettiRequest;
 import ma.ensa.dop.assujettis.dto.AssujettiResponse;
+import ma.ensa.dop.assujettis.dto.ConformiteResponse;
 import ma.ensa.dop.assujettis.dto.CategorieRequest;
 import ma.ensa.dop.assujettis.dto.ImportResultResponse;
 import ma.ensa.dop.assujettis.entity.Categorie;
@@ -53,6 +54,11 @@ public class AssujettiController {
     public List<AssujettiResponse> lister(@RequestParam(required = false) Categorie categorie) {
         return service.lister(categorie);
     }
+
+    // ----- S47 : indicateur de conformité (déclarations déposées / en attente / en retard) -----
+    @GetMapping("/conformite")
+    @PreAuthorize("hasRole('AUTORITE_TUTELLE')")
+    public ConformiteResponse conformite() { return service.conformite(); }
 
     // ----- S69 : catégorie modifiable (changement tracé) -----
     @PatchMapping("/{id}/categorie")
