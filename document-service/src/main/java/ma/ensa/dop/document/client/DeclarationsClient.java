@@ -8,4 +8,10 @@ import java.util.Optional;
  */
 public interface DeclarationsClient {
     Optional<DeclarationResume> trouver(long declarationId, String jetonUtilisateur, String ipClient);
+
+    /**
+     * S46 - Déclarant d'une déclaration DÉPOSÉE du ressort du magistrat appelant (GET /declarations/examen/{id},
+     * avec son jeton). Vide = introuvable, brouillon ou autre ressort : declaration-service en décide.
+     */
+    Optional<String> declarantEnExamen(long declarationId, String jetonMagistrat, String ipClient);
 }

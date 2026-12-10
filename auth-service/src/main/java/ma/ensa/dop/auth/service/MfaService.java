@@ -7,10 +7,12 @@ import ma.ensa.dop.auth.entity.User;
 import ma.ensa.dop.auth.exception.InvalidCredentialsException;
 import ma.ensa.dop.auth.exception.MfaInvalidCodeException;
 import ma.ensa.dop.auth.exception.MfaLockedException;
+import ma.ensa.dop.auth.exception.MfaObligatoireException;
 import ma.ensa.dop.auth.exception.MfaStateException;
 import ma.ensa.dop.auth.exception.UserNotFoundException;
 import ma.ensa.dop.auth.repository.MfaCredentialRepository;
 import ma.ensa.dop.auth.repository.UserRepository;
+import ma.ensa.dop.auth.security.MfaPolicy;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,6 +23,8 @@ import java.time.Instant;
 
 /**
  * Cycle de vie du MFA TOTP : setup → enable → (verify à chaque connexion) → disable.
+ * Pour les rôles à MFA obligatoire (S64, {@link MfaPolicy}), la 1re connexion ne donne qu'un jeton d'enrôlement :
+ * setupEnrolement → activerEnrolement (qui délivre alors le jeton d'accès), et disable est refusé.
  * Chaque opération qui vérifie un code verrouille la ligne (SELECT ... FOR UPDATE) pour que deux
  * requêtes concurrentes ne puissent pas rejouer le même code, et conserve le compteur d'échecs
  * même quand le code est faux ({@code noRollbackFor}).
@@ -36,10 +40,11 @@ public class MfaService {
     private final SecretCipher cipher;
     private final JwtService jwt;
     private final Clock clock;
+    private final MfaPolicy policy;
     private final String issuer;
 
     public MfaService(UserRepository users, MfaCredentialRepository creds, TotpService totp,
-                      SecretCipher cipher, JwtService jwt, Clock clock,
+                      SecretCipher cipher, JwtService jwt, Clock clock, MfaPolicy policy,
                       @Value("${dop.mfa.issuer}") String issuer) {
         this.users = users;
         this.creds = creds;
@@ -47,6 +52,7 @@ public class MfaService {
         this.cipher = cipher;
         this.jwt = jwt;
         this.clock = clock;
+        this.policy = policy;
         this.issuer = issuer;
     }
 
@@ -58,7 +64,16 @@ public class MfaService {
     /** Génère (ou régénère) un secret non encore activé. Refusé si le MFA est déjà actif. */
     @Transactional
     public MfaSetupResponse setup(String email) {
-        User u = user(email);
+        return setup(user(email));
+    }
+
+    /** S64 - 1re connexion d'un rôle à MFA obligatoire : même enrôlement, prouvé par le jeton d'enrôlement. */
+    @Transactional
+    public MfaSetupResponse setupEnrolement(String enrolementToken) {
+        return setup(userFromEnrolementToken(enrolementToken));
+    }
+
+    private MfaSetupResponse setup(User u) {
         MfaCredential c = creds.findForUpdate(u.getId()).orElse(null);
         if (c != null && c.isEnabled()) throw new MfaStateException();   // désactiver d'abord (avec un code)
 
@@ -75,7 +90,22 @@ public class MfaService {
     /** Active le MFA après preuve que l'utilisateur possède bien le secret. */
     @Transactional(noRollbackFor = {MfaInvalidCodeException.class, MfaLockedException.class})
     public void enable(String email, String code) {
-        MfaCredential c = creds.findForUpdate(user(email).getId())
+        enable(user(email), code);
+    }
+
+    /**
+     * S64 - Termine l'enrôlement forcé : le code prouve la possession du secret, le MFA est activé et
+     * l'utilisateur a alors passé les deux facteurs (mot de passe + code) : l'appelant délivre le jeton d'accès.
+     */
+    @Transactional(noRollbackFor = {MfaInvalidCodeException.class, MfaLockedException.class})
+    public UserResponse activerEnrolement(String enrolementToken, String code) {
+        User u = userFromEnrolementToken(enrolementToken);
+        enable(u, code);
+        return UserResponse.from(u);
+    }
+
+    private void enable(User u, String code) {
+        MfaCredential c = creds.findForUpdate(u.getId())
             .filter(x -> !x.isEnabled()).orElseThrow(MfaStateException::new);
         checkCode(c, code);
         c.activate();
@@ -94,12 +124,24 @@ public class MfaService {
         return UserResponse.from(u);
     }
 
+    /** Désactivation par l'utilisateur (code exigé). Impossible pour un rôle à MFA obligatoire (S64). */
     @Transactional(noRollbackFor = {MfaInvalidCodeException.class, MfaLockedException.class})
     public void disable(String email, String code) {
-        MfaCredential c = creds.findForUpdate(user(email).getId())
+        User u = user(email);
+        if (policy.obligatoirePour(u.getRole())) throw new MfaObligatoireException();
+        MfaCredential c = creds.findForUpdate(u.getId())
             .filter(MfaCredential::isEnabled).orElseThrow(MfaStateException::new);
         checkCode(c, code);
         creds.delete(c);
+    }
+
+    /**
+     * S64 - Réinitialisation par un administrateur (téléphone perdu ou changé), cf. UserAdminService : le secret
+     * est supprimé. Un rôle à MFA obligatoire devra se réenrôler à sa prochaine connexion.
+     */
+    @Transactional
+    public void reinitialiser(Long userId) {
+        creds.findForUpdate(userId).ifPresent(creds::delete);
     }
 
     private void checkCode(MfaCredential c, String code) {
@@ -116,5 +158,9 @@ public class MfaService {
 
     private User user(String email) {
         return users.findByEmail(email).orElseThrow(UserNotFoundException::new);
+    }
+
+    private User userFromEnrolementToken(String token) {
+        return users.findByEmail(jwt.emailFromEnrolementToken(token)).orElseThrow(InvalidCredentialsException::new);
     }
 }

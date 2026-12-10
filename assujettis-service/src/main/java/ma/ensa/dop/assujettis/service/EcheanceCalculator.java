@@ -18,17 +18,17 @@ public final class EcheanceCalculator {
 
     private EcheanceCalculator() {}
 
-    /** Déclaration initiale : date d'entrée en fonction + 3 mois. */
-    public static LocalDate echeanceDeclaration(LocalDate dateEntreeFonction) {
-        return dateEntreeFonction.plusMonths(3);
+    /** Déclaration initiale : date d'entrée en fonction + délai légal (3 mois par défaut). */
+    public static LocalDate echeanceDeclaration(LocalDate dateEntreeFonction, int delaiMois) {
+        return dateEntreeFonction.plusMonths(delaiMois);
     }
 
     /**
      * Renouvellement : +3 ans après l'année de la déclaration initiale, au mois de février.
      * On retient le dernier jour de février (28 ou 29 selon l'année bissextile) comme date limite.
      */
-    public static LocalDate echeanceRenouvellement(LocalDate dateEntreeFonction) {
-        int anneeRenouvellement = echeanceDeclaration(dateEntreeFonction).getYear() + 3;
+    public static LocalDate echeanceRenouvellement(LocalDate dateEntreeFonction, int delaiMois) {
+        int anneeRenouvellement = echeanceDeclaration(dateEntreeFonction, delaiMois).getYear() + 3;
         return YearMonth.of(anneeRenouvellement, Month.FEBRUARY).atEndOfMonth();
     }
 

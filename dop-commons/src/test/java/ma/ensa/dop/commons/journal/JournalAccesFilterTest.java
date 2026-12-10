@@ -63,6 +63,23 @@ class JournalAccesFilterTest {
         assertThat(e.details()).isEqualTo("GET /declarations/{id}");
     }
 
+    @Test void a_controller_may_complete_the_entry_with_non_personal_details() throws Exception {
+        connecte("admin@test.ma", "ADMIN");
+        MockHttpServletRequest r = new MockHttpServletRequest("PUT", "/declarations/parametres-legaux/DELAI_DEPOT_CESSATION");
+        r.setAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE, "/declarations/parametres-legaux/{code}");
+        MockFilterChain controleur = new MockFilterChain() {
+            @Override public void doFilter(jakarta.servlet.ServletRequest req, jakarta.servlet.ServletResponse res) {
+                req.setAttribute(JournalAccesFilter.ATTRIBUT_DETAILS, "DELAI_DEPOT_CESSATION : 2 -> 3 mois");
+            }
+        };
+
+        filtre.doFilter(r, new MockHttpServletResponse(), controleur);
+
+        MessageAudit e = entreePubliee();
+        assertThat(e.action()).isEqualTo("PARAMETRE_LEGAL");
+        assertThat(e.details()).isEqualTo("PUT /declarations/parametres-legaux/{code} : DELAI_DEPOT_CESSATION : 2 -> 3 mois");
+    }
+
     @Test void a_refused_access_is_journaled_as_403() {
         connecte("juge@test.ma", "MAGISTRAT");
         MockHttpServletRequest r = new MockHttpServletRequest("GET", "/declarations");
@@ -100,8 +117,10 @@ class JournalAccesFilterTest {
         assertThat(JournalAccesFilter.action("POST", "/dossiers/5/cloture")).isEqualTo("CLOTURE");
         assertThat(JournalAccesFilter.action("POST", "/dossiers/5/observations")).isEqualTo("OBSERVATION");
         assertThat(JournalAccesFilter.action("POST", "/mes-dossiers/5/observations/2/reponse")).isEqualTo("REPONSE");
+        assertThat(JournalAccesFilter.action("POST", "/dossiers/5/transmission-parquet")).isEqualTo("TRANSMISSION_PARQUET");
         assertThat(JournalAccesFilter.action("PATCH", "/declarations/1/brouillon")).isEqualTo("MODIFICATION");
         assertThat(JournalAccesFilter.action("PUT", "/declarations/1/revenus/2")).isEqualTo("MODIFICATION");
+        assertThat(JournalAccesFilter.action("PUT", "/parametres-legaux/DELAI_REPONSE_OBSERVATION")).isEqualTo("PARAMETRE_LEGAL");
         assertThat(JournalAccesFilter.action("DELETE", "/declarations/1/revenus/2")).isEqualTo("SUPPRESSION");
     }
 }

@@ -58,6 +58,7 @@ class ConfidentialiteTests {
             boolean multipart = info.getConsumesCondition().getConsumableMediaTypes().contains(MediaType.MULTIPART_FORM_DATA);
             for (String motif : info.getPatternValues()) {
                 if (!motif.startsWith("/assujettis")) continue;
+                if (motif.startsWith("/assujettis/parametres-legaux")) continue;   // délais légaux (S73) : ParametresLegauxTests
                 for (RequestMethod m : info.getMethodsCondition().getMethods()) liste.add(new Endpoint(m.asHttpMethod(), motif, multipart));
             }
         }

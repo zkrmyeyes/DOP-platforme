@@ -28,6 +28,11 @@ import java.util.List;
  * (identifiants techniques), le code de réponse, le rôle et l'IP sont envoyés : aucun contenu métier.
  */
 public class JournalAccesFilter extends OncePerRequestFilter {
+    /**
+     * Attribut de requête qu'un contrôleur peut poser pour compléter l'entrée de journal (identifiants techniques
+     * ou valeurs non personnelles uniquement), ex. : "DELAI_REPONSE_OBSERVATION : 60 -> 45 jours" (S73).
+     */
+    public static final String ATTRIBUT_DETAILS = JournalAccesFilter.class.getName() + ".details";
     private static final Logger log = LoggerFactory.getLogger(JournalAccesFilter.class);
     private static final AntPathMatcher COMPARATEUR = new AntPathMatcher();
 
@@ -72,10 +77,11 @@ public class JournalAccesFilter extends OncePerRequestFilter {
                 .filter(a -> a.startsWith("ROLE_")).map(a -> a.substring(5))
                 .findFirst().orElse(null);
             Object motif = requete.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
+            Object complement = requete.getAttribute(ATTRIBUT_DETAILS);
             String chemin = chemin(requete);
             MessageAudit entree = new MessageAudit(service, acteur, role, action(requete.getMethod(), chemin), chemin,
                 Integer.toString(statut), ips.resoudre(requete), Instant.now(),
-                requete.getMethod() + " " + (motif != null ? motif : chemin));
+                requete.getMethod() + " " + (motif != null ? motif : chemin) + (complement != null ? " : " + complement : ""));
             publicateur.publier(TopologieAmqp.cleAudit(service), entree);
         } catch (RuntimeException e) {
             // Le journal ne doit jamais casser la réponse déjà produite ; l'échec est signalé.
@@ -94,9 +100,10 @@ public class JournalAccesFilter extends OncePerRequestFilter {
                 if (chemin.endsWith("/cloture")) yield "CLOTURE";           // S30 : clôture d'un dossier
                 if (chemin.endsWith("/observations")) yield "OBSERVATION";  // S27 : observation d'un magistrat
                 if (chemin.endsWith("/reponse")) yield "REPONSE";           // S28 : réponse du déclarant
+                if (chemin.endsWith("/transmission-parquet")) yield "TRANSMISSION_PARQUET"; // S72
                 yield "CREATION";
             }
-            case "PUT", "PATCH" -> "MODIFICATION";
+            case "PUT", "PATCH" -> chemin.contains("/parametres-legaux/") ? "PARAMETRE_LEGAL" : "MODIFICATION";   // S73
             case "DELETE" -> "SUPPRESSION";
             default -> methode;
         };

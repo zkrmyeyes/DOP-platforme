@@ -9,8 +9,10 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtClaimValidator;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
@@ -21,6 +23,7 @@ import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * Le service est un "resource server" : il vérifie la signature du JWT émis par auth-service
@@ -53,7 +56,10 @@ public class SecurityConfig {
             .withSecretKey(new SecretKeySpec(key, "HmacSHA256"))
             .macAlgorithm(MacAlgorithm.HS256)
             .build();
-        decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(issuer));   // expiration + émetteur
+        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
+            JwtValidators.createDefaultWithIssuer(issuer),                     // expiration + émetteur
+            // S64 : jeton intermédiaire d'auth-service (défi MFA ou enrôlement MFA forcé, mot de passe seul) refusé
+            new JwtClaimValidator<Object>("purpose", Objects::isNull)));
         return decoder;
     }
 

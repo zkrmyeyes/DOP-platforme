@@ -197,8 +197,18 @@ class BrouillonFlowTests {
 
     private static String token(String secret, String issuer, String role) {
         Instant now = Instant.now();
-        JwtClaimsSet claims = JwtClaimsSet.builder().issuer(issuer).subject("sara@test.ma")
-            .issuedAt(now).expiresAt(now.plus(5, ChronoUnit.MINUTES)).claim("role", role).build();
+        return sign(secret, JwtClaimsSet.builder().issuer(issuer).subject("sara@test.ma")
+            .issuedAt(now).expiresAt(now.plus(5, ChronoUnit.MINUTES)).claim("role", role).build());
+    }
+
+    /** Jeton intermédiaire d'auth-service (mot de passe seul) : défi MFA ou enrôlement MFA forcé (S64). */
+    private static String intermediateToken(String purpose) {
+        Instant now = Instant.now();
+        return sign(SECRET, JwtClaimsSet.builder().issuer("dop-auth-service").subject("sara@test.ma")
+            .issuedAt(now).expiresAt(now.plus(5, ChronoUnit.MINUTES)).claim("purpose", purpose).build());
+    }
+
+    private static String sign(String secret, JwtClaimsSet claims) {
         var encoder = new NimbusJwtEncoder(new ImmutableSecret<>(
             new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256")));
         return encoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims)).getTokenValue();
@@ -216,6 +226,12 @@ class BrouillonFlowTests {
         mvc.perform(get("/declarations").header("Authorization",
                 "Bearer " + token(SECRET, "autre-emetteur", "DECLARANT")))
             .andExpect(status().isUnauthorized());
+    }
+
+    @Test void password_only_intermediate_tokens_are_rejected() throws Exception {
+        for (String purpose : new String[] {"mfa", "mfa-enrolement"})
+            mvc.perform(get("/declarations").header("Authorization", "Bearer " + intermediateToken(purpose)))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test void health_is_public() throws Exception {

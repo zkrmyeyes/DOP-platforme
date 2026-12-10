@@ -2,6 +2,7 @@ package ma.ensa.dop.auth.controller;
 
 import jakarta.validation.Valid;
 import ma.ensa.dop.auth.dto.CodeRequest;
+import ma.ensa.dop.auth.dto.EnrolementRequest;
 import ma.ensa.dop.auth.dto.LoginResponse;
 import ma.ensa.dop.auth.dto.MfaSetupResponse;
 import ma.ensa.dop.auth.dto.MfaVerifyRequest;
@@ -49,7 +50,25 @@ public class MfaController {
     /** 2ᵉ étape de la connexion : échange mfaToken + code contre le jeton d'accès. */
     @PostMapping("/verify")
     public LoginResponse verify(@Valid @RequestBody MfaVerifyRequest r) {
-        UserResponse u = service.verifyLogin(r.mfaToken(), r.code());
+        return accessToken(service.verifyLogin(r.mfaToken(), r.code()));
+    }
+
+    /**
+     * S64 - 1re connexion d'un magistrat ou d'un administrateur sans MFA : le jeton d'enrôlement reçu à la
+     * connexion (mfaSetupRequired) donne le secret et l'URI du QR code, et rien d'autre.
+     */
+    @PostMapping("/enrolement")
+    public MfaSetupResponse enrolement(@Valid @RequestBody EnrolementRequest r) {
+        return service.setupEnrolement(r.mfaToken());
+    }
+
+    /** S64 - Le premier code valide active le MFA et termine la connexion : jeton d'accès. */
+    @PostMapping("/enrolement/activation")
+    public LoginResponse activation(@Valid @RequestBody MfaVerifyRequest r) {
+        return accessToken(service.activerEnrolement(r.mfaToken(), r.code()));
+    }
+
+    private LoginResponse accessToken(UserResponse u) {
         return LoginResponse.token(jwt.generate(u.email(), u.role(), u.ressort()), jwt.ttlSeconds());
     }
 }

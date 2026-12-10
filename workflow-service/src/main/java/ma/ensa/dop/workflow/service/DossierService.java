@@ -2,6 +2,8 @@ package ma.ensa.dop.workflow.service;
 
 import ma.ensa.dop.commons.evenements.PublicateurEvenements;
 import ma.ensa.dop.commons.evenements.TopologieAmqp;
+import ma.ensa.dop.commons.parametres.ParametresLegaux;
+import ma.ensa.dop.workflow.config.ParametresLegauxConfig;
 import ma.ensa.dop.workflow.amqp.DepotDeclaration;
 import ma.ensa.dop.workflow.dto.DossierResponse;
 import ma.ensa.dop.workflow.dto.DossierResume;
@@ -43,6 +45,8 @@ import java.util.Optional;
  * - S26 : un magistrat de ce ressort ouvre l'examen (statut "En examen") ;
  * - S27 : il émet une observation, le délai de réponse (60 jours par défaut) court dès l'émission ;
  *   la réponse du déclarant (S28) est enregistrée par EspaceDeclarantService ;
+ * - S29 : sans réponse à l'échéance, MiseEnDemeureService met le déclarant en demeure de régulariser ;
+ * - S72 : la régularisation n'étant pas venue dans le délai, le magistrat transmet le dossier au parquet ;
  * - S30 : il le clôture avec sa conclusion ; le dossier n'est plus modifiable ensuite.
  * ABAC : un magistrat n'atteint que les dossiers de son ressort ; les autres répondent 404.
  * Chaque changement de statut est historisé (qui, quand) ; les accès sont journalisés par dop-commons (S67).
@@ -57,21 +61,20 @@ public class DossierService {
     private final EtapeDossierRepository etapes;
     private final ObservationRepository observations;
     private final PublicateurEvenements publicateur;
+    private final ParametresLegaux parametres;
     private final Clock clock;
     private final int taillePageMax;
-    private final int delaiReponseJours;
 
     public DossierService(DossierRepository dossiers, EtapeDossierRepository etapes, ObservationRepository observations,
-                          PublicateurEvenements publicateur, Clock clock,
-                          @Value("${dop.workflow.taille-page-max:100}") int taillePageMax,
-                          @Value("${dop.legal.delai-reponse-jours:60}") int delaiReponseJours) {
+                          PublicateurEvenements publicateur, ParametresLegaux parametres, Clock clock,
+                          @Value("${dop.workflow.taille-page-max:100}") int taillePageMax) {
         this.dossiers = dossiers;
         this.etapes = etapes;
         this.observations = observations;
         this.publicateur = publicateur;
+        this.parametres = parametres;
         this.clock = clock;
         this.taillePageMax = taillePageMax;
-        this.delaiReponseJours = delaiReponseJours;
     }
 
     /** S25 - Ouverture à la réception du dépôt. Idempotente : une annonce reçue deux fois est sans effet. */
@@ -130,17 +133,18 @@ public class DossierService {
 
     /**
      * S27 - Observation sur un dossier en examen (ou après une réponse) : texte enregistré (chiffré), délai de
-     * réponse déclenché (échéance = date d'émission + délai légal, heure du Maroc), déclarant prévenu (S71).
-     * Une seule observation en attente à la fois.
+     * réponse déclenché (échéance = date d'émission + délai légal en vigueur, S73 ; heure du Maroc), déclarant
+     * prévenu (S71). Une seule observation en attente à la fois.
      */
     @Transactional
     public DossierResponse observer(Magistrat m, Long id, String texte) {
         Dossier d = dossierModifiable(m, id);
-        if (d.getStatut() == StatutDossier.OBSERVATION_EMISE)
+        if (d.getStatut().attendReponse())
             throw new TransitionInterditeException(d.getStatut(), "Une observation attend déjà la réponse du déclarant");
         if (d.getStatut() != StatutDossier.EN_EXAMEN && d.getStatut() != StatutDossier.REPONSE_RECUE)
             throw new TransitionInterditeException(d.getStatut(), "Ouvrir l'examen du dossier avant d'émettre une observation");
         Instant maintenant = clock.instant();
+        int delaiReponseJours = parametres.valeur(ParametresLegauxConfig.DELAI_REPONSE_OBSERVATION);
         LocalDate echeance = LocalDate.ofInstant(maintenant, clock.getZone()).plusDays(delaiReponseJours);
         Observation o = observations.save(new Observation(d, texte.trim(), m.email(), maintenant, delaiReponseJours, echeance));
         StatutDossier ancien = d.getStatut();
@@ -162,12 +166,40 @@ public class DossierService {
         if (d.getStatut() == StatutDossier.OBSERVATION_EMISE)
             throw new TransitionInterditeException(d.getStatut(),
                 "Une observation attend la réponse du déclarant : le dossier ne peut pas être clôturé");
+        if (d.getStatut() == StatutDossier.MISE_EN_DEMEURE)
+            throw new TransitionInterditeException(d.getStatut(),
+                "Dossier en mise en demeure : attendre la régularisation du déclarant ou le transmettre au parquet");
         if (d.getStatut() != StatutDossier.EN_EXAMEN && d.getStatut() != StatutDossier.REPONSE_RECUE)
             throw new TransitionInterditeException(d.getStatut(), "Seul un dossier en examen peut être clôturé");
         Instant maintenant = clock.instant();
         StatutDossier ancien = d.getStatut();
         d.cloturer(m.email(), motif.trim(), maintenant);
         historiser(d, ancien, m.email(), maintenant, "Dossier clôturé");
+        return detail(dossiers.saveAndFlush(d));
+    }
+
+    /**
+     * S72 - Transmission au parquet d'un dossier mis en demeure (S29) dont le délai de régularisation est écoulé
+     * sans réponse du déclarant. Statut définitif ; la décision et son motif (chiffré au repos) sont historisés,
+     * l'accès est tracé dans l'audit (action TRANSMISSION_PARQUET).
+     */
+    @Transactional
+    public DossierResponse transmettreAuParquet(Magistrat m, Long id, String motif) {
+        Dossier d = dossierModifiable(m, id);
+        if (d.getStatut() != StatutDossier.MISE_EN_DEMEURE)
+            throw new TransitionInterditeException(d.getStatut(),
+                "Seul un dossier mis en demeure et resté sans régularisation peut être transmis au parquet");
+        Observation miseEnDemeure = observations
+            .findFirstByDossierIdAndRepondueLeIsNullAndMiseEnDemeureLeIsNotNullOrderByIdDesc(d.getId())
+            .orElseThrow(() -> new TransitionInterditeException(d.getStatut(), "Aucune mise en demeure en cours sur ce dossier"));
+        Instant maintenant = clock.instant();
+        LocalDate limite = miseEnDemeure.getEcheanceRegularisation();
+        if (!LocalDate.ofInstant(maintenant, clock.getZone()).isAfter(limite))
+            throw new TransitionInterditeException(d.getStatut(), "Le déclarant peut régulariser jusqu'au "
+                + DATE.format(limite) + " inclus : transmission au parquet possible à partir du " + DATE.format(limite.plusDays(1)));
+        d.transmettreAuParquet(m.email(), motif.trim(), maintenant);
+        historiser(d, StatutDossier.MISE_EN_DEMEURE, m.email(), maintenant,
+            "Dossier transmis au parquet : aucune régularisation à l'issue de la mise en demeure");
         return detail(dossiers.saveAndFlush(d));
     }
 
@@ -180,7 +212,7 @@ public class DossierService {
         return dossiers.findByIdAndRessort(id, ressortDe(m)).orElseThrow(DossierIntrouvableException::new);
     }
 
-    /** Dossier du ressort, encore modifiable : un dossier clôturé refuse toute action (409). */
+    /** Dossier du ressort, encore modifiable : un dossier clôturé ou transmis au parquet refuse toute action (409). */
     private Dossier dossierModifiable(Magistrat m, Long id) {
         Dossier d = dossierDuRessort(m, id);
         if (d.getStatut().definitif()) throw TransitionInterditeException.dossierDefinitif(d.getStatut());

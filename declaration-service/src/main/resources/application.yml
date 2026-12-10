@@ -27,7 +27,9 @@ dop:
   # ===== AJOUTÉ (DODP-80) ===== délais et seuils légaux (loi 54-06), rendus modifiables par S73
   legal:
     age-majorite: 18              # S18 : un enfant déclaré doit être mineur
-    delai-cessation-mois: 2       # S66 : dépôt dans les 2 mois suivant la cessation des fonctions
+    delai-cessation-mois: 2       # S66 : dépôt dans les 2 mois suivant la cessation (défaut, modifiable : S73)
+  parametres-legaux:
+    chemin: /declarations/parametres-legaux   # S73 : GET (tout utilisateur connecté), PUT /{code} (ADMIN)
   # ===== AJOUTÉ (DODP-81) ===== S67/S39 : chaque accès aux déclarations est journalisé (qui, quoi, quand, IP)
   journal:
     chemins: /declarations/**

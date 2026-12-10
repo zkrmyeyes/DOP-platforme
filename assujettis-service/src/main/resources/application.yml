@@ -30,3 +30,7 @@ dop:
     formulaire-url: /declarations/nouvelle   # lien renvoyé à l'agent présent sur la liste (S12)
   journal:
     chemins: /assujettis/**      # S67/S39 : imports, validations, consultations des listes et vérifications journalisés
+  legal:
+    delai-declaration-mois: 3    # S13 : déclaration initiale dans les 3 mois (défaut, modifiable : S73)
+  parametres-legaux:
+    chemin: /assujettis/parametres-legaux   # S73 : GET (tout utilisateur connecté), PUT /{code} (ADMIN)

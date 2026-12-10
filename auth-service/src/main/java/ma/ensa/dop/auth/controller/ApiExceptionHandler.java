@@ -4,8 +4,10 @@ import ma.ensa.dop.auth.exception.EmailAlreadyUsedException;
 import ma.ensa.dop.auth.exception.InvalidCredentialsException;
 import ma.ensa.dop.auth.exception.MfaInvalidCodeException;
 import ma.ensa.dop.auth.exception.MfaLockedException;
+import ma.ensa.dop.auth.exception.MfaObligatoireException;
 import ma.ensa.dop.auth.exception.MfaStateException;
 import ma.ensa.dop.auth.exception.NotMagistratException;
+import ma.ensa.dop.auth.exception.SelfMfaResetException;
 import ma.ensa.dop.auth.exception.SelfRoleChangeException;
 import ma.ensa.dop.auth.exception.UserNotFoundException;
 import org.springframework.http.ResponseEntity;
@@ -70,5 +72,16 @@ public class ApiExceptionHandler {
     @ExceptionHandler(MfaStateException.class)
     ResponseEntity<Map<String, String>> mfaState() {
         return ResponseEntity.status(409).body(Map.of("error", "Opération MFA impossible dans l'état actuel"));
+    }
+
+    @ExceptionHandler(MfaObligatoireException.class)
+    ResponseEntity<Map<String, String>> mfaObligatoire() {
+        return ResponseEntity.status(409).body(Map.of("error", "La double authentification est obligatoire pour ce rôle"));
+    }
+
+    @ExceptionHandler(SelfMfaResetException.class)
+    ResponseEntity<Map<String, String>> selfMfaReset() {
+        return ResponseEntity.status(409)
+            .body(Map.of("error", "Vous ne pouvez pas réinitialiser votre propre double authentification"));
     }
 }
