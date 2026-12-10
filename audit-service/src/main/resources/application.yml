@@ -4,12 +4,25 @@ server:
 spring:
   application:
     name: audit-service
+  # ===== AJOUTÉ (DODP-81) ===== S62 : réception des entrées de journal (hôte et identifiants : SPRING_RABBITMQ_*)
+  rabbitmq:
+    listener:
+      simple:
+        default-requeue-rejected: false   # message refusé = lettre morte (dop.audit.dlq), jamais de boucle
+        retry:
+          enabled: true                   # 3 essais espacés avant la DLQ (panne passagère de la base)
+          max-attempts: 3
+          initial-interval: 1s
+          multiplier: 2
   jpa:
     hibernate:
       ddl-auto: create-drop      # démonstrateur : base H2 en mémoire (PostgreSQL prévu au ticket S59)
     open-in-view: false
 
 management:
+  health:
+    rabbit:
+      enabled: false    # broker arrêté : le journal reste consultable (S58), les messages attendent dans la file
   endpoints:
     web:
       exposure:

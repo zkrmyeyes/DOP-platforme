@@ -34,6 +34,25 @@ c=$(code "$BASE/declarations" -H "Authorization: Bearer invalide.jeton.xxx"); [ 
 c=$(code -X POST "$BASE/auth/mfa/setup"); [ "$c" = 401 ] && ok "MFA setup sans jeton -> 401" || ko "MFA setup sans jeton attendu 401, recu $c"
 c=$(code -X POST "$BASE/auth/mfa/setup" -H "Authorization: Bearer $TOKEN"); [ "$c" = 200 ] && ok "MFA setup avec jeton -> 200" || ko "MFA setup avec jeton attendu 200, recu $c"
 
+# 3c. Journal des acces (S67) transporte par RabbitMQ (S62) : la consultation de /declarations faite plus haut
+#     par le compte de test arrive dans audit-service, avec l'IP d'origine. Lecture par l'administrateur.
+if [ -n "${DOP_ADMIN_EMAIL:-}" ] && [ -n "${DOP_ADMIN_PASSWORD:-}" ]; then
+  ADMIN_TOKEN=$(curl -s -X POST "$BASE/auth/login" -H 'Content-Type: application/json' \
+    -d "{\"email\":\"$DOP_ADMIN_EMAIL\",\"password\":\"$DOP_ADMIN_PASSWORD\"}" \
+    | python3 -c 'import sys,json; print(json.load(sys.stdin).get("accessToken",""))' 2>/dev/null)
+  trouve=0
+  for _ in $(seq 1 30); do
+    n=$(curl -s "$BASE/audit/events?actor=$EMAIL" -H "Authorization: Bearer $ADMIN_TOKEN" \
+      | python3 -c 'import sys,json; print(sum(1 for e in json.load(sys.stdin) if e.get("action")=="CONSULTATION" and e.get("sourceIp")))' 2>/dev/null)
+    if [ "${n:-0}" -ge 1 ]; then trouve=1; break; fi
+    sleep 1
+  done
+  [ "$trouve" = 1 ] && ok "journal d'audit : consultation de /declarations tracee avec l'IP (via RabbitMQ)" \
+    || ko "journal d'audit : aucune consultation tracee pour le compte de test apres 30 s"
+else
+  echo "INFO - DOP_ADMIN_EMAIL / DOP_ADMIN_PASSWORD absents : verification du journal d'audit ignoree"
+fi
+
 # 4. Seule la gateway est exposee : les services internes ne repondent pas depuis l'hote
 for port in 8081 8082 8083; do
   c=$(code -m 2 "http://localhost:$port/actuator/health" || true)

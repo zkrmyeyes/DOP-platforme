@@ -28,3 +28,6 @@ dop:
   legal:
     age-majorite: 18              # S18 : un enfant déclaré doit être mineur
     delai-cessation-mois: 2       # S66 : dépôt dans les 2 mois suivant la cessation des fonctions
+  # ===== AJOUTÉ (DODP-81) ===== S67/S39 : chaque accès aux déclarations est journalisé (qui, quoi, quand, IP)
+  journal:
+    chemins: /declarations/**

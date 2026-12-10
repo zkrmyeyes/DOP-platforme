@@ -25,6 +25,7 @@ Le dépôt ne contient que des **noms** de variables (`.env.example`, `applicati
 | `JWT_SECRET` | Signature des JWT | `.env` local / env prod | |
 | `MFA_ENCRYPTION_KEY` | Chiffrement AES-256-GCM des secrets TOTP (auth-service) | `.env` local / env prod | |
 | `DECLARATION_ENCRYPTION_KEY` | Chiffrement AES-256-GCM des données sensibles des déclarations (S53) | `.env` local / env prod | Zakaria |
+| `RABBITMQ_USER` / `RABBITMQ_PASSWORD` | Compte du broker RabbitMQ, utilisé par les services pour le journal d'audit et les événements (S62) | `.env` local / env prod ; aléatoire en CI | |
 
 ## 3. Comment les utiliser dans le code
 

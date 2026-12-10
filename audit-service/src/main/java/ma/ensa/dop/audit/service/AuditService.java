@@ -38,15 +38,27 @@ public class AuditService {
 
     /** Ajoute une entrée à la fin du journal. L'acteur vient du JWT, jamais du corps de la requête. */
     public AuditEvent append(String actor, String action, String resource, String details) {
+        return append(actor, action, resource, details, Contexte.AUCUN, null).orElseThrow();
+    }
+
+    /**
+     * S67 - Ajout avec contexte (rôle, IP, résultat, service). "occurredAt" : moment de l'accès tel que
+     * transmis par le service émetteur ; null = maintenant. Renvoie vide si le message a déjà été journalisé.
+     */
+    public Optional<AuditEvent> append(String actor, String action, String resource, String details,
+                                       Contexte contexte, Instant occurredAt) {
         appendLock.lock();
         try {
             return transaction.execute(status -> {
+                if (contexte.sourceEventId() != null && repository.existsBySourceEventId(contexte.sourceEventId()))
+                    return Optional.<AuditEvent>empty();
                 Optional<AuditEvent> last = repository.findTopByOrderBySeqNoDesc();
                 long seqNo = last.map(e -> e.getSeqNo() + 1).orElse(1L);
                 String previousHash = last.map(AuditEvent::getHash).orElse(GENESIS);
-                Instant at = clock.instant().truncatedTo(ChronoUnit.MILLIS);   // précision stable en base
-                String hash = AuditHasher.hash(seqNo, at, actor, action, resource, details, previousHash);
-                return repository.save(new AuditEvent(seqNo, at, actor, action, resource, details, previousHash, hash));
+                Instant at = (occurredAt != null ? occurredAt : clock.instant()).truncatedTo(ChronoUnit.MILLIS);
+                String hash = AuditHasher.hash(seqNo, at, actor, action, resource, details, previousHash, contexte);
+                return Optional.of(repository.save(
+                    new AuditEvent(seqNo, at, actor, action, resource, details, previousHash, hash, contexte)));
             });
         } finally {
             appendLock.unlock();
@@ -87,7 +99,7 @@ public class AuditService {
                         "Chaînage rompu : l'empreinte précédente ne correspond pas.", previousHash);
             }
             String expectedHash = AuditHasher.hash(e.getSeqNo(), e.getOccurredAt(), e.getActor(),
-                    e.getAction(), e.getResource(), e.getDetails(), e.getPreviousHash());
+                    e.getAction(), e.getResource(), e.getDetails(), e.getPreviousHash(), e.contexte());
             if (!expectedHash.equals(e.getHash())) {
                 return VerificationResult.broken(checked, e.getSeqNo(),
                         "Contenu modifié : l'empreinte recalculée diffère de l'empreinte enregistrée.", previousHash);
