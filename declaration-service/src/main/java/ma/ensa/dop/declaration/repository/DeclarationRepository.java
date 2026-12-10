@@ -19,6 +19,9 @@ public interface DeclarationRepository extends JpaRepository<Declaration, Long> 
     Optional<Declaration> findFirstByDeclarantEmailAndTypeAndStatut(
         String declarantEmail, TypeDeclaration type, StatutDeclaration statut);
 
+    /** S66 : dernière déclaration déposée par l'agent (source du pré-remplissage d'un renouvellement). */
+    Optional<Declaration> findFirstByDeclarantEmailAndStatutOrderBySoumiseLeDesc(String declarantEmail, StatutDeclaration statut);
+
     /** S20 : une déclaration initiale a-t-elle déjà été déposée par cet agent ? */
     boolean existsByDeclarantEmailAndTypeAndStatut(String declarantEmail, TypeDeclaration type, StatutDeclaration statut);
 }

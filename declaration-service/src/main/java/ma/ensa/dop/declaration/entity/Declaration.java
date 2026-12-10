@@ -4,6 +4,8 @@ import jakarta.persistence.*;
 import ma.ensa.dop.declaration.crypto.TexteChiffreConverter;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 
 /**
  * Une déclaration de patrimoine d'un agent. S14 : on crée un BROUILLON que l'agent complète progressivement.
@@ -12,6 +14,8 @@ import java.time.Instant;
 @Entity
 @Table(name = "declarations")
 public class Declaration {
+    private static final ZoneId FUSEAU = ZoneId.of("Africa/Casablanca");
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -47,6 +51,18 @@ public class Declaration {
     @Column(name = "numero_depot", unique = true, length = 30)
     private String numeroDepot;                 // S19 : numéro unique de dépôt (repris sur le récépissé, S24)
 
+    @Column(name = "date_cessation")
+    private LocalDate dateCessation;            // S66 : fin de fonctions (déclaration de cessation uniquement)
+
+    @Column(name = "echeance_depot")
+    private LocalDate echeanceDepot;            // S66 : date de cessation + 2 mois (loi 54-06), calculée
+
+    @Column(name = "hors_delai")
+    private Boolean horsDelai;                  // S66 : déposée après l'échéance ? (fixé au dépôt)
+
+    @Column(name = "pre_remplie_depuis")
+    private Long preRemplieDepuis;              // S66 : déclaration soumise reprise par ce renouvellement
+
     protected Declaration() {}                  // exigé par JPA
 
     public Declaration(String declarantEmail, TypeDeclaration type, Instant maintenant) {
@@ -73,9 +89,22 @@ public class Declaration {
         this.statut = StatutDeclaration.SOUMISE;
         this.soumiseLe = maintenant;
         this.updatedAt = maintenant;
-        int annee = java.time.LocalDate.ofInstant(maintenant, java.time.ZoneId.of("Africa/Casablanca")).getYear();
-        this.numeroDepot = "DOP-%d-%06d".formatted(annee, id);
+        LocalDate jourDepot = LocalDate.ofInstant(maintenant, FUSEAU);
+        this.numeroDepot = "DOP-%d-%06d".formatted(jourDepot.getYear(), id);
+        // S66 : contrôle de l'échéance (cessation) ; le dépôt tardif reste accepté mais il est signalé.
+        this.horsDelai = echeanceDepot != null && jourDepot.isAfter(echeanceDepot);
     }
+
+    /** S66 - Déclaration de cessation : date de fin de fonctions et échéance de dépôt calculée. */
+    public void definirCessation(LocalDate dateCessation, LocalDate echeanceDepot, Instant maintenant) {
+        if (type != TypeDeclaration.CESSATION) throw new IllegalStateException("Réservé à une déclaration de cessation");
+        this.dateCessation = dateCessation;
+        this.echeanceDepot = echeanceDepot;
+        this.updatedAt = maintenant;
+    }
+
+    /** S66 - Ce renouvellement reprend le contenu de la déclaration soumise indiquée. */
+    public void marquerPreRemplieDepuis(Long declarationSource) { this.preRemplieDepuis = declarationSource; }
 
     public boolean estBrouillon() { return statut == StatutDeclaration.BROUILLON; }
 
@@ -90,4 +119,8 @@ public class Declaration {
     public Long getVersion() { return version; }
     public Instant getSoumiseLe() { return soumiseLe; }
     public String getNumeroDepot() { return numeroDepot; }
+    public LocalDate getDateCessation() { return dateCessation; }
+    public LocalDate getEcheanceDepot() { return echeanceDepot; }
+    public Boolean getHorsDelai() { return horsDelai; }
+    public Long getPreRemplieDepuis() { return preRemplieDepuis; }
 }

@@ -1,5 +1,6 @@
 package ma.ensa.dop.declaration.service;
 
+import ma.ensa.dop.declaration.dto.CreateDeclarationRequest;
 import ma.ensa.dop.declaration.dto.DeclarationResponse;
 import ma.ensa.dop.declaration.dto.HistoriqueEntree;
 import ma.ensa.dop.declaration.dto.UpdateBrouillonRequest;
@@ -7,36 +8,57 @@ import ma.ensa.dop.declaration.entity.Declaration;
 import ma.ensa.dop.declaration.entity.StatutDeclaration;
 import ma.ensa.dop.declaration.entity.TypeDeclaration;
 import ma.ensa.dop.declaration.exception.BrouillonDejaExistantException;
+import ma.ensa.dop.declaration.exception.ChampInvalideException;
 import ma.ensa.dop.declaration.exception.ConflitVersionException;
 import ma.ensa.dop.declaration.exception.DeclarationNotFoundException;
 import ma.ensa.dop.declaration.exception.DeclarationVerrouilleeException;
 import ma.ensa.dop.declaration.repository.DeclarationRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 
-/** S14 - Création, sauvegarde automatique et reprise des brouillons. */
+/**
+ * S14 - Création, sauvegarde automatique et reprise des brouillons.
+ * S66 - Renouvellement pré-rempli et échéance de la déclaration de cessation.
+ */
 @Service
 public class DeclarationService {
     private final DeclarationRepository declarations;
+    private final PreRemplissageService preRemplissage;
     private final Clock clock;
+    private final int delaiCessationMois;
 
-    public DeclarationService(DeclarationRepository declarations, Clock clock) {
-        this.declarations = declarations; this.clock = clock;
+    public DeclarationService(DeclarationRepository declarations, PreRemplissageService preRemplissage, Clock clock,
+                              @Value("${dop.legal.delai-cessation-mois:2}") int delaiCessationMois) {
+        this.declarations = declarations; this.preRemplissage = preRemplissage; this.clock = clock;
+        this.delaiCessationMois = delaiCessationMois;
     }
 
-    /** Crée un brouillon du type choisi (initiale, renouvellement ou cessation). */
+    /**
+     * Crée un brouillon du type choisi (initiale, renouvellement ou cessation).
+     * S66 : un renouvellement reprend le contenu de la dernière déclaration soumise ;
+     * une cessation peut recevoir dès maintenant sa date de fin de fonctions (échéance calculée).
+     */
     @Transactional
-    public DeclarationResponse creer(String email, TypeDeclaration type) {
+    public DeclarationResponse creer(String email, CreateDeclarationRequest req) {
         String proprietaire = normaliser(email);
+        TypeDeclaration type = req.type();
+        verifierDateCessation(type, req.dateCessation());
         declarations.findFirstByDeclarantEmailAndTypeAndStatut(proprietaire, type, StatutDeclaration.BROUILLON)
             .ifPresent(existant -> { throw new BrouillonDejaExistantException(existant.getId()); });
         Declaration d = declarations.save(new Declaration(proprietaire, type, clock.instant()));
-        return DeclarationResponse.from(d);
+        if (req.dateCessation() != null) appliquerCessation(d, req.dateCessation());
+        if (type == TypeDeclaration.RENOUVELLEMENT) {
+            declarations.findFirstByDeclarantEmailAndStatutOrderBySoumiseLeDesc(proprietaire, StatutDeclaration.SOUMISE)
+                .ifPresent(source -> preRemplissage.reprendre(source, d));
+        }
+        return DeclarationResponse.from(declarations.saveAndFlush(d));
     }
 
     /** Reprise : liste de MES déclarations, la plus récente en premier. */
@@ -72,8 +94,24 @@ public class DeclarationService {
         Declaration d = trouver(email, id);
         if (!d.estBrouillon()) throw new DeclarationVerrouilleeException();
         if (req.version() != null && !req.version().equals(d.getVersion())) throw new ConflitVersionException();
+        verifierDateCessation(d.getType(), req.dateCessation());
         d.sauvegarder(req.anneeReference(), req.observations(), clock.instant());
+        if (req.dateCessation() != null) appliquerCessation(d, req.dateCessation());
         return DeclarationResponse.from(declarations.saveAndFlush(d));   // flush : la nouvelle version est renvoyée
+    }
+
+    /** S66 - Contrôles de la date de cessation : réservée à la cessation, ni future. */
+    private void verifierDateCessation(TypeDeclaration type, LocalDate dateCessation) {
+        if (dateCessation == null) return;
+        if (type != TypeDeclaration.CESSATION)
+            throw new ChampInvalideException("dateCessation", "réservée à une déclaration de cessation");
+        if (dateCessation.isAfter(LocalDate.now(clock)))
+            throw new ChampInvalideException("dateCessation", "la date de cessation ne peut pas être dans le futur");
+    }
+
+    /** S66 - Échéance légale de la déclaration de cessation : date de fin de fonctions + 2 mois (loi 54-06). */
+    private void appliquerCessation(Declaration d, LocalDate dateCessation) {
+        d.definirCessation(dateCessation, dateCessation.plusMonths(delaiCessationMois), clock.instant());
     }
 
     private Declaration trouver(String email, Long id) {
