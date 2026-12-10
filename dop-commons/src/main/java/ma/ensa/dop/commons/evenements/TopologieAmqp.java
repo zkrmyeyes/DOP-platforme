@@ -35,6 +35,9 @@ public final class TopologieAmqp {
     /** S27/S71 - workflow-service : observation émise, le délai de réponse court (notification du déclarant). */
     public static final String CLE_OBSERVATION_EMISE = "dossier.observation.emise";
 
+    /** S29/S71 - workflow-service : mise en demeure (aucune réponse à l'échéance), le délai de régularisation court. */
+    public static final String CLE_MISE_EN_DEMEURE = "dossier.mise-en-demeure";
+
     private TopologieAmqp() { }
 
     /** Clé de routage d'une entrée de journal émise par un service. */

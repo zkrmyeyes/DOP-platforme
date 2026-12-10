@@ -33,6 +33,8 @@ messages refusés ──▶ échange "dop.evenements.dlx" ──▶ files "<file
 | `declaration.soumise` | declaration-service, au dépôt (S19) | `dop.document.recepisses` (`.dlq`) | document-service : récépissé signé (S24) |
 | `declaration.soumise` | declaration-service, au dépôt (S19) | `dop.workflow.dossiers` (`.dlq`) | workflow-service : dossier de suivi affecté au ressort (S25) |
 | `declaration.soumise` | declaration-service, au dépôt (S19) | `dop.assujettis.depots` (`.dlq`) | assujettis-service : indicateur de conformité de l'autorité de tutelle (S47) ; seules les références du dépôt sont gardées |
+| `dossier.observation.emise` | workflow-service, à l'observation (S27) | file de notification à venir (S71) | notification du déclarant |
+| `dossier.mise-en-demeure` | workflow-service, contrôle quotidien des délais (S29) | file de notification à venir (S71) | notification du déclarant |
 - Le broker n'est joignable que sur le réseau interne `dop-net` : aucun port n'est publié. Ses identifiants viennent de `.env` (`RABBITMQ_USER`, `RABBITMQ_PASSWORD`), et la CI en tire de nouveaux au hasard à chaque exécution.
 
 ## Envoi fiable : table d'envoi (outbox) et relais
@@ -91,6 +93,24 @@ Les consommateurs lisent les annonces avec `LecteurAnnonces` (dop-commons) : JSO
 ```
 
 Propriétés AMQP : `messageId` (UUID, dédoublonnage), `appId` (service émetteur), `content_type=application/json`, livraison persistante.
+
+Une action menée par le service lui-même, sans requête HTTP, est journalisée avec `MessageAudit.systeme(...)` : acteur `systeme`, sans rôle ni IP, résultat `SUCCES`. Exemple, la mise en demeure automatique (S29) :
+
+```json
+{"service":"workflow-service","actor":"systeme","actorRole":null,"action":"MISE_EN_DEMEURE",
+ "resource":"/dossiers/7","outcome":"SUCCES","sourceIp":null,
+ "occurredAt":"2027-02-09T01:00:00Z","details":"observation=3"}
+```
+
+## Contrat JSON d'une mise en demeure (clé `dossier.mise-en-demeure`)
+
+```json
+{"dossierId": 7, "declarationId": 43, "numeroDepot": "DOP-2026-000043", "declarantEmail": "sara@test.ma",
+ "observationId": 3, "echeanceObservation": "2027-02-08", "miseEnDemeureLe": "2027-02-09T01:00:00Z",
+ "echeanceRegularisation": "2027-04-10"}
+```
+
+Écrit dans la table d'envoi dans la transaction de la mise en demeure. Comme `dossier.observation.emise`, il ne contient ni le texte de l'observation ni l'identité du magistrat : le déclarant les lit dans son espace.
 
 ## Ajouter le journal à un autre service
 
