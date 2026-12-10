@@ -55,7 +55,11 @@ public class BeneficiaireService {
 
     @Transactional(readOnly = true)
     public List<BeneficiaireResponse> lister(String email, Long declarationId) {
-        Declaration d = declarationDeLAgent(email, declarationId);
+        return section(declarationDeLAgent(email, declarationId));
+    }
+
+    /** Section "conjoint et enfants" d'une déclaration dont l'accès a déjà été contrôlé (déclarant ou magistrat, S26). */
+    List<BeneficiaireResponse> section(Declaration d) {
         return beneficiaires.findByDeclarationIdOrderByIdAsc(d.getId()).stream().map(BeneficiaireResponse::from).toList();
     }
 

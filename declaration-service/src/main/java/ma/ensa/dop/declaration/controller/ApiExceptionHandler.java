@@ -13,6 +13,7 @@ import ma.ensa.dop.declaration.exception.DeclarationNotFoundException;
 import ma.ensa.dop.declaration.exception.DeclarationVerrouilleeException;
 import ma.ensa.dop.declaration.exception.DepotNonAutoriseException;
 import ma.ensa.dop.declaration.exception.ServiceIndisponibleException;
+import ma.ensa.dop.declaration.exception.RessortManquantException;
 import ma.ensa.dop.declaration.exception.LimiteBiensAtteinteException;
 import ma.ensa.dop.declaration.exception.LimiteBiensMobiliersAtteinteException;
 import ma.ensa.dop.declaration.exception.LimiteRevenusAtteinteException;
@@ -114,6 +115,12 @@ public class ApiExceptionHandler {
     @ExceptionHandler(DepotNonAutoriseException.class)
     ResponseEntity<Map<String, String>> depotNonAutorise(DepotNonAutoriseException e) {
         return ResponseEntity.status(e.getStatut()).body(Map.of("error", e.getMessage()));
+    }
+
+    /** S26 - Magistrat sans ressort affecté : aucune déclaration ne lui est accessible. */
+    @ExceptionHandler(RessortManquantException.class)
+    ResponseEntity<Map<String, String>> sansRessort(RessortManquantException e) {
+        return ResponseEntity.status(403).body(Map.of("error", e.getMessage()));
     }
 
     @ExceptionHandler(ServiceIndisponibleException.class)
