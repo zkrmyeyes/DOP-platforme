@@ -1,8 +1,11 @@
 name: DOP Platform - CI
 
 on:
+  # Branches de travail : la CI tourne via leur pull request (même commit). Pas de second lancement au push,
+  # qui doublait les téléchargements Maven Central (HTTP 429) et la file d'attente des runners. Le scan de
+  # secrets (gitleaks) reste lancé à chaque push, sur toutes les branches.
   push:
-    branches: [main, develop, 'feature/**', 'fix/**']
+    branches: [main, develop]
   pull_request:
     branches: [main, develop]
 
