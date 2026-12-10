@@ -76,6 +76,43 @@ export interface AssujettiResponse {
   importedBy: string
   categorieModifieeLe: string | null
   categorieModifieePar: string | null
+  // S47 : situation au regard de l'obligation de déclaration
+  conformite: Conformite
+  libelleConformite: string
+  dernierDepotLe: string | null
+  dernierNumeroDepot: string | null
+}
+
+export type Conformite = 'DEPOSEE' | 'EN_ATTENTE' | 'EN_RETARD'
+
+// ----- GET /assujettis/conformite (S47) -----
+export interface ConformiteResponse {
+  total: number
+  deposees: number
+  enAttente: number
+  enRetard: number
+  tauxDepot: number // pourcentage arrondi
+}
+
+// ----- Import CSV et historique des listes (S11, S70) -----
+export interface ImportResultResponse {
+  importId: number
+  source: string
+  importedAt: string
+  importedBy: string
+  totalLignes: number
+  crees: number
+  misAJour: number
+  statut: StatutListe
+  valideeLe: string | null
+  valideePar: string | null
+}
+
+/** Corps d'un import refusé (422) : une entrée par erreur, ligne 1 = première ligne après l'en-tête. */
+export interface ErreurLigneCsv {
+  ligne: number
+  champ: string
+  message: string
 }
 
 // ----- GET /assujettis/me/verification -----
