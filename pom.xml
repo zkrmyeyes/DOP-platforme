@@ -64,6 +64,21 @@
             <artifactId>dop-commons</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <!-- S54 : outils de test partagés (matrice des accès RBAC/ABAC), sans leurs dépendances transitives :
+             chaque service fournit déjà JUnit, MockMvc et la pile JWT à ses tests. -->
+        <dependency>
+            <groupId>ma.ensa.dop</groupId>
+            <artifactId>dop-commons</artifactId>
+            <version>${project.version}</version>
+            <type>test-jar</type>
+            <scope>test</scope>
+            <exclusions>
+                <exclusion>
+                    <groupId>*</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
 
         <!-- Override Bouncy Castle : même version pour toutes les briques (signature des récépissés, S24) -->
         <dependency>

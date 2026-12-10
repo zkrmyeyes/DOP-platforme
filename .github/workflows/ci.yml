@@ -51,6 +51,31 @@ jobs:
       - name: Build all Maven modules and run tests
         run: mvn --batch-mode --no-transfer-progress clean verify
 
+      # S54 / NF-03 : matrice des accès observée (rôle x point d'entrée, codes HTTP) écrite par les MatriceAccesTests
+      - name: Matrice des accès RBAC/ABAC dans le résumé
+        if: always()
+        run: |
+          shopt -s nullglob
+          rapports=(*/target/rbac-abac/*.md)
+          {
+            echo "## Matrice des accès RBAC/ABAC (S54 / NF-03)"
+            echo
+            if [ ${#rapports[@]} -eq 0 ]; then
+              echo "Aucune matrice produite : les tests des services n'ont pas tourné."
+            else
+              cat "${rapports[@]}"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload RBAC/ABAC matrix
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: matrice-rbac-abac
+          path: '**/target/rbac-abac/*.md'
+          if-no-files-found: warn
+          retention-days: 30
+
       - name: Upload Maven test reports
         if: always()
         uses: actions/upload-artifact@v7

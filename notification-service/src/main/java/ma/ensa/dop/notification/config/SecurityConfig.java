@@ -4,6 +4,7 @@ import ma.ensa.dop.commons.securite.JetonsDop;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
@@ -14,6 +15,7 @@ import org.springframework.security.web.SecurityFilterChain;
  * jeton intermédiaire refusé). Chaque utilisateur connecté ne lit que ses propres notifications (claim "sub").
  */
 @Configuration
+@EnableMethodSecurity   // S54 : règles @PreAuthorize explicites sur les contrôleurs
 public class SecurityConfig {
 
     @Bean

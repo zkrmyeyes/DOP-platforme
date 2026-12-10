@@ -65,6 +65,13 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-mail</artifactId>
         </dependency>
+        <!-- S54 : matrice des accès RBAC/ABAC (outils de test de dop-commons) -->
+        <dependency>
+            <groupId>ma.ensa.dop</groupId>
+            <artifactId>dop-commons</artifactId>
+            <type>test-jar</type>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>

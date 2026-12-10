@@ -6,6 +6,7 @@ import ma.ensa.dop.document.exception.DeclarationVerrouilleeException;
 import ma.ensa.dop.document.exception.FichierAltereException;
 import ma.ensa.dop.document.exception.FichierRefuseException;
 import ma.ensa.dop.document.exception.PieceIntrouvableException;
+import ma.ensa.dop.document.exception.RessortManquantException;
 import ma.ensa.dop.document.exception.ServiceIndisponibleException;
 import ma.ensa.dop.document.service.PieceService;
 import org.slf4j.Logger;
@@ -64,6 +65,10 @@ public class ApiExceptionHandler {
         log.error("ALERTE INTÉGRITÉ : document chiffré illisible (altération ou mauvaise clé)", e);
         return erreur(HttpStatus.INTERNAL_SERVER_ERROR, e.getMessage());
     }
+
+    /** S54 - Magistrat sans ressort affecté : aucune pièce en examen ne lui est accessible. */
+    @ExceptionHandler(RessortManquantException.class)
+    ResponseEntity<Map<String, Object>> sansRessort(RessortManquantException e) { return erreur(HttpStatus.FORBIDDEN, e.getMessage()); }
 
     @ExceptionHandler(ServiceIndisponibleException.class)
     ResponseEntity<Map<String, Object>> indisponible(ServiceIndisponibleException e) {

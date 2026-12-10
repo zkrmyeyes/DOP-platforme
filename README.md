@@ -76,4 +76,4 @@ docker build -t dop/auth-service auth-service
 
 ## Documents
 
-Voir `docs/` et le cahier des charges du projet, notamment `docs/workflow.md` (cycle de contrôle), `docs/parametres-legaux.md` (délais légaux modifiables), `docs/evenements.md` (RabbitMQ, journal d'audit) et `docs/securite.md`.
+Voir `docs/` et le cahier des charges du projet, notamment `docs/workflow.md` (cycle de contrôle), `docs/parametres-legaux.md` (délais légaux modifiables), `docs/evenements.md` (RabbitMQ, journal d'audit), `docs/securite.md` et `docs/rbac-abac.md` (matrice des accès et ses tests, S54).
