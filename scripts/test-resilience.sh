@@ -191,7 +191,11 @@ tous_inscrits() { [ "$(inscrits)" = "$NB_SERVICES" ]; }
 # Jeton neuf (15 min) : les scenarios precedents ont pu durer plusieurs minutes.
 TOKEN=$(curl -s -X POST "$BASE/auth/login" -H 'Content-Type: application/json' \
   -d "{\"email\":\"$EMAIL\",\"password\":\"$PASS\"}" | python3 -c 'import sys,json; print(json.load(sys.stdin).get("accessToken",""))' 2>/dev/null)
-tous_inscrits && ok "annuaire : les $NB_SERVICES services sont inscrits avant la panne" || ko "annuaire avant la panne : $(inscrits)/$NB_SERVICES services inscrits"
+# La gateway vient de redemarrer (scenario 6) : sa reinscription dans l'annuaire peut suivre de quelques secondes sa
+# premiere reponse (10/11 observe une fois en CI). On attend donc les 11 inscriptions, au plus DELAI_MAX, avant la panne.
+t=$(attendre "$DELAI_MAX" tous_inscrits)
+tous_inscrits && ok "annuaire : les $NB_SERVICES services sont inscrits avant la panne (attente : ${t} s)" \
+  || ko "annuaire avant la panne : $(inscrits)/$NB_SERVICES services inscrits apres ${t} s"
 docker stop dop-discovery dop-config >/dev/null
 sleep 15   # plus d'un renouvellement de bail (10 s) et deux lectures de l'annuaire par la gateway (5 s)
 n200=0
