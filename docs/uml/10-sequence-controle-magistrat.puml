@@ -1,0 +1,89 @@
+@startuml
+' S75 (DODP-89) - Séquence : contrôle d'une déclaration par un magistrat du ressort, de la connexion (S64) à la
+' clôture ou à la transmission au parquet (S26 à S30, S72), avec le rapprochement et le score de risque (S33 à S36).
+' Chemins vus par l'interface (gateway : /workflow, /document) ; règles d'accès : docs/rbac-abac.md.
+skinparam shadowing false
+skinparam sequenceMessageAlign left
+skinparam responseMessageBelowArrow true
+skinparam sequence {
+  ParticipantBackgroundColor #F4F7FB
+  ParticipantBorderColor #2F4F6F
+  LifeLineBorderColor #8796A8
+  ArrowColor #2F4F6F
+  BoxBorderColor #8796A8
+}
+title Contrôle d'une déclaration par le magistrat du ressort
+autonumber
+
+actor "Magistrat\n(CRC_RABAT)" as MAGISTRAT
+participant "Interface web" as UI
+box "Réseau interne dop-net (via api-gateway, HTTPS)" #FAFBFD
+  participant "auth-service" as AUTH
+  participant "workflow-service" as WF
+  participant "declaration-service" as DECL
+  participant "document-service" as DOC
+  queue "RabbitMQ" as MQ
+  participant "notification-service" as NOTIF
+end box
+actor "Déclarant" as DECLARANT
+
+== Connexion avec double authentification (S64) ==
+MAGISTRAT -> UI : e-mail et mot de passe
+UI -> AUTH : POST /auth/login
+AUTH --> UI : mfaRequired, jeton intermédiaire\n(n'ouvre aucun service)
+MAGISTRAT -> UI : code TOTP à 6 chiffres
+UI -> AUTH : POST /auth/mfa/verify
+AUTH --> UI : JWT 15 min : rôle MAGISTRAT,\nressort CRC_RABAT (gardé en mémoire)
+note right of AUTH
+  Première connexion : activation de la
+  double authentification obligatoire.
+end note
+
+== Dossiers du ressort, triés par risque (S35) ==
+UI -> WF : GET /workflow/dossiers?tri=risque
+WF -> WF : rôle MAGISTRAT, ressort lu dans le JWT\n(403 expliqué sans ressort)
+WF --> UI : dossiers du ressort, score décroissant\n(scoreRisque, niveauRisque, écarts à examiner)
+MAGISTRAT -> UI : ouvre le dossier le plus risqué
+UI -> WF : GET /workflow/dossiers/{id}
+WF --> UI : détail, observations\n(404 pour un autre ressort)
+
+== Examen (S26, S33, S36) ==
+UI -> WF : POST /workflow/dossiers/{id}/examen
+WF --> UI : statut EN_EXAMEN, étape d'historique,\naccès tracé au journal d'audit
+UI -> DECL : GET /declarations/examen/{declarationId}
+DECL --> UI : contenu déchiffré (404 si la déclaration\nn'est pas de son ressort)
+UI -> DOC : GET /document/examen/declarations/{declarationId}/pieces
+DOC --> UI : pièces justificatives (déchiffrées au téléchargement)
+UI -> WF : GET /workflow/dossiers/{id}/rapprochement
+WF --> UI : écarts et décisions, score de risque\net facteurs principaux (déchiffrés)
+loop chaque écart à examiner
+  MAGISTRAT -> UI : faux positif ou confirmé, avec un motif
+  UI -> WF : POST /workflow/dossiers/{id}/ecarts/{ecartId}/decision
+  WF --> UI : écart qualifié, étape d'historique,\naudit DECISION_ECART
+end
+
+== Suite du contrôle (S27 à S30, S72) ==
+alt déclaration conforme
+  UI -> WF : POST /workflow/dossiers/{id}/cloture {motif}
+  WF --> UI : CLOTURE (définitif)
+else explications demandées
+  UI -> WF : POST /workflow/dossiers/{id}/observations {texte}
+  WF --> UI : OBSERVATION_EMISE, échéance de réponse\n(60 jours par défaut)
+  WF -> MQ : « dossier.observation.emise »\n(références et dates seulement)
+  MQ -> NOTIF : file dop.notification.observations
+  NOTIF -> DECLARANT : notification et courriel
+  alt réponse avant l'échéance
+    DECLARANT -> WF : POST /workflow/mes-dossiers/{id}/observations/{observationId}/reponse
+    WF -> WF : REPONSE_RECUE ; le magistrat clôture\nou émet une nouvelle observation
+  else aucune réponse à l'échéance
+    WF -> WF : contrôle des délais (chaque jour à 2 h) :\nMISE_EN_DEMEURE, délai de régularisation
+    WF -> MQ : « dossier.mise-en-demeure »
+    MQ -> NOTIF : file dop.notification.mises-en-demeure
+    NOTIF -> DECLARANT : notification et courriel
+    opt délai de régularisation écoulé sans réponse
+      UI -> WF : POST /workflow/dossiers/{id}/transmission-parquet {motif}
+      WF --> UI : TRANSMIS_PARQUET (définitif), audit
+    end
+  end
+end
+@enduml

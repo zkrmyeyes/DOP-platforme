@@ -17,6 +17,7 @@ Pipeline aligné sur le schéma OWASP DevSecOps : chaque étape est un workflow 
 | - | Test d'intégration | `dast.yml` (`scripts/smoke-test.sh`, en HTTPS) | curl | routage, JWT, 401, 429, rapprochement et score de risque du dépôt de test, tri des dossiers par risque, chemins `/interne` fermés | S4, S31, S34, S35 |
 | - | Données synthétiques | `ci.yml` (job scripts) + `dast.yml` (`scripts/donnees-synthetiques.py --temoins`, en HTTPS) | unittest, chargement par l'API puis relance | test en échec, erreur d'API, doublon à la relance, nombre d'écarts d'un témoin du rapprochement, score de risque absent ou mal ordonné, lettre morte | S63, S31, S34 |
 | - | Modèle de score de risque | `ci.yml` (job « Test scoring-service ») | pytest (verrou `scoring-service/requirements-dev.txt` avec empreintes SHA-256, roues binaires seulement) | test en échec : AUC sous 0,8, indicateur qui ne relève pas le risque, ordre des témoins, compte de service, champ nominatif accepté | S34, S36 |
+| - | Dossier de conception UML | `ci.yml` (job scripts, `scripts/tests/test_uml.py`) | `scripts/uml.py verifier` | image SVG absente ou générée depuis un autre source ; acteur, classe, attribut, méthode, valeur d'énumération ou appel HTTP d'un diagramme absent du code | S75 |
 | - | Qualité du front | `frontend.yml` | ESLint (TypeScript, hooks React, accessibilité JSX), Vitest + Testing Library, `tsc`, `npm audit` | erreur ou avertissement ESLint, test en échec, erreur de types, vulnérabilité HIGH/CRITICAL | S84 |
 
 ## Déclenchement

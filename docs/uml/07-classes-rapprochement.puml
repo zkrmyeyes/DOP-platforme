@@ -1,0 +1,219 @@
+@startuml
+' S75 (DODP-89) - Classes de reconciliation-service (rapprochement de chaque dépôt avec les administrations, S31) et
+' de scoring-service (score de risque et facteurs, S34 à S36). reconciliation-service ne garde rien : pas de base.
+' Vérifié par scripts/tests/test_uml.py (classes Java et Python, attributs, méthodes).
+!pragma layout smetana
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam class {
+  BackgroundColor #F8FAFC
+  BorderColor #2F4F6F
+  ArrowColor #2F4F6F
+}
+hide empty members
+title Classes du rapprochement et du score de risque
+
+package "reconciliation-service" {
+  class ConsommateurDepots <<RabbitListener>> {
+    + recevoir(message)
+  }
+
+  record DepotDeclaration {
+    declarationId : Long
+    numeroDepot : String
+    declarantEmail : String
+    ressort : String
+  }
+
+  class RapprochementService <<Service>> {
+    + rapprocher(depot) : ResultatRapprochement
+  }
+
+  class ServicesInternes {
+    + identite(email) : IdentiteAgent
+    + contenu(declarationId) : ContenuDeclaration
+    + score(indicateurs) : Risque
+    + deposer(resultat)
+  }
+
+  record IdentiteAgent {
+    cin : String
+    nom : String
+    prenom : String
+  }
+
+  record ContenuDeclaration {
+    declarationId : Long
+    numeroDepot : String
+    ressort : String
+    anneeReference : Integer
+    biensImmobiliers : List<BienImmobilier>
+    biensMobiliers : List<BienMobilier>
+    revenus : List<Revenu>
+    horsDelai : Boolean
+    precedente : Precedente
+  }
+
+  abstract class ConnecteurSimule<T> {
+    + {abstract} source() : Administration
+    # fichesDe(agent, cin, nom, prenom) : List<Fiche<T>>
+  }
+
+  class ConnecteurAncfcc {
+    + titres(agent) : List<Fiche<TitreFoncier>>
+  }
+
+  class ConnecteurNarsa {
+    + vehicules(agent) : List<Fiche<Vehicule>>
+  }
+
+  class ConnecteurDgi {
+    + revenus(cin, annee) : Optional<RevenusFiscaux>
+  }
+
+  record Fiche<T> {
+    contenu : T
+    correspondance : Correspondance
+  }
+
+  record TitreFoncier {
+    numero : String
+    cin : String
+    commune : String
+    superficie : BigDecimal
+    acquisLe : LocalDate
+  }
+
+  record Vehicule {
+    immatriculation : String
+    cin : String
+    marque : String
+    modele : String
+    immatriculeLe : LocalDate
+  }
+
+  record RevenusFiscaux {
+    cin : String
+    annee : int
+    revenusImposables : BigDecimal
+  }
+
+  class Comparateur {
+    + biensImmobiliers(titres, declaration) : List<Ecart>
+    + vehicules(vehicules, declaration) : List<Ecart>
+    + revenus(connus, declaration) : List<Ecart>
+  }
+
+  record Ecart {
+    source : Administration
+    type : TypeEcart
+    correspondance : Correspondance
+    reference : String
+    detail : String
+  }
+
+  record Indicateurs {
+    ecartsImmobiliers : int
+    ecartsVehicules : int
+    ecartsRevenus : int
+    ecartsParNom : int
+    patrimoineSurRevenus : BigDecimal
+    progressionPatrimoine : BigDecimal
+    depotHorsDelai : boolean
+    + {static} calculer(declaration, ecarts) : Indicateurs
+  }
+
+  record Risque {
+    score : Integer
+    niveau : String
+    facteurs : List<Facteur>
+    modele : String
+  }
+
+  record ResultatRapprochement {
+    declarationId : Long
+    numeroDepot : String
+    ressort : String
+    sources : List<Administration>
+    ecarts : List<Ecart>
+    risque : Risque
+  }
+
+  enum Administration {
+    DGI
+    ANCFCC
+    NARSA
+  }
+
+  enum Correspondance {
+    CIN
+    NOM
+  }
+}
+
+package "scoring-service (Python)" {
+  class main <<module FastAPI>> {
+    + creer_app(mot_de_passe, modele)
+    + score(indicateurs) : EvaluationReponse
+    + description_du_modele() : dict
+    + health()
+  }
+
+  class ModeleRisque {
+    + pipeline : Pipeline
+    + auc : float
+    + poids() : dict
+    + evaluer(valeurs) : Evaluation
+  }
+
+  class Indicateur <<dataclass>> {
+    nom : str
+    code : str
+    minimum : float
+    maximum : float
+  }
+
+  class Evaluation <<dataclass>> {
+    score : int
+    niveau : str
+    facteurs : tuple
+  }
+
+  class Facteur <<dataclass>> {
+    code : str
+    valeur : float
+    contribution : float
+    part : int
+  }
+}
+
+ConsommateurDepots ..> DepotDeclaration : annonce\n« declaration.soumise »
+ConsommateurDepots --> RapprochementService
+RapprochementService --> ServicesInternes
+RapprochementService --> ConnecteurAncfcc
+RapprochementService --> ConnecteurNarsa
+RapprochementService --> ConnecteurDgi
+RapprochementService --> Comparateur
+RapprochementService ..> Indicateurs : calculer
+RapprochementService ..> ResultatRapprochement : crée
+ServicesInternes ..> IdentiteAgent : assujettis-service
+ServicesInternes ..> ContenuDeclaration : declaration-service
+ConnecteurSimule <|-- ConnecteurAncfcc
+ConnecteurSimule <|-- ConnecteurNarsa
+ConnecteurSimule <|-- ConnecteurDgi
+ConnecteurAncfcc ..> TitreFoncier
+ConnecteurNarsa ..> Vehicule
+ConnecteurDgi ..> RevenusFiscaux
+ConnecteurSimule ..> Fiche
+Comparateur ..> Ecart : produit
+ResultatRapprochement *-- "0..*" Ecart
+ResultatRapprochement *-- "0..1" Risque
+Ecart --> Administration
+Ecart --> Correspondance
+ServicesInternes ..> main : POST /interne/score\n(compte de service)
+ServicesInternes ..> ResultatRapprochement : POST workflow-service\n/interne/rapprochements
+main --> ModeleRisque
+ModeleRisque ..> Indicateur : 7 indicateurs
+ModeleRisque ..> Evaluation : evaluer
+Evaluation *-- "0..3" Facteur
+@enduml

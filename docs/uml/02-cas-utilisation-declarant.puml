@@ -1,0 +1,49 @@
+@startuml
+' S75 (DODP-89) - Cas d'utilisation du déclarant (declaration-service, document-service, workflow-service) et
+' rapprochement automatique du dépôt (reconciliation-service, scoring-service).
+!pragma layout smetana
+left to right direction
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam actorStyle awesome
+skinparam usecase {
+  BackgroundColor #F4F7FB
+  BorderColor #2F4F6F
+  ArrowColor #2F4F6F
+}
+title Cas d'utilisation : déclaration du patrimoine
+
+actor "Déclarant\n(agent assujetti)" as DECLARANT
+actor "Administrations\nDGI, ANCFCC, NARSA\n(connecteurs simulés)" as ADMINISTRATIONS <<système>>
+
+rectangle "Déclaration du patrimoine" {
+  usecase "Préparer sa déclaration\n(initiale, renouvellement, cessation)" as UC_BROUILLON
+  usecase "Saisir revenus, biens\nimmobiliers et mobiliers,\nbénéficiaires" as UC_SECTIONS
+  usecase "Joindre des pièces\njustificatives" as UC_PIECES
+  usecase "Déposer sa déclaration" as UC_DEPOT
+  usecase "Vérifier son inscription\nsur une liste validée" as UC_VERIFICATION
+  usecase "Rapprocher le dépôt et\ncalculer le score de risque" as UC_RAPPROCHEMENT
+  usecase "Télécharger son récépissé" as UC_RECEPISSE
+  usecase "Consulter l'historique\nde ses déclarations" as UC_HISTORIQUE
+  usecase "Répondre à une observation\n(ou régulariser après\nune mise en demeure)" as UC_REPONSE
+}
+
+DECLARANT --> UC_BROUILLON
+DECLARANT --> UC_DEPOT
+DECLARANT --> UC_RECEPISSE
+DECLARANT --> UC_HISTORIQUE
+DECLARANT --> UC_REPONSE
+UC_BROUILLON .> UC_SECTIONS : <<include>>
+UC_PIECES .> UC_BROUILLON : <<extend>>
+UC_DEPOT .> UC_VERIFICATION : <<include>>
+UC_DEPOT .> UC_RAPPROCHEMENT : <<include>>
+UC_RAPPROCHEMENT --> ADMINISTRATIONS
+
+note right of UC_DEPOT
+  Refusé si la déclaration est incomplète,
+  si l'agent n'est pas sur une liste validée
+  par l'autorité de tutelle, ou s'il s'agit
+  d'une seconde déclaration initiale (la mise
+  à jour passe par un renouvellement).
+end note
+@enduml

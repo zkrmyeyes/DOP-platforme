@@ -1,0 +1,201 @@
+@startuml
+' S75 (DODP-89) - Classes d'auth-service (comptes, rôles, double authentification) et d'assujettis-service (listes
+' d'assujettis, conformité). Chaque service a sa base : le compte et l'assujetti se rapprochent par l'e-mail.
+' Vérifié par scripts/tests/test_uml.py.
+!pragma layout smetana
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam class {
+  BackgroundColor #F8FAFC
+  BorderColor #2F4F6F
+  ArrowColor #2F4F6F
+}
+hide empty members
+title Classes d'auth-service et d'assujettis-service
+
+package "auth-service" {
+  class User <<Entity>> {
+    - id : Long
+    - email : String
+    - passwordHash : String
+    - role : Role
+    - actif : boolean
+    - motDePasseProvisoire : boolean
+    - ressort : Ressort
+    + assignRessort(r)
+    + definirMotDePasseProvisoire(hash, expireLe)
+    + changerMotDePasse(hash)
+  }
+
+  class MfaCredential <<Entity>> {
+    - id : Long
+    - userId : Long
+    - secretEnc : String «chiffré»
+    - enabled : boolean
+    - lastUsedStep : long
+    - failedAttempts : int
+    - lockedUntil : Instant
+    + activate()
+    + recordFailure(now, max, lock)
+    + recordSuccess(step)
+  }
+
+  class JetonReinitialisation <<Entity>> {
+    - id : Long
+    - utilisateurId : Long
+    - empreinte : String
+    - expireLe : Instant
+    - utiliseLe : Instant
+    + utilisable(maintenant) : boolean
+    + consommer(maintenant)
+  }
+
+  enum Role {
+    DECLARANT
+    AUTORITE_TUTELLE
+    MAGISTRAT
+    ADMIN
+  }
+
+  enum "Ressort" as RessortCompte {
+    COUR_DES_COMPTES
+    CRC_RABAT
+    CRC_CASABLANCA
+    CRC_FES
+    CRC_MARRAKECH
+  }
+
+  class AuthService <<Service>> {
+    + register(requete)
+    + login(requete)
+  }
+
+  class MfaService <<Service>> {
+    + verifyLogin(mfaToken, code)
+    + activerEnrolement(enrolementToken, code)
+  }
+
+  class JwtService <<Service>> {
+    + generate(email, role, ressort) : String
+    + generateMfaToken(email) : String
+  }
+
+  class UserAdminService <<Service>> {
+    + creer(requete)
+    + assignRole(userId, newRole, currentAdminEmail)
+    + assignRessort(userId, ressort)
+    + reinitialiserMfa(userId, currentAdminEmail)
+  }
+}
+
+package "assujettis-service" {
+  class Assujetti <<Entity>> {
+    - id : Long
+    - cin : String
+    - nom : String
+    - prenom : String
+    - email : String
+    - fonction : String
+    - organisme : String
+    - dateEntreeFonction : LocalDate
+    - categorie : Categorie
+    - ressort : Ressort
+    - echeanceDeclaration : LocalDate
+    - echeanceRenouvellement : LocalDate
+    - importId : Long
+    + changerCategorie(nouvelle, le, par)
+  }
+
+  class ListeImport <<Entity>> {
+    - id : Long
+    - source : String
+    - importedAt : Instant
+    - importedBy : String
+    - statut : StatutListe
+    - valideeLe : Instant
+    - valideePar : String
+    - totalLignes : int
+    + valider(le, par)
+    + estValidee() : boolean
+  }
+
+  class DepotConstate <<Entity>> {
+    - declarationId : Long
+    - declarantEmail : String
+    - numeroDepot : String
+    - soumiseLe : Instant
+  }
+
+  class MiseEnDemeureConstatee <<Entity>> {
+    - observationId : Long
+    - declarantEmail : String
+    - numeroDepot : String
+    - miseEnDemeureLe : Instant
+  }
+
+  enum Categorie {
+    FONCTIONNAIRE_ETAT
+    AGENT_COLLECTIVITE_TERRITORIALE
+    AGENT_ETABLISSEMENT_PUBLIC
+    ELU_COLLECTIVITE_TERRITORIALE
+    ELU_CHAMBRE_PROFESSIONNELLE
+  }
+
+  enum StatutListe {
+    BROUILLON
+    VALIDEE
+  }
+
+  enum Ressort {
+    COUR_DES_COMPTES
+    CRC_RABAT
+    CRC_CASABLANCA
+    CRC_FES
+    CRC_MARRAKECH
+  }
+
+  class AssujettiService <<Service>> {
+    + importerCsv(file, par)
+    + valider(importId, par)
+    + changerCategorie(id, categorie, par)
+  }
+
+  class VerificationService <<Service>> {
+    + verifier(emailDuCompte)
+    + identite(emailDuCompte)
+  }
+
+  class ConformiteService <<Service>> {
+    + noterDepot(annonce)
+  }
+
+  class TableauDeBordService <<Service>> {
+    + noterMiseEnDemeure(annonce)
+    + calculer(ressort)
+  }
+}
+
+User --> Role
+User --> RessortCompte : magistrat
+User "1" -- "0..1" MfaCredential : userId
+User "1" -- "0..*" JetonReinitialisation : utilisateurId
+AuthService ..> User
+AuthService ..> JwtService : jeton signé (rôle, ressort)
+MfaService ..> MfaCredential : code TOTP
+UserAdminService ..> User
+
+ListeImport "1" -- "0..*" Assujetti : importId
+ListeImport --> StatutListe
+Assujetti --> Categorie
+Assujetti --> Ressort
+AssujettiService ..> ListeImport
+AssujettiService ..> Assujetti
+VerificationService ..> Assujetti : liste validée ?\n(dépôt, S70)
+ConformiteService ..> DepotConstate : annonces\n« declaration.soumise »
+TableauDeBordService ..> ConformiteService : dépôts constatés
+TableauDeBordService ..> MiseEnDemeureConstatee : annonces\n« dossier.mise-en-demeure »
+
+note "Le compte (User) et l'assujetti partagent\nseulement l'e-mail : pas de clé étrangère\nentre deux bases. Chaque service a sa\npropre copie de l'énumération Ressort." as N1
+User .. N1
+N1 .. Assujetti
+@enduml

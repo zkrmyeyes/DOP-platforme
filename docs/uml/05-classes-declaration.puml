@@ -1,0 +1,175 @@
+@startuml
+' S75 (DODP-89) - Classes de declaration-service : la déclaration et ses sections (entités JPA de la base
+' « declaration »), les services qui les manipulent et l'appel à assujettis-service au dépôt.
+' Attributs « chiffré » : AES-256-GCM au repos (S53). Vérifié par scripts/tests/test_uml.py.
+!pragma layout smetana
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam class {
+  BackgroundColor #F8FAFC
+  BorderColor #2F4F6F
+  ArrowColor #2F4F6F
+}
+hide empty members
+title Classes de declaration-service (cœur métier)
+
+package "declaration-service" {
+  class Declaration <<Entity>> {
+    - id : Long
+    - declarantEmail : String
+    - type : TypeDeclaration
+    - statut : StatutDeclaration
+    - anneeReference : Integer
+    - observations : String «chiffré»
+    - numeroDepot : String
+    - soumiseLe : Instant
+    - dateCessation : LocalDate
+    - echeanceDepot : LocalDate
+    - horsDelai : Boolean
+    - preRemplieDepuis : Long
+    - categorieAssujetti : String
+    - ressort : String
+    - version : Long
+    + sauvegarder(anneeReference, observations, maintenant)
+    + soumettre(maintenant, categorieAssujetti, ressort)
+    + definirCessation(dateCessation, echeanceDepot, maintenant)
+    + marquerPreRemplieDepuis(declarationSource)
+    + estBrouillon() : boolean
+  }
+
+  class Revenu <<Entity>> {
+    - id : Long
+    - categorie : CategorieRevenu
+    - source : String «chiffré»
+    - montantAnnuel : BigDecimal «chiffré»
+    - annee : Integer
+    + modifier(categorie, source, montantAnnuel, maintenant)
+  }
+
+  class BienImmobilier <<Entity>> {
+    - id : Long
+    - adresse : String «chiffré»
+    - superficie : BigDecimal
+    - valeur : BigDecimal «chiffré»
+    - modeAcquisition : ModeAcquisition
+    + modifier(adresse, superficie, valeur, modeAcquisition, maintenant)
+  }
+
+  class BienMobilier <<Entity>> {
+    - id : Long
+    - categorie : CategorieBienMobilier
+    - designation : String «chiffré»
+    - valeurEstimee : BigDecimal «chiffré»
+    + modifier(categorie, designation, valeurEstimee, maintenant)
+  }
+
+  class Beneficiaire <<Entity>> {
+    - id : Long
+    - lienParente : LienParente
+    - nom : String «chiffré»
+    - prenom : String «chiffré»
+    - dateNaissance : LocalDate «chiffré»
+    + modifier(lienParente, nom, prenom, dateNaissance, maintenant)
+  }
+
+  enum TypeDeclaration {
+    INITIALE
+    RENOUVELLEMENT
+    CESSATION
+  }
+
+  enum StatutDeclaration {
+    BROUILLON
+    SOUMISE
+  }
+
+  enum CategorieRevenu {
+    TRAITEMENT_SALAIRE
+    PENSION_RETRAITE
+    REVENU_FONCIER
+    REVENU_CAPITAUX_MOBILIERS
+    ACTIVITE_PROFESSIONNELLE
+  }
+
+  enum ModeAcquisition {
+    ACHAT
+    HERITAGE
+    DONATION
+    ECHANGE
+    AUTRE
+  }
+
+  enum CategorieBienMobilier {
+    VEHICULE
+    VALEURS_MOBILIERES
+    COMPTE_BANCAIRE
+    BIJOUX_OBJETS_PRECIEUX
+    MOBILIER
+  }
+
+  enum LienParente {
+    CONJOINT
+    ENFANT_MINEUR
+  }
+
+  class DeclarationService <<Service>> {
+    + creer(email, requete)
+    + sauvegarder(email, id, requete)
+    + historique(email, croissant)
+  }
+
+  class PreRemplissageService <<Service>> {
+    + reprendre(source, cible)
+  }
+
+  class SoumissionService <<Service>> {
+    + soumettre(email, declarationId, requete, jeton, ip)
+  }
+
+  class ExamenService <<Service>> {
+    + consulter(id, ressortDuMagistrat)
+  }
+
+  class RapprochementInterneService <<Service>> {
+    + contenu(id) : ContenuRapprochement
+  }
+
+  interface AssujettisClient {
+    + verifier(jetonUtilisateur, ipClient) : Habilitation
+  }
+
+  record Habilitation {
+    assujetti : boolean
+    depotAutorise : boolean
+    categorie : String
+    ressort : String
+  }
+
+  class DeclarationSoumiseEvent <<événement>>
+}
+
+Declaration "1" *-- "0..*" Revenu
+Declaration "1" *-- "0..*" BienImmobilier
+Declaration "1" *-- "0..*" BienMobilier
+Declaration "1" *-- "0..*" Beneficiaire
+Declaration --> TypeDeclaration
+Declaration --> StatutDeclaration
+Revenu --> CategorieRevenu
+BienImmobilier --> ModeAcquisition
+BienMobilier --> CategorieBienMobilier
+Beneficiaire --> LienParente
+
+DeclarationService ..> Declaration : crée, enregistre\nle brouillon
+DeclarationService ..> PreRemplissageService : renouvellement
+SoumissionService ..> Declaration : complétude,\npuis dépôt
+SoumissionService ..> AssujettisClient : liste validée ? (S70)
+AssujettisClient ..> Habilitation
+SoumissionService ..> DeclarationSoumiseEvent : publie (table d'envoi)
+ExamenService ..> Declaration : lecture par le magistrat\ndu ressort
+RapprochementInterneService ..> Declaration : contenu et totaux\nde la précédente (S31, S34)
+
+note bottom of DeclarationSoumiseEvent
+  Clé « declaration.soumise » : références
+  du dépôt seulement, jamais son contenu.
+end note
+@enduml
