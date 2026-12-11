@@ -4,8 +4,14 @@ server:
 spring:
   application:
     name: api-gateway
-  # ===== AJOUTÉ (DODP-21/22/23) : route vers assujettis-service =====
   cloud:
+    # S61 : configuration centralisée (config-repo/api-gateway.yml : routes lb:// vers les services de l'annuaire,
+    # rate limiting), importée seulement quand SPRING_CONFIG_IMPORT est défini (docker compose). Sans elle (tests,
+    # lancement local), la seule route ci-dessous, à adresse fixe.
+    config:
+      import-check:
+        enabled: false
+    # ===== AJOUTÉ (DODP-21/22/23) : route vers assujettis-service =====
     gateway:
       server:
         webflux:
@@ -17,7 +23,7 @@ spring:
             response-timeout: 60s
           routes:
             - id: assujettis-service
-              uri: ${ASSUJETTIS_URL:http://localhost:8082}   # en Docker Compose : http://assujettis-service:8082
+              uri: ${ASSUJETTIS_URL:http://localhost:8082}   # docker compose : routes de config-repo/api-gateway.yml (S61)
               predicates:
                 - Path=/assujettis/**
 
@@ -26,3 +32,9 @@ management:
     web:
       exposure:
         include: health,info
+
+# S61 : inscription dans l'annuaire (discovery-service), activée par la configuration centralisée
+# (config-repo/application.yml) ; désactivée ici pour les tests et le lancement local, sans annuaire.
+eureka:
+  client:
+    enabled: false

@@ -1,0 +1,29 @@
+# S61 - Configuration centralisée (Spring Cloud Config). Dans docker compose : http://config-service:8888, réseau isolé
+# dop-net ; le dossier config-repo/ du dépôt y est monté en lecture seule sur /config-repo.
+server:
+  port: 8888
+
+spring:
+  application:
+    name: config-service
+  profiles:
+    # Dépôt « native » : un dossier de fichiers YAML. Le dossier est versionné avec le code (relu dans les PR) ; un
+    # dépôt Git dédié (spring.cloud.config.server.git.uri) servirait de la même façon, mais le réseau des services n'a
+    # pas accès à Internet (S57).
+    active: native
+  cloud:
+    config:
+      server:
+        native:
+          search-locations: ${CONFIG_REPO:file:/config-repo/}
+  security:
+    user:
+      name: config
+      # Aucune valeur par défaut : sans CONFIG_SERVER_PASSWORD (fichier .env), le serveur refuse de démarrer.
+      password: ${CONFIG_SERVER_PASSWORD}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

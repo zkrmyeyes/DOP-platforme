@@ -1,0 +1,10 @@
+# S61 - document-service dans docker compose (s'ajoute à application.yml). Mot de passe de la base : DB_PASSWORD,
+# clés : DOCUMENT_ENCRYPTION_KEY et RECEPISSE_KEYSTORE_*, dans l'environnement du service (fichier .env), jamais ici.
+spring:
+  datasource:
+    url: jdbc:postgresql://postgres:5432/document   # S59 : base propre au service, compte propre au service
+    username: document
+
+dop:
+  services:
+    declaration-url: http://declaration-service:8083

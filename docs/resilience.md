@@ -13,6 +13,7 @@ dont le processus s'arrête de lui-même (crash, erreur fatale). Seul un arrêt 
 | Conteneur | Healthcheck | Intervalle | Démarrage toléré (`start_period`) |
 |---|---|---|---|
 | services Java (auth, assujettis, declaration, document, workflow, reconciliation, notification, audit, reporting) | `GET /actuator/health` (base de données comprise, broker exclu) | 15 s | 180 s |
+| `config-service`, `discovery-service` (S61) | `GET /actuator/health`, ouvert sans mot de passe | 15 s | 180 s |
 | `scoring-service` (Python) | `GET /health` | 15 s | 15 s |
 | `api-gateway` | `GET /actuator/health` (Redis compris) | 15 s | 40 s |
 | `frontend` (nginx) | `GET /` | 15 s | 10 s |
@@ -27,6 +28,8 @@ service reste sain et continue de répondre, ses événements attendent dans sa 
 ## Dépendances au démarrage
 
 - Les services à base de données attendent que PostgreSQL soit **sain** (`depends_on: condition: service_healthy`).
+- S61 : les services Java et la gateway attendent que `config-service` et `discovery-service` soient sains : ils lisent
+  leur configuration au démarrage et refusent de démarrer sans elle (voir [configuration-centralisee.md](configuration-centralisee.md)).
 - La gateway attend que Redis soit sain, mais seulement que les services soient **lancés**
   (`condition: service_started`). Avant S58, elle attendait qu'ils soient tous sains : un seul service en échec
   empêchait la gateway, donc toute la plateforme, de démarrer.
@@ -43,10 +46,13 @@ service reste sain et continue de répondre, ses événements attendent dans sa 
 | PostgreSQL redémarre | gateway, frontend, broker | erreurs pendant le redémarrage pour les services à base de données | les services se reconnectent seuls (pool de connexions), sans redémarrer |
 | Redis s'arrête | toute l'API | réponses plus lentes de 0,5 s au plus | le rate limiting reprend au retour de Redis |
 | La gateway redémarre | frontend (pages servies), services | l'API répond 502 via le frontend le temps du redémarrage | le frontend la retrouve sans redémarrer nginx |
+| L'annuaire (`discovery-service`) s'arrête (S61) | toute l'API : la gateway garde le dernier registre lu | rien | les services se réinscrivent à leur renouvellement de bail suivant (10 s au plus) ; l'annuaire refuse les lectures pendant 15 s, le temps qu'ils soient tous revenus |
+| Le serveur de configuration s'arrête (S61) | tous les services démarrés (configuration lue au démarrage) | rien | un service qui redémarre pendant la panne refuse de démarrer sans sa configuration ; Docker le relance jusqu'au retour de `config-service` |
 
 Réglages de la gateway (S58) :
 - `ServiceIndisponibleHandler` : un service injoignable (connexion refusée, nom absent du DNS de Docker, délai de
-  connexion dépassé) donne **503** au lieu d'un 500 avec une trace d'erreur. Le journal de la gateway garde un simple
+  connexion dépassé) ou absent de l'annuaire (S61 : arrêté proprement, il s'en retire) donne **503** au lieu d'un 500
+  avec une trace d'erreur. Le journal de la gateway garde un simple
   avertissement (`Route workflow : service injoignable (...)`). Les autres erreurs gardent le traitement de Spring Boot.
 - Délai de connexion aux services : 3 s. Délai de réponse : 60 s (au-delà, 504), pour qu'un service bloqué ne retienne
   pas la gateway indéfiniment.
@@ -69,6 +75,7 @@ sont publiées dans le résumé du job.
 | Redémarrage de PostgreSQL | `/declarations` est de nouveau servi sans redémarrer declaration-service |
 | Arrêt de Redis | `/declarations` répond (rate limiting suspendu) |
 | Redémarrage de la gateway | le frontend sert toujours ses pages, puis `/api` fonctionne de nouveau sans redémarrer nginx |
+| Arrêt de l'annuaire et du serveur de configuration (S61) | les 11 services sont inscrits avant la panne ; pendant 15 s d'arrêt, `/declarations` répond (3/3) ; après `docker start`, les 11 services se réinscrivent ; le nombre de requêtes en échec pendant ce temps est publié dans le résumé |
 | Fin | tous les conteneurs sont sains |
 
 ### Résultat mesuré (CI, job DAST du 10/12/2026)
@@ -101,6 +108,8 @@ comme un arrêt volontaire et ne relance pas le conteneur.
   En production : un serveur par service, ou un cluster haute disponibilité.
 - **Un seul nœud RabbitMQ et un seul Redis** : sans perte de données ni blocage (tables d'envoi, files durables,
   rate limiting suspendu), mais sans redondance.
+- **Un seul annuaire et un seul serveur de configuration** (S61) : leur arrêt ne coupe pas l'API, mais aucun service
+  ne peut redémarrer sans `config-service`.
 - Docker relance un conteneur **planté**, pas un conteneur **malsain** (healthcheck en échec) : c'est le rôle d'un
   orchestrateur (Kubernetes : sondes de vivacité). Le healthcheck sert ici à l'ordre de démarrage et à la supervision.
 - Un seul exemplaire de chaque service : pendant son redémarrage, ses routes répondent 503. Plusieurs exemplaires

@@ -4,6 +4,12 @@ server:
 spring:
   application:
     name: declaration-service
+  # S61 : configuration centralisée (config-repo/, servie par config-service), importée seulement quand
+  # SPRING_CONFIG_IMPORT est défini (docker compose) ; sans elle (tests, lancement local), ce fichier suffit.
+  cloud:
+    config:
+      import-check:
+        enabled: false
   # ===== AJOUTÉ (DODP-24) =====
   # S59 : base PostgreSQL propre au service (docker compose : DB_URL, DB_USER, DB_PASSWORD) ; sans DB_URL, refus de démarrer
   datasource:
@@ -48,3 +54,9 @@ dop:
   declaration:
     rappels:
       cron: "0 0 8 * * *"        # chaque jour à 8 h (heure du Maroc) ; "-" les désactive
+
+# S61 : inscription dans l'annuaire (discovery-service), activée par la configuration centralisée
+# (config-repo/application.yml) ; désactivée ici pour les tests et le lancement local, sans annuaire.
+eureka:
+  client:
+    enabled: false
