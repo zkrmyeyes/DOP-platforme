@@ -1,0 +1,10 @@
+[
+  {"immatriculation": "12345-A-1", "cin": "ZZ90001", "nom": "Alaoui", "prenom": "Nadia", "marque": "Dacia",
+   "modele": "Logan", "immatriculeLe": "2020-02-10"},
+  {"immatriculation": "23456-A-6", "cin": "ZZ90003", "nom": "Berrada", "prenom": "Omar", "marque": "Renault",
+   "modele": "Clio", "immatriculeLe": "2018-07-03"},
+  {"immatriculation": "45678-B-6", "cin": "ZZ90003", "nom": "Berrada", "prenom": "Omar", "marque": "Toyota",
+   "modele": "Land Cruiser", "immatriculeLe": "2025-01-15"},
+  {"immatriculation": "78901-D-1", "cin": "ZZ90006", "nom": "Lahlou", "prenom": "Hicham", "marque": "Mercedes-Benz",
+   "modele": "Classe G", "immatriculeLe": "2024-07-01"}
+]

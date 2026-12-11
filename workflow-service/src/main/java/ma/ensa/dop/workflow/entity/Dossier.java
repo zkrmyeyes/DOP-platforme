@@ -152,6 +152,14 @@ public class Dossier {
         this.misAJourLe = maintenant;
     }
 
+    /**
+     * S33 - Un écart du rapprochement vient d'être qualifié : le dossier est modifié sans changer de statut (le verrou
+     * optimiste écarte une qualification concurrente d'une clôture ou d'une transmission).
+     */
+    public void marquerModifie(Instant maintenant) {
+        this.misAJourLe = maintenant;
+    }
+
     /** S30 - Clôture : le dossier n'est plus modifiable ensuite. */
     public void cloturer(String magistrat, String motif, Instant maintenant) {
         this.statut = StatutDossier.CLOTURE;

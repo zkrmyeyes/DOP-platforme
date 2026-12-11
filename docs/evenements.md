@@ -23,6 +23,8 @@ services ──(table d'envoi + relais)──▶ échange topic "dop.evenements"
                                          ├─ "declaration.soumise" ──▶ file "dop.assujettis.depots"   ──▶ assujettis-service (S47)
                                          ├─ "dossier.mise-en-demeure" ──▶ file "dop.assujettis.mises-en-demeure" ──▶ assujettis-service (S74)
                                          ├─ "declaration.soumise" ──▶ file "dop.notification.depots"          ──▶ notification-service (S38)
+                                         ├─ "declaration.soumise" ──▶ file "dop.reconciliation.depots" ──▶ reconciliation-service (S31)
+                                         ├─ "rapprochement.ecarts-detectes" ──▶ file "dop.notification.ecarts" ──▶ notification-service (S32)
                                          ├─ "dossier.observation.emise" ──▶ file "dop.notification.observations" ──▶ notification-service (S71)
                                          ├─ "dossier.mise-en-demeure" ──▶ file "dop.notification.mises-en-demeure" ──▶ notification-service (S71)
                                          ├─ "compte.reinitialisation.demandee" ──▶ file "dop.notification.reinitialisations" ──▶ notification-service (S68)
@@ -30,7 +32,7 @@ services ──(table d'envoi + relais)──▶ échange topic "dop.evenements"
 messages refusés ──▶ échange "dop.evenements.dlx" ──▶ files "<file>.dlq" (à examiner)
 ```
 
-- Les noms sont définis dans `dop-commons` (`TopologieAmqp`) et dans `audit-service` (`TopologieAudit`). **Chaque service qui dépend de `dop-commons` déclare toutes les files** (émetteurs compris), avec les mêmes arguments : aucun message ne se perd si son consommateur démarre après l'émetteur.
+- Les noms sont définis dans `dop-commons` (`TopologieAmqp`), dans `audit-service` (`TopologieAudit`) et dans `reconciliation-service` (`TopologieRapprochement`). **Chaque service qui dépend de `dop-commons` déclare toutes les files** (émetteurs compris), avec les mêmes arguments : aucun message ne se perd si son consommateur démarre après l'émetteur.
 
 | Clé de routage | Émetteur | File (DLQ) | Consommateur |
 |---|---|---|---|
@@ -39,6 +41,8 @@ messages refusés ──▶ échange "dop.evenements.dlx" ──▶ files "<file
 | `declaration.soumise` | declaration-service, au dépôt (S19) | `dop.workflow.dossiers` (`.dlq`) | workflow-service : dossier de suivi affecté au ressort (S25) |
 | `declaration.soumise` | declaration-service, au dépôt (S19) | `dop.assujettis.depots` (`.dlq`) | assujettis-service : indicateur de conformité de l'autorité de tutelle (S47) ; seules les références du dépôt sont gardées |
 | `declaration.soumise` | declaration-service, au dépôt (S19) | `dop.notification.depots` (`.dlq`) | notification-service : confirmation immédiate au déclarant (S38) |
+| `declaration.soumise` | declaration-service, au dépôt (S19) | `dop.reconciliation.depots` (`.dlq`) | reconciliation-service : rapprochement avec la DGI, l'ANCFCC et la NARSA (S31, voir `rapprochement.md`) ; 6 essais si un service appelé est indisponible |
+| `rapprochement.ecarts-detectes` | workflow-service, au rattachement d'un rapprochement avec écarts (S32) | `dop.notification.ecarts` (`.dlq`) | notification-service : notification des magistrats du ressort du dossier |
 | `dossier.observation.emise` | workflow-service, à l'observation (S27) | `dop.notification.observations` (`.dlq`) | notification-service : notification et courriel au déclarant, avec le délai de réponse (S71) |
 | `dossier.mise-en-demeure` | workflow-service, contrôle quotidien des délais (S29) | `dop.assujettis.mises-en-demeure` (`.dlq`) | assujettis-service : tableau de bord de conformité (S74) ; seules les références sont gardées |
 | `dossier.mise-en-demeure` | workflow-service, contrôle quotidien des délais (S29) | `dop.notification.mises-en-demeure` (`.dlq`) | notification-service : notification et courriel au déclarant, avec le délai de régularisation (S71) |
@@ -111,6 +115,15 @@ Une action menée par le service lui-même, sans requête HTTP, est journalisée
  "occurredAt":"2027-02-09T01:00:00Z","details":"observation=3"}
 ```
 
+## Contrat JSON d'écarts détectés (clé `rapprochement.ecarts-detectes`, S32)
+
+Les références du dossier et le nombre d'écarts, jamais leur contenu (ni CIN, ni bien, ni montant) :
+
+```json
+{"dossierId": 7, "declarationId": 43, "numeroDepot": "DOP-2026-000043", "ressort": "CRC_RABAT",
+ "nombreEcarts": 2, "detectesLe": "2026-12-11T09:00:05Z"}
+```
+
 ## Contrat JSON d'une mise en demeure (clé `dossier.mise-en-demeure`)
 
 ```json
@@ -156,7 +169,7 @@ Contrat commun aux trois émetteurs (`RappelEcheance` dans `dop-commons`). Chaqu
 
 notification-service crée une notification par annonce, dans le **centre de notifications** du destinataire, et la
 double d'un courriel. Une annonce reçue deux fois ne crée qu'une notification (clé métier : `depot:<id>`,
-`observation:<id>`, `mise-en-demeure:<id>`, `rappel:<reference>`).
+`observation:<id>`, `mise-en-demeure:<id>`, `rappel:<reference>`, `ecarts:<dossierId>`).
 
 | Annonce | Notification | Contenu |
 |---|---|---|
@@ -164,6 +177,7 @@ double d'un courriel. Une annonce reçue deux fois ne crée qu'une notification 
 | `dossier.observation.emise` | Observation sur votre déclaration (S71) | délai de réponse en jours et échéance ; jamais le texte de l'observation |
 | `dossier.mise-en-demeure` | Mise en demeure (S71) | échéance manquée, délai de régularisation en jours (60 par défaut) et nouvelle échéance |
 | `echeance.rappel` | Rappel : déclaration à déposer, observation en attente de réponse ou mise en demeure à régulariser (S37) | échéance et jours restants, comptés depuis le rappel ; lien vers les déclarations, le brouillon de cessation ou l'espace déclarant |
+| `rapprochement.ecarts-detectes` | Écarts détectés sur un dossier (S32) | numéro de dépôt, nombre d'écarts et date ; lien vers le dossier. Destinée au ressort : chaque magistrat de ce ressort en reçoit sa copie à sa première lecture et la marque lue pour lui seul ; pas de courriel |
 
 - API (via la gateway, préfixe `/notification`) : `GET /mes-notifications?limite=50`, `GET /mes-notifications/non-lues`,
   `POST /mes-notifications/{id}/lue`, `POST /mes-notifications/lues`. Le destinataire est lu dans le JWT ; la

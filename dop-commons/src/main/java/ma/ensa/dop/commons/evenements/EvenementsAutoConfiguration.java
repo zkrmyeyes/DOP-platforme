@@ -146,6 +146,20 @@ public class EvenementsAutoConfiguration {
             TopologieAmqp.CLE_RAPPEL_ECHEANCE);
     }
 
+    /** S31 - Rapprochement avec les administrations : chaque déclaration déposée, avec sa file de lettres mortes. */
+    @Bean
+    Declarables dopFileRapprochements() {
+        return fileAvecLettresMortes(TopologieAmqp.FILE_RAPPROCHEMENTS, TopologieAmqp.FILE_RAPPROCHEMENTS_DLQ,
+            TopologieAmqp.CLE_DECLARATION_SOUMISE);
+    }
+
+    /** S32 - Notifications : écarts détectés, à examiner par les magistrats du ressort. */
+    @Bean
+    Declarables dopFileNotificationsEcarts() {
+        return fileAvecLettresMortes(TopologieAmqp.FILE_NOTIF_ECARTS, TopologieAmqp.FILE_NOTIF_ECARTS_DLQ,
+            TopologieAmqp.CLE_ECARTS_DETECTES);
+    }
+
     /** Une file durable liée à l'échange commun, et sa DLQ liée à l'échange des lettres mortes. */
     static Declarables fileAvecLettresMortes(String file, String dlq, String cleRoutage) {
         Queue principale = QueueBuilder.durable(file)

@@ -214,6 +214,24 @@ if [ -n "${ADMIN_TOKEN:-}" ]; then
   done
   [ -n "$DOSSIER_ID" ] && ok "dossier de suivi ouvert au depot, affecte au ressort CRC_RABAT (S25, via RabbitMQ)" \
     || ko "aucun dossier de suivi pour la declaration $DECL_ID apres 30 s"
+  # S31 : le depot est aussi rapproche des donnees des administrations (DGI, ANCFCC, NARSA ; connecteurs simules) par
+  #       reconciliation-service, qui lit l'identite de l'agent et le contenu de la declaration par des appels
+  #       internes (compte de service), puis rattache le resultat au dossier. L'agent de test est inconnu des
+  #       administrations : trois sources interrogees, aucun ecart. Les points d'entree internes ne passent pas la gateway.
+  RAPPROCHEMENT=""
+  for _ in $(seq 1 30); do
+    RAPPROCHEMENT=$(curl -s "$BASE/workflow/dossiers/$DOSSIER_ID/rapprochement" -H "Authorization: Bearer $JUGE_TOKEN" \
+      | python3 -c 'import sys,json; d=json.load(sys.stdin); print(",".join(sorted(s["code"] for s in d["sources"])) + " : " + str(d["nombreEcarts"]) if d["effectue"] else "")' 2>/dev/null)
+    [ -n "$RAPPROCHEMENT" ] && break
+    sleep 1
+  done
+  [ "$RAPPROCHEMENT" = "ANCFCC,DGI,NARSA : 0" ] \
+    && ok "rapprochement avec la DGI, l'ANCFCC et la NARSA rattache au dossier, aucun ecart (S31, via RabbitMQ)" \
+    || ko "rapprochement du dossier $DOSSIER_ID : attendu 'ANCFCC,DGI,NARSA : 0', recu '${RAPPROCHEMENT:-rien apres 30 s}'"
+  c=$(code -X POST "$BASE/workflow/interne/rapprochements" -H "Authorization: Bearer $JUGE_TOKEN" \
+    -H 'Content-Type: application/json' -d '{}')
+  [ "$c" = 404 ] && ok "points d'entree internes non routes par la gateway (404)" \
+    || ko "point d'entree interne joint par la gateway : attendu 404, recu $c"
   c=$(code "$BASE/workflow/dossiers/$DOSSIER_ID" -H "Authorization: Bearer $JUGE_FES_TOKEN")
   [ "$c" = 404 ] && ok "dossier invisible pour un magistrat d'un autre ressort (404)" || ko "dossier vu hors ressort ($c)"
   c=$(code -X POST "$BASE/workflow/dossiers/$DOSSIER_ID/examen" -H "Authorization: Bearer $JUGE_TOKEN")

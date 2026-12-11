@@ -73,11 +73,26 @@ class RoutesCentraliseesTests {
     }
 
     @Autowired WebTestClient client;
+    @org.springframework.boot.test.web.server.LocalServerPort int port;
 
     @Test void each_public_path_reaches_its_service_found_in_the_registry() {
         ROUTES.forEach((chemin, attendu) -> client.get().uri(chemin).exchange()
             .expectStatus().isOk()
             .expectBody(String.class).isEqualTo(attendu[0] + " " + attendu[1]));
+    }
+
+    @Test void internal_endpoints_of_the_services_are_never_reachable_through_the_gateway() {
+        for (String chemin : List.of("/workflow/interne/rapprochements", "/workflow/INTERNE/rapprochements",
+                "/workflow/%69nterne/rapprochements", "/workflow/interne;x=1/rapprochements",
+                "/declarations/interne/declarations/12/rapprochement", "/notification/interne", "/interne/assujettis/identite"))
+            client.post().uri(java.net.URI.create("http://localhost:" + port + chemin)).exchange()
+                .expectStatus().isNotFound()
+                .expectBody(String.class).value(corps -> org.assertj.core.api.Assertions.assertThat(
+                    java.util.Objects.toString(corps, "")).as("aucun service atteint : " + chemin).doesNotContain("-service"));
+        // un mot qui contient « interne » n'est pas un segment interne
+        client.get().uri("/workflow/internes").exchange()
+            .expectStatus().isOk()
+            .expectBody(String.class).isEqualTo("workflow-service /internes");
     }
 
     @Test void a_service_absent_from_the_registry_answers_503_with_retry_after() {

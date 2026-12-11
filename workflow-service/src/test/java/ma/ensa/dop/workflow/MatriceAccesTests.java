@@ -40,6 +40,13 @@ class MatriceAccesTests {
             .corps("{\"motif\":\"Déclaration conforme après examen\"}");
         m.reserve("POST /dossiers/{id}/transmission-parquet", MAGISTRAT).ressortExige()
             .corps("{\"motif\":\"Défaut de dépôt après mise en demeure\"}");
+        // S32/S33 : rapprochement du dossier avec les administrations, qualification des écarts
+        m.reserve("GET /dossiers/{id}/rapprochement", MAGISTRAT).ressortExige();
+        m.reserve("POST /dossiers/{id}/ecarts/{ecartId}/decision", MAGISTRAT).ressortExige()
+            .corps("{\"decision\":\"FAUX_POSITIF\",\"motif\":\"Homonyme : CIN différent\"}");
+        // S31 : dépôt du résultat par reconciliation-service (compte de service, réseau interne)
+        m.interne("POST /interne/rapprochements", "reconciliation-service").corps("""
+            {"declarationId":1,"numeroDepot":"DOP-2026-000001","ressort":"CRC_RABAT","sources":["DGI"],"ecarts":[]}""");
         // l'agent : SES dossiers seulement (404 sinon)
         m.reserve("GET /mes-dossiers", DECLARANT);
         m.reserve("GET /mes-dossiers/{id}", DECLARANT);

@@ -28,6 +28,12 @@ class TopologieAmqpTest {
         verifier(conf.dopFileNotificationsRappels(), "dop.notification.rappels", "echeance.rappel");
     }
 
+    @Test void reconciliation_receives_deposits_and_magistrates_are_notified_of_discrepancies() {
+        EvenementsAutoConfiguration conf = new EvenementsAutoConfiguration();
+        verifier(conf.dopFileRapprochements(), "dop.reconciliation.depots", "declaration.soumise");
+        verifier(conf.dopFileNotificationsEcarts(), "dop.notification.ecarts", "rapprochement.ecarts-detectes");
+    }
+
     @Test void the_dashboard_queue_receives_formal_notices() {
         verifier(new EvenementsAutoConfiguration().dopFileTableauMisesEnDemeure(), "dop.assujettis.mises-en-demeure",
             "dossier.mise-en-demeure");

@@ -1,10 +1,12 @@
 package ma.ensa.dop.workflow.controller;
 
 import ma.ensa.dop.workflow.exception.DossierIntrouvableException;
+import ma.ensa.dop.workflow.exception.EcartIntrouvableException;
 import ma.ensa.dop.workflow.exception.ObservationIntrouvableException;
 import ma.ensa.dop.workflow.exception.ParametreInvalideException;
 import ma.ensa.dop.workflow.exception.RessortManquantException;
 import ma.ensa.dop.workflow.exception.TransitionInterditeException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -32,7 +34,8 @@ public class ApiExceptionHandler {
         return corps;
     }
 
-    @ExceptionHandler({DossierIntrouvableException.class, ObservationIntrouvableException.class})
+    @ExceptionHandler({DossierIntrouvableException.class, ObservationIntrouvableException.class,
+        EcartIntrouvableException.class})
     ResponseEntity<Map<String, Object>> introuvable(RuntimeException e) {
         return erreur(HttpStatus.NOT_FOUND, message(e.getMessage()));
     }
@@ -47,6 +50,12 @@ public class ApiExceptionHandler {
     @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
     ResponseEntity<Map<String, Object>> concurrence(ObjectOptimisticLockingFailureException e) {
         return erreur(HttpStatus.CONFLICT, message("Le dossier vient d'être modifié par ailleurs : le recharger puis recommencer"));
+    }
+
+    /** S31 : deux envois simultanés du même rapprochement ; le second, rejoué, recevra 200 (déjà reçu). */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    ResponseEntity<Map<String, Object>> doublon(DataIntegrityViolationException e) {
+        return erreur(HttpStatus.CONFLICT, message("Enregistrement concurrent : recommencer"));
     }
 
     @ExceptionHandler(RessortManquantException.class)

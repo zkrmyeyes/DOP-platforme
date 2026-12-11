@@ -16,10 +16,12 @@ const TONS: Record<TypeNotification, StatusTone> = {
   OBSERVATION: 'info',
   MISE_EN_DEMEURE: 'danger',
   RAPPEL_ECHEANCE: 'warning',
+  ECARTS_DETECTES: 'warning',
 }
 
 // S49 : centre de notifications de l'utilisateur connecté (dépôt confirmé, observation, mise en demeure) ;
-// S37 : rappels avant échéance (déclaration à déposer, réponse ou régularisation attendue).
+// S37 : rappels avant échéance (déclaration à déposer, réponse ou régularisation attendue) ;
+// S32 : écarts détectés par le rapprochement, pour les magistrats du ressort du dossier.
 function Notifications() {
   const t = useT()
   const [version, setVersion] = useState(0)
