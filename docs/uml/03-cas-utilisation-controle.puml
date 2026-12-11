@@ -1,0 +1,54 @@
+@startuml
+' S75 (DODP-89) - Cas d'utilisation du magistrat (workflow-service, declaration-service, document-service,
+' assujettis-service) et tâches planifiées du contrôle des délais.
+!pragma layout smetana
+left to right direction
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam actorStyle awesome
+skinparam usecase {
+  BackgroundColor #F4F7FB
+  BorderColor #2F4F6F
+  ArrowColor #2F4F6F
+}
+title Cas d'utilisation : contrôle des déclarations
+
+actor "Magistrat\n(Cour des comptes, CRC)" as MAGISTRAT
+actor "Horloge\n(tâches quotidiennes)" as HORLOGE <<système>>
+
+rectangle "Contrôle des déclarations (dossiers du ressort du magistrat)" {
+  usecase "Consulter les dossiers\nde son ressort" as UC_DOSSIERS
+  usecase "Trier les dossiers\npar score de risque" as UC_TRI_RISQUE
+  usecase "Examiner un dossier\n(déclaration, pièces)" as UC_EXAMEN
+  usecase "Consulter le rapprochement,\nle score et ses facteurs" as UC_RAPPROCHEMENT_LU
+  usecase "Qualifier un écart\n(faux positif ou confirmé)" as UC_QUALIFICATION
+  usecase "Émettre une observation\n(délai de réponse,\n60 jours par défaut)" as UC_OBSERVATION
+  usecase "Clôturer un dossier" as UC_CLOTURE
+  usecase "Transmettre au parquet" as UC_PARQUET
+  usecase "Consulter le tableau de bord\nde conformité du ressort" as UC_CONFORMITE
+  usecase "Mettre en demeure un déclarant\nsans réponse à l'échéance" as UC_MISE_EN_DEMEURE
+  usecase "Rappeler une échéance\nau déclarant" as UC_RAPPEL
+}
+
+MAGISTRAT --> UC_DOSSIERS
+MAGISTRAT --> UC_EXAMEN
+MAGISTRAT --> UC_QUALIFICATION
+MAGISTRAT --> UC_OBSERVATION
+MAGISTRAT --> UC_CLOTURE
+MAGISTRAT --> UC_PARQUET
+MAGISTRAT --> UC_CONFORMITE
+UC_TRI_RISQUE .> UC_DOSSIERS : <<extend>>
+UC_EXAMEN .> UC_RAPPROCHEMENT_LU : <<include>>
+HORLOGE --> UC_MISE_EN_DEMEURE
+HORLOGE --> UC_RAPPEL
+
+note right of UC_QUALIFICATION
+  Après l'ouverture de l'examen ;
+  décision et motif tracés dans
+  l'historique et le journal d'audit.
+end note
+note right of UC_PARQUET
+  Seulement pour un dossier mis en demeure,
+  sans régularisation, après la date limite.
+end note
+@enduml

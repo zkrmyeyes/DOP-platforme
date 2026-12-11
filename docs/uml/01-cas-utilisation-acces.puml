@@ -1,0 +1,47 @@
+@startuml
+' S75 (DODP-89) - Les 4 acteurs : un par rôle de l'application (enum Role d'auth-service, alias identiques).
+' Cas communs à tout utilisateur connecté (auth-service, notification-service).
+!pragma layout smetana
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam actorStyle awesome
+skinparam usecase {
+  BackgroundColor #F4F7FB
+  BorderColor #2F4F6F
+  ArrowColor #2F4F6F
+}
+title Cas d'utilisation : les 4 acteurs et l'accès à la plateforme
+
+actor "Déclarant\n(agent assujetti)" as DECLARANT
+actor "Autorité de tutelle" as AUTORITE_TUTELLE
+actor "Magistrat\n(Cour des comptes, CRC)" as MAGISTRAT
+actor "Administrateur" as ADMIN
+actor "Utilisateur connecté" as UTILISATEUR
+
+DECLARANT --|> UTILISATEUR
+AUTORITE_TUTELLE --|> UTILISATEUR
+MAGISTRAT --|> UTILISATEUR
+ADMIN --|> UTILISATEUR
+
+rectangle "Compte et accès (auth-service, notification-service)" {
+  usecase "S'inscrire\n(e-mail et mot de passe)" as UC_INSCRIPTION
+  usecase "Réinitialiser son mot de passe\n(lien par courriel)" as UC_OUBLI
+  usecase "Consulter ses notifications" as UC_NOTIFICATIONS
+  usecase "Se connecter" as UC_CONNEXION
+  usecase "Valider la double\nauthentification (TOTP)" as UC_MFA
+  usecase "Choisir son mot de passe\n(compte créé par l'administrateur)" as UC_MOT_DE_PASSE_INITIAL
+}
+
+DECLARANT --> UC_INSCRIPTION
+UTILISATEUR --> UC_CONNEXION
+UTILISATEUR --> UC_OUBLI
+UTILISATEUR --> UC_NOTIFICATIONS
+UC_MFA .> UC_CONNEXION : <<extend>>
+UC_MOT_DE_PASSE_INITIAL .> UC_CONNEXION : <<extend>>
+
+note bottom of UC_MFA
+  Obligatoire pour le magistrat et
+  l'administrateur (activée à la première
+  connexion), facultative pour les autres.
+end note
+@enduml

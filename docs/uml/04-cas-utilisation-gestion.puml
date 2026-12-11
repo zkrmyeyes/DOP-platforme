@@ -1,0 +1,55 @@
+@startuml
+' S75 (DODP-89) - Cas d'utilisation de l'autorité de tutelle (assujettis-service) et de l'administrateur
+' (auth-service, audit-service, paramètres légaux de chaque service).
+!pragma layout smetana
+left to right direction
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam actorStyle awesome
+skinparam usecase {
+  BackgroundColor #F4F7FB
+  BorderColor #2F4F6F
+  ArrowColor #2F4F6F
+}
+title Cas d'utilisation : listes d'assujettis et administration
+
+actor "Autorité de tutelle" as AUTORITE_TUTELLE
+actor "Administrateur" as ADMIN
+
+rectangle "Listes d'assujettis" {
+  usecase "Importer une liste\nd'assujettis (CSV)" as UC_IMPORT
+  usecase "Ajouter un assujetti" as UC_AJOUT
+  usecase "Valider une liste importée" as UC_VALIDATION
+  usecase "Modifier la catégorie\nd'un agent" as UC_CATEGORIE
+  usecase "Suivre la conformité\net les échéances" as UC_CONFORMITE
+}
+
+rectangle "Administration" {
+  usecase "Gérer les comptes\n(création, rôle, statut)" as UC_COMPTES
+  usecase "Affecter un ressort\nà un magistrat" as UC_RESSORT
+  usecase "Réinitialiser le mot de passe\nou la double authentification\nd'un compte" as UC_REINITIALISATION
+  usecase "Modifier les délais légaux" as UC_DELAIS
+  usecase "Consulter et vérifier\nle journal d'audit" as UC_AUDIT
+}
+
+AUTORITE_TUTELLE --> UC_IMPORT
+AUTORITE_TUTELLE --> UC_AJOUT
+AUTORITE_TUTELLE --> UC_VALIDATION
+AUTORITE_TUTELLE --> UC_CATEGORIE
+AUTORITE_TUTELLE --> UC_CONFORMITE
+ADMIN --> UC_COMPTES
+ADMIN --> UC_RESSORT
+ADMIN --> UC_REINITIALISATION
+ADMIN --> UC_DELAIS
+ADMIN --> UC_AUDIT
+
+note right of UC_VALIDATION
+  Seuls les agents d'une liste validée
+  peuvent déposer une déclaration.
+end note
+note right of UC_COMPTES
+  L'administrateur n'a accès à aucun contenu
+  métier (déclarations, listes) et n'agit pas
+  sur son propre compte.
+end note
+@enduml
