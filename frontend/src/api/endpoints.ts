@@ -17,6 +17,7 @@ import type {
   PageDossiers,
   RapprochementResponse,
   StatutDossier,
+  TriDossiers,
   PieceResponse,
   Revenu,
   UpdateBrouillonRequest,
@@ -235,9 +236,12 @@ export function telechargerRecepisse(declarationId: number) {
 
 // ----- Espace magistrat (S46) : dossiers de son ressort, examen, observations, clôture, parquet -----
 
-export function listerDossiers(params: { statut?: StatutDossier; page?: number; taille?: number } = {}): Promise<PageDossiers> {
+export function listerDossiers(
+  params: { statut?: StatutDossier; tri?: TriDossiers; page?: number; taille?: number } = {},
+): Promise<PageDossiers> {
   const query = new URLSearchParams()
   if (params.statut) query.set('statut', params.statut)
+  if (params.tri && params.tri !== 'depot') query.set('tri', params.tri) // S35 : par défaut, par date de dépôt
   query.set('page', String(params.page ?? 0))
   query.set('taille', String(params.taille ?? 20))
   return request<PageDossiers>(`/workflow/dossiers?${query.toString()}`)

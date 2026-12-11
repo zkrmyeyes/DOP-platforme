@@ -20,7 +20,7 @@ Projet  DevSecOps - cycle ingénieur, filière Cybersécurité. Architecture mic
 | `notification-service` | 8087 | Notifications et rappels (FR-34 à FR-36) |
 | `audit-service` | 8088 | Journalisation immuable et traçabilité (FR-37, FR-38) |
 | `reporting-service` | 8089 | Statistiques et tableaux de bord (FR-39, FR-40) |
-| `scoring-service` | 8090 | Score de risque par IA (Python / FastAPI, FR-31 à FR-33) |
+| `scoring-service` | 8090 | Score de risque de chaque déclaration, de 0 à 100, et ses facteurs : régression logistique entraînée sur des données synthétiques (Python / FastAPI / scikit-learn, S34 à S36, FR-31 à FR-33), voir [docs/score-risque.md](docs/score-risque.md) |
 | `frontend/` | 3000 | Interface web React + Vite (nginx en HTTPS, TLS 1.3, relaie `/api` vers la gateway) |
 | `config-repo/` | - | Configuration des services dans docker compose (adresses, routes, réglages), **sans aucun secret** (S61) |
 | `infra/` | - | Docker Compose / Kubernetes, CI/CD, outils de sécurité |
@@ -65,7 +65,8 @@ Pour une démonstration, `scripts/donnees-synthetiques.py` remplit la plateforme
 inventées (S63) : liste des assujettis validée, comptes (autorité de tutelle, magistrats, déclarants), déclarations
 en brouillon ou déposées, dossiers de suivi à différentes étapes. Les comptes créés sont écrits hors du dépôt, voir
 `docs/donnees-synthetiques.md`. Avec `--temoins`, six agents témoins ont des écarts connus avec les données simulées
-des administrations (S31 à S33, `docs/rapprochement.md`) : le magistrat de CRC_RABAT les examine et les qualifie.
+des administrations (S31 à S33, `docs/rapprochement.md`) : le magistrat de CRC_RABAT les examine et les qualifie, et
+trie ses dossiers par score de risque (S34 à S36, `docs/score-risque.md`).
 
 ```bash
 python3 scripts/donnees-synthetiques.py --env-file .env              # 40 agents par défaut ; HTTPS avec infra/tls/ca.crt
@@ -92,12 +93,14 @@ broker, cache) sur la plateforme lancée et vérifie que le reste répond, voir 
 
 ## scoring-service (Python)
 
+Score de risque des déclarations (S34 à S36), voir `docs/score-risque.md`.
+
 ```bash
 cd scoring-service
 python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt      # service (requirements.txt) et outils de test
 pytest
-uvicorn app.main:app --port 8090
+RECONCILIATION_SERVICE_PASSWORD=<16 caractères au moins> uvicorn app.main:app --port 8090
 ```
 
 ## Images Docker
@@ -163,4 +166,4 @@ Toute exception passe par une PR relue, comme le reste : suppression de CVE dat�
 
 ## Documents
 
-Voir `docs/` et le cahier des charges du projet, notamment `docs/workflow.md` (cycle de contrôle), `docs/parametres-legaux.md` (délais légaux modifiables), `docs/evenements.md` (RabbitMQ, journal d'audit), `docs/bases-de-donnees.md` (PostgreSQL et migrations Flyway, S59), `docs/resilience.md` (redémarrage indépendant des services et test de pannes, S58), `docs/configuration-centralisee.md` (annuaire Eureka et configuration centralisée sans secret, S61), `docs/rapprochement.md` (rapprochement avec la DGI, l'ANCFCC et la NARSA, écarts et leur qualification, S31 à S33), `docs/tls.md` (HTTPS TLS 1.3, certificats de test, réseau isolé, S57), `docs/donnees-synthetiques.md` (jeu de données de démonstration, S63), `docs/securite.md` et `docs/rbac-abac.md` (matrice des accès et ses tests, S54).
+Voir `docs/` et le cahier des charges du projet, notamment `docs/workflow.md` (cycle de contrôle), `docs/parametres-legaux.md` (délais légaux modifiables), `docs/evenements.md` (RabbitMQ, journal d'audit), `docs/bases-de-donnees.md` (PostgreSQL et migrations Flyway, S59), `docs/resilience.md` (redémarrage indépendant des services et test de pannes, S58), `docs/configuration-centralisee.md` (annuaire Eureka et configuration centralisée sans secret, S61), `docs/rapprochement.md` (rapprochement avec la DGI, l'ANCFCC et la NARSA, écarts et leur qualification, S31 à S33), `docs/score-risque.md` (score de risque des déclarations, fiche du modèle, tri par risque et facteurs, S34 à S36), `docs/tls.md` (HTTPS TLS 1.3, certificats de test, réseau isolé, S57), `docs/donnees-synthetiques.md` (jeu de données de démonstration, S63), `docs/securite.md` et `docs/rbac-abac.md` (matrice des accès et ses tests, S54).

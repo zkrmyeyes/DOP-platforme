@@ -212,6 +212,8 @@ services:
     environment:
       EUREKA_URL: http://discovery-service:8761/eureka/
       EUREKA_PASSWORD: "${EUREKA_PASSWORD:?EUREKA_PASSWORD manquant, voir .env.example}"
+      # S34 : score de risque (POST /interne/score) appelé par reconciliation-service, avec son compte de service
+      <<: *compte-rapprochement
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8090/health', timeout=3)"]
       interval: 15s

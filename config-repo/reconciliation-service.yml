@@ -6,3 +6,4 @@ dop:
     assujettis-url: http://assujettis-service:8082
     declaration-url: http://declaration-service:8083
     workflow-url: http://workflow-service:8085
+    scoring-url: http://scoring-service:8090      # S34 : score de risque de chaque déclaration rapprochée

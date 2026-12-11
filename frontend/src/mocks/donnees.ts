@@ -19,6 +19,7 @@ import type {
   StatutDossier,
   StatutEcheance,
   TableauDeBordResponse,
+  TriDossiers,
   VerificationResponse,
 } from '../api/types'
 
@@ -279,19 +280,22 @@ const LIBELLES_STATUTS_DOSSIER: Record<StatutDossier, string> = {
   CLOTURE: 'Clôturé',
 }
 
-/** Dossiers de suivi d'un ressort (GET /workflow/dossiers), filtrables par statut. */
-export function dossiers(ressort: Ressort, statut: StatutDossier | null, aujourdHui = new Date()): PageDossiers {
+/**
+ * Dossiers de suivi d'un ressort (GET /workflow/dossiers), filtrables par statut, du plus récent au plus ancien ou par
+ * score de risque décroissant (S35 : sans score à la fin).
+ */
+export function dossiers(ressort: Ressort, statut: StatutDossier | null, aujourdHui = new Date(), tri: TriDossiers = 'depot'): PageDossiers {
   const today = jour(aujourdHui)
   const annee = today.getUTCFullYear()
   const le = (jours: number) => new Date(today.getTime() - jours * JOUR_MS + 9 * 3_600_000).toISOString()
   const tous: DossierResume[] = (
     [
-      // S32 : écarts du rapprochement à examiner (null : rapprochement en cours)
-      [101, 'BENNANI', 'salma.bennani', 'EN_EXAMEN', 12, 2],
-      [102, 'FILALI', 'hind.filali', 'OBSERVATION_EMISE', 30, 0],
-      [103, 'GUERRAOUI', 'mehdi.guerraoui', 'OUVERT', 2, null],
+      // S32 : écarts du rapprochement à examiner, S35 : score de risque (null : rapprochement en cours)
+      [101, 'BENNANI', 'salma.bennani', 'EN_EXAMEN', 12, 2, 78, 'ELEVE'],
+      [102, 'FILALI', 'hind.filali', 'OBSERVATION_EMISE', 30, 0, 9, 'FAIBLE'],
+      [103, 'GUERRAOUI', 'mehdi.guerraoui', 'OUVERT', 2, null, null, null],
     ] as const
-  ).map(([id, , courriel, s, jours, ecarts]) => ({
+  ).map(([id, , courriel, s, jours, ecarts, score, niveau]) => ({
     id,
     declarationId: id - 40,
     numeroDepot: `DOP-${annee}-${String(id - 40).padStart(6, '0')}`,
@@ -305,8 +309,11 @@ export function dossiers(ressort: Ressort, statut: StatutDossier | null, aujourd
     soumiseLe: le(jours + 1),
     ouvertLe: le(jours),
     ecartsAExaminer: ecarts,
+    scoreRisque: score,
+    niveauRisque: niveau,
   }))
-  const liste = statut ? tous.filter((d) => d.statut === statut) : tous
+  const filtres = statut ? tous.filter((d) => d.statut === statut) : tous
+  const liste = tri === 'risque' ? [...filtres].sort((a, b) => (b.scoreRisque ?? -1) - (a.scoreRisque ?? -1)) : filtres
   return { dossiers: liste, page: 0, taille: 20, total: liste.length }
 }
 

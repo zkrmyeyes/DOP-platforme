@@ -88,6 +88,11 @@ def ecarts_simules(cin: str, nom: str, prenom: str, sections: dict, annee_revenu
     return n
 
 
+def score_simule(ecarts: int) -> int:
+    """S34 : score de risque de la fausse plateforme, qui croît avec les écarts (le vrai vient de scoring-service)."""
+    return min(100, 5 + 30 * ecarts)
+
+
 class Horloge:
     """Temps du script : time.time() et monotonic() avancent aussi de la durée des sleep(), sans attendre."""
 
@@ -111,6 +116,7 @@ class Refus(Exception):
 
 
 class Plateforme:
+    score = staticmethod(score_simule)      # S34 : remplaçable par un test
     """Fausse plateforme DOP : comptes, liste des assujettis, déclarations et dossiers, en mémoire."""
 
     def __init__(self, horloge):
@@ -438,9 +444,14 @@ class Plateforme:
         if d is None or d["ressort"] != juge["ressort"] or d["visible"] > self.horloge.time():
             raise Refus(404)
         if d["rapproche"] > self.horloge.time():
-            return 200, {"effectue": False, "sources": [], "nombreEcarts": 0, "aExaminer": 0, "ecarts": []}
+            return 200, {"effectue": False, "sources": [], "nombreEcarts": 0, "aExaminer": 0, "ecarts": [],
+                         "risque": None}
+        score = self.score(d["ecarts"])
+        risque = None if score is None else {"score": score, "niveau": "ELEVE" if score >= 70 else
+                                             "MOYEN" if score >= 40 else "FAIBLE", "facteurs": [],
+                                             "modele": "dop-risque-1"}
         return 200, {"effectue": True, "sources": [{"code": c} for c in ("DGI", "ANCFCC", "NARSA")],
-                     "nombreEcarts": d["ecarts"], "aExaminer": d["ecarts"], "ecarts": []}
+                     "nombreEcarts": d["ecarts"], "aExaminer": d["ecarts"], "ecarts": [], "risque": risque}
 
     def reponse(self, id_, observation_id, corps, entetes, **_):
         c = self.porteur(entetes, "DECLARANT")
@@ -758,6 +769,8 @@ class Chargement(unittest.TestCase):
         self.assertEqual({d["statut"] for d in dossiers}, {"OUVERT"})     # laissés au magistrat (S33)
         self.assertEqual(sorted(d["ecarts"] for d in dossiers), [0, 1, 1, 1, 1, 3])
         self.assertIn("rapprochement des 6 témoins : 7 écart(s), conformes aux connecteurs simulés (S31)", journal)
+        self.assertIn("scores de risque des témoins de 5 à 95 sur 100, le plus élevé pour 3 écarts, le plus faible "
+                      "sans écart (S34) : ZZ90001 5, ZZ90002 35, ZZ90003 35, ZZ90004 35, ZZ90005 35, ZZ90006 95", journal)
         fichier = self.sortie.read_text(encoding="utf-8")
         self.assertIn("## Témoins du rapprochement (6, ressort CRC_RABAT)", fichier)
         self.assertIn("| hicham.lahlou.temoin@dop-demo.test | ZZ90006 | 3 |", fichier)
@@ -775,6 +788,22 @@ class Chargement(unittest.TestCase):
 
         self.assertRegex(str(fin.exception.code),
                          r"^rapprochement des témoins \(S31\) : ZZ90001 \(DOP-2026-\d{6}\) : 0 écart\(s\) au lieu de 1$")
+
+    def test_un_score_de_risque_absent_arrete_le_chargement(self):
+        # S34 : sans score (scoring-service muet) pour un témoin, le chargement s'arrête en le nommant
+        with mock.patch.object(Plateforme, "score", staticmethod(lambda ecarts: None if ecarts == 3 else 10)), \
+                self.assertRaises(SystemExit) as fin:
+            self.charger("--assujettis", "2", "--temoins")
+        self.assertRegex(str(fin.exception.code),
+                         r"^score de risque des témoins \(S34\) : absent ou hors de 0 à 100 pour ZZ90006 \(DOP-2026-\d{6}\)$")
+
+    def test_des_scores_de_risque_mal_ordonnes_arretent_le_chargement(self):
+        # le témoin aux 3 écarts n'a pas le score le plus élevé
+        with mock.patch.object(Plateforme, "score", staticmethod(lambda ecarts: 60 - 10 * ecarts)), \
+                self.assertRaises(SystemExit) as fin:
+            self.charger("--assujettis", "2", "--temoins")
+        self.assertIn("score de risque des témoins (S34) : ZZ90006 (3 écarts) devrait avoir le plus élevé",
+                      str(fin.exception.code))
 
     def test_reconnexion_quand_le_jeton_va_expirer(self):
         # Jetons renouvelés toutes les 0,5 s (au lieu de 10 min) : les comptes à MFA se reconnectent avec un code

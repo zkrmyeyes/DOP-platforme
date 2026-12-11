@@ -8,7 +8,9 @@ Charge, par l'API publique (gateway), un jeu de données entièrement fictif :
   examen, observation, réponse du déclarant, clôture (S25 à S30) ;
 - avec --temoins, six agents témoins du rapprochement (S31 à S33) : leurs déclarations sont construites pour produire
   des écarts connus des connecteurs simulés de reconciliation-service (DGI, ANCFCC, NARSA), et le script vérifie le
-  nombre d'écarts de chacun ; leurs dossiers restent ouverts, pour la démonstration de l'examen des écarts.
+  nombre d'écarts de chacun, puis son score de risque (S34 : le plus élevé pour le témoin aux 3 écarts, le plus faible
+  pour le témoin sans écart) ; leurs dossiers restent ouverts, pour la démonstration de l'examen des écarts et du tri
+  des dossiers par risque (S35).
 
 Passer par l'API, et non par la base, applique toutes les règles métier : validations, chiffrement des
 déclarations, événements RabbitMQ, journal d'audit. Aucune donnée réelle : noms tirés de listes de prénoms et de
@@ -519,10 +521,17 @@ def traiter_dossiers(api: Api, comptes: Comptes, rng: random.Random, magistrats:
         agent.dossier = statut
 
 
+# S34 : témoins dont le score de risque doit être le plus élevé (3 écarts) et le plus faible (aucun écart)
+TEMOIN_RISQUE_MAX = "ZZ90006"
+TEMOIN_RISQUE_MIN = "ZZ90001"
+
+
 def verifier_rapprochements(api: Api, comptes: Comptes, magistrats: dict[str, Compte], temoins: list[Agent],
-                            attente_max: int) -> int:
-    """S31 : attend le rapprochement de chaque témoin (RabbitMQ puis reconciliation-service) et compte ses écarts."""
+                            attente_max: int) -> tuple[int, dict[str, int]]:
+    """S31 : attend le rapprochement de chaque témoin (RabbitMQ puis reconciliation-service) et compte ses écarts.
+    S34 : vérifie aussi son score de risque (0 à 100) ; renvoie le total des écarts et les scores par CIN."""
     obtenus: dict[str, int] = {}
+    scores: dict[str, int | None] = {}
     limite = time.monotonic() + attente_max
     while True:
         for agent in temoins:
@@ -531,6 +540,9 @@ def verifier_rapprochements(api: Api, comptes: Comptes, magistrats: dict[str, Co
                                  jeton=comptes.jeton(magistrats[agent.ressort]))
                 if r["effectue"]:
                     obtenus[agent.cin] = r["nombreEcarts"]
+                    risque = r.get("risque") or {}
+                    score = risque.get("score")
+                    scores[agent.cin] = score if isinstance(score, int) and 0 <= score <= 100 else None
         if len(obtenus) == len(temoins) or time.monotonic() > limite:
             break
         time.sleep(2)
@@ -539,7 +551,17 @@ def verifier_rapprochements(api: Api, comptes: Comptes, magistrats: dict[str, Co
                for a in temoins if obtenus.get(a.cin) != a.temoin["ecarts"]]
     if erreurs:
         raise SystemExit("rapprochement des témoins (S31) : " + " ; ".join(erreurs))
-    return sum(obtenus.values())
+    sans_score = [f"{a.cin} ({a.numero_depot})" for a in temoins if scores.get(a.cin) is None]
+    if sans_score:
+        raise SystemExit("score de risque des témoins (S34) : absent ou hors de 0 à 100 pour " + ", ".join(sans_score))
+    notes = {cin: s for cin, s in scores.items() if s is not None}
+    if TEMOIN_RISQUE_MAX in notes and TEMOIN_RISQUE_MIN in notes and not (
+            notes[TEMOIN_RISQUE_MAX] == max(notes.values()) and notes[TEMOIN_RISQUE_MIN] == min(notes.values())
+            and notes[TEMOIN_RISQUE_MAX] > notes[TEMOIN_RISQUE_MIN]):
+        raise SystemExit(f"score de risque des témoins (S34) : {TEMOIN_RISQUE_MAX} (3 écarts) devrait avoir le plus "
+                         f"élevé et {TEMOIN_RISQUE_MIN} (aucun écart) le plus faible ; obtenus : "
+                         + ", ".join(f"{cin} {s}" for cin, s in sorted(notes.items())))
+    return sum(obtenus.values()), notes
 
 
 # ---------------------------------------------------------------- entrée
@@ -609,7 +631,7 @@ def arguments(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--debit", type=float, default=8.0, help="requêtes par seconde, 10 au plus (rate limiting)")
     p.add_argument("--attente-dossiers", type=int, default=90, help="secondes d'attente des dossiers de suivi")
     p.add_argument("--temoins", action="store_true",
-                   help="ajouter les 6 témoins du rapprochement (S31) et vérifier leurs écarts")
+                   help="ajouter les 6 témoins du rapprochement (S31) et vérifier leurs écarts et leur score (S34)")
     p.add_argument("--cacert", help="autorité de test de la plateforme locale (défaut : $DOP_CA, sinon "
                                     "infra/tls/ca.crt copié par scripts/tls-ca.sh)")
     p.add_argument("--autoriser-hote-distant", action="store_true",
@@ -686,9 +708,12 @@ def main(argv: list[str] | None = None) -> int:
     # 6. Témoins : rapprochement avec les administrations (S31), écarts conformes aux connecteurs simulés.
     temoins = [a for a in agents if a.temoin]
     if temoins:
-        ecarts = verifier_rapprochements(api, comptes, magistrats, temoins, args.attente_dossiers)
+        ecarts, scores = verifier_rapprochements(api, comptes, magistrats, temoins, args.attente_dossiers)
         print(f"OK   - rapprochement des {len(temoins)} témoins : {ecarts} écart(s), "
               "conformes aux connecteurs simulés (S31)")
+        print(f"OK   - scores de risque des témoins de {min(scores.values())} à {max(scores.values())} sur 100, "
+              "le plus élevé pour 3 écarts, le plus faible sans écart (S34) : "
+              + ", ".join(f"{cin} {s}" for cin, s in sorted(scores.items())))
 
     ecrire_comptes(args.sortie, args.api, args.graine, [tutelle, *magistrats.values()], mdp_declarants, agents)
     print(f"OK   - comptes de démonstration écrits dans {args.sortie} (lisible par vous seul)")

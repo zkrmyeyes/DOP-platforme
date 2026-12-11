@@ -14,7 +14,7 @@ Toutes les données sont inventées. Le script ne demande que Python 3.10 ou plu
 | Déclarants | 90 % des agents ont un compte ; les autres restent « en attente » ou « en retard » au tableau de bord | inscription, connexion |
 | Déclarations initiales | 20 % en brouillon, 60 % déposées : année de référence, revenus (au moins un), biens immobiliers et mobiliers, conjoint et enfants mineurs | complétude, verrou de version, attestation sur l'honneur, liste validée (S17, S19, S70) ; numéro de dépôt et récépissé |
 | Dossiers de suivi | ouverts par workflow-service à chaque dépôt (RabbitMQ), puis laissés ouverts (30 %), en examen (20 %), avec une observation en attente (20 %), avec la réponse du déclarant (15 %) ou clôturés (15 %) | transitions du contrôle et ressort du magistrat (S25 à S30) |
-| Témoins du rapprochement (`--temoins`) | 6 agents du ressort CRC_RABAT, déclaration déposée, dossier laissé ouvert : 0, 1, 1, 1, 1 et 3 écarts attendus avec les données simulées de la DGI, de l'ANCFCC et de la NARSA (dont un homonyme) | rapprochement par reconciliation-service (S31) : le script attend chaque résultat et s'arrête en erreur si un nombre d'écarts diffère ; détail dans `rapprochement.md` |
+| Témoins du rapprochement (`--temoins`) | 6 agents du ressort CRC_RABAT, déclaration déposée, dossier laissé ouvert : 0, 1, 1, 1, 1 et 3 écarts attendus avec les données simulées de la DGI, de l'ANCFCC et de la NARSA (dont un homonyme) | rapprochement par reconciliation-service (S31) : le script attend chaque résultat et s'arrête en erreur si un nombre d'écarts diffère, si un score de risque manque, ou si le témoin aux 3 écarts n'a pas le score le plus élevé et le témoin sans écart le plus faible (S34) ; détail dans `rapprochement.md` et `score-risque.md` |
 
 Le tirage au sort dépend de `--graine` : la même graine redonne les mêmes personnes, avec la même situation.
 Les mises en demeure et transmissions au parquet ne sont pas générées : elles supposent un délai de réponse de
@@ -91,7 +91,7 @@ secret dans `DOP_ADMIN_TOTP_SECRET` (variable d'environnement, jamais versionné
 | `--sortie` | `~/.local/state/dop-demo/comptes.md` | fichier des comptes créés |
 | `--debit` | 8 | requêtes par seconde ; la gateway en accepte 10 par adresse IP (rate limiting) |
 | `--attente-dossiers` | 90 | secondes d'attente des dossiers ouverts par RabbitMQ, puis des rapprochements des témoins |
-| `--temoins` | non | ajouter les 6 témoins du rapprochement (S31) et vérifier le nombre d'écarts de chacun |
+| `--temoins` | non | ajouter les 6 témoins du rapprochement (S31) et vérifier le nombre d'écarts et le score de risque de chacun (S34) |
 | `--cacert` | `$DOP_CA`, sinon `infra/tls/ca.crt` | autorité de test qui a signé le certificat de la gateway locale (`scripts/tls-ca.sh`, `docs/tls.md`) |
 | `--autoriser-hote-distant` | non | charger une plateforme de recette distante |
 
@@ -102,7 +102,8 @@ tutelle et chaque magistrat, l'adresse, le mot de passe et le secret TOTP à sai
 d'authentification. Il donne aussi le mot de passe commun des déclarants et, pour chacun, son ressort et l'état de
 sa déclaration : par exemple un déclarant dont le dossier a une observation en attente, pour montrer la réponse.
 Avec `--temoins`, une section liste les témoins (adresse, CIN, écarts attendus et leur nature) : se connecter comme
-magistrat de CRC_RABAT, ouvrir l'examen du dossier d'un témoin, puis qualifier ses écarts (S32, S33).
+magistrat de CRC_RABAT, trier les dossiers par risque (S35), ouvrir l'examen du dossier d'un témoin, lire son score et
+ses facteurs (S34, S36), puis qualifier ses écarts (S32, S33).
 Le script n'affiche jamais de mot de passe, de secret ni de jeton dans le terminal (les journaux de la CI sont
 publics).
 
@@ -128,10 +129,12 @@ publics).
   insister sur un verrouillage, puis chargement complet et relance contre une fausse plateforme qui applique les
   règles des services (mot de passe provisoire, MFA et rejeu des codes, liste validée, complétude, transitions des
   dossiers) ; avec `--temoins`, rapprochement calculé à partir des fiches simulées de reconciliation-service (règles
-  de comparaison simplifiées), et arrêt en erreur sur un nombre d'écarts inattendu.
-- `dast.yml`, étape « Données synthétiques - chargement par l'API, rapprochement des témoins, puis relance (S63,
-  S31) » : chargement de 12 agents et des 6 témoins sur la vraie plateforme lancée par Docker Compose, rapprochement
-  de chaque témoin par reconciliation-service (7 écarts attendus), puis relance avec la même graine ; l'étape suivante
+  de comparaison simplifiées), et arrêt en erreur sur un nombre d'écarts inattendu, un score de risque absent ou des
+  scores mal ordonnés.
+- `dast.yml`, étape « Données synthétiques - chargement par l'API, rapprochement et score des témoins, puis relance
+  (S63, S31, S34) » : chargement de 12 agents et des 6 témoins sur la vraie plateforme lancée par Docker Compose,
+  rapprochement de chaque témoin par reconciliation-service (7 écarts attendus) et score par scoring-service, puis
+  relance avec la même graine ; l'étape suivante
   vérifie que tous les événements produits ont été consommés, sans lettre morte.
 
 ```bash

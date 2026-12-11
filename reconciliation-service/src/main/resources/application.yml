@@ -49,5 +49,6 @@ dop:
     assujettis-url: ${ASSUJETTIS_URL:http://localhost:8082}
     declaration-url: ${DECLARATION_URL:http://localhost:8083}
     workflow-url: ${WORKFLOW_URL:http://localhost:8085}
+    scoring-url: ${SCORING_URL:http://localhost:8090}     # S34 : score de risque (même compte de service)
     compte: reconciliation-service
     password: ${RECONCILIATION_SERVICE_PASSWORD:}

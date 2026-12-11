@@ -4,6 +4,7 @@ import ma.ensa.dop.commons.evenements.PublicateurEvenements;
 import ma.ensa.dop.commons.evenements.TopologieAmqp;
 import ma.ensa.dop.workflow.entity.Dossier;
 import ma.ensa.dop.workflow.entity.EtapeDossier;
+import ma.ensa.dop.workflow.entity.NiveauRisque;
 import ma.ensa.dop.workflow.entity.Rapprochement;
 import ma.ensa.dop.workflow.entity.SourceAdministration;
 import ma.ensa.dop.workflow.entity.StatutEcart;
@@ -23,6 +24,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -30,7 +32,8 @@ import java.util.stream.Collectors;
  * S31/S32 - Lien entre les dossiers de suivi et les rapprochements reçus de reconciliation-service.
  * <p>
  * Le rapprochement est rattaché UNE fois au dossier de la même déclaration : étape dans l'historique du dossier
- * (acteur "systeme", statut inchangé) et, s'il a trouvé des écarts, annonce "rapprochement.ecarts-detectes" pour
+ * (acteur "systeme", statut inchangé, avec le score de risque, S34) et, s'il a trouvé des écarts, annonce
+ * "rapprochement.ecarts-detectes" pour
  * prévenir les magistrats du ressort (S32, notification-service). Le résultat et le dépôt arrivent dans un ordre
  * quelconque : rattachement à la réception du résultat si le dossier est déjà ouvert, à l'ouverture du dossier sinon.
  * S'ils arrivent au même instant, aucune des deux transactions ne voit l'autre : la tâche planifiée de rattrapage
@@ -80,6 +83,9 @@ public class RapprochementsDossiers {
             case 1 -> "1 écart à examiner";
             default -> nombre + " écarts à examiner";
         };
+        if (r.getScoreRisque() != null && r.getNiveauRisque() != null)
+            resultat += " ; score de risque " + r.getScoreRisque() + "/100 ("
+                + r.getNiveauRisque().libelle().toLowerCase(Locale.ROOT) + ")";
         etapes.save(new EtapeDossier(d, d.getStatut(), d.getStatut(), DossierService.SYSTEME, maintenant,
             "Rapprochement avec les administrations (" + sources + ") : " + resultat));
         if (nombre > 0)
@@ -108,15 +114,19 @@ public class RapprochementsDossiers {
         return n;
     }
 
+    /** S32/S35 - Pour une ligne de la liste des dossiers : écarts encore à examiner et score de risque (ou null). */
+    record Etat(int aExaminer, Integer scoreRisque, NiveauRisque niveauRisque) {}
+
     /**
-     * S32 - Pour la liste des dossiers : écarts encore à examiner par déclaration. Une déclaration absente de la
+     * S32/S35 - Pour la liste des dossiers : état du rapprochement par déclaration. Une déclaration absente de la
      * réponse n'a pas encore de rapprochement.
      */
-    Map<Long, Integer> aExaminer(Collection<Long> declarations) {
-        Map<Long, Integer> resultat = new HashMap<>();
+    Map<Long, Etat> etats(Collection<Long> declarations) {
+        Map<Long, Etat> resultat = new HashMap<>();
         if (declarations.isEmpty()) return resultat;
         ecarts.compterParDeclaration(declarations, StatutEcart.A_EXAMINER)
-            .forEach(c -> resultat.put(c.getDeclarationId(), c.getNombre().intValue()));
+            .forEach(c -> resultat.put(c.getDeclarationId(),
+                new Etat(c.getNombre().intValue(), c.getScoreRisque(), c.getNiveauRisque())));
         return resultat;
     }
 }

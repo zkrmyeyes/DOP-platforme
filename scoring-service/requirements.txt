@@ -1,5 +1,6 @@
-fastapi
-uvicorn[standard]
-scikit-learn
-pytest
-httpx
+# S34 - Dépendances du service (image Docker), versions figées : un même modèle à chaque construction, et des mises
+# à jour proposées par Dependabot (.github/dependabot.yml, pip). Outils de test : requirements-dev.txt.
+fastapi==0.167.0
+uvicorn[standard]==0.56.0
+scikit-learn==1.10.0
+numpy==2.5.5

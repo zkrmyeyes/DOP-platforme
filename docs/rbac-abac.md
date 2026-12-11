@@ -208,3 +208,12 @@ Publics, sans jeton (étapes de connexion, la preuve est dans le corps : mot de 
 | `POST /mes-dossiers/{id}/observations/{observationId}/reponse` | ✓ | 403 | 403 | 403 |
 | `GET /parametres-legaux` | ✓ | ✓ | ✓ | ✓ |
 | `PUT /parametres-legaux/{code}` | 403 | 403 | 403 | ✓ |
+
+S35 : `GET /dossiers?tri=risque` (tri par score de risque) a les droits de `GET /dossiers` ; le score et ses facteurs
+(`GET /dossiers/{id}/rapprochement`) ne sont lus que par le magistrat du ressort.
+
+### scoring-service (Python, hors de la matrice Java)
+
+`POST /interne/score` et `GET /interne/modele` (S34, S36) : 401 sans le compte de service `reconciliation-service`
+(HTTP Basic), quel que soit le jeton présenté, 503 si son mot de passe n'est pas configuré ; `GET /health` public.
+Vérifié par `scoring-service/tests/test_score.py` ; la gateway répond 404 à `/scoring/interne/...`.
