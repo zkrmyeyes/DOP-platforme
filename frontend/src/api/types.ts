@@ -310,7 +310,13 @@ export interface DossierResume {
   ouvertLe: string
   /** S32 : écarts du rapprochement encore à examiner (liste des dossiers) ; null tant qu'il n'est pas arrivé. */
   ecartsAExaminer?: number | null
+  /** S35 : score de risque de la déclaration (0 à 100) et son niveau ; null tant qu'il n'est pas calculé. */
+  scoreRisque?: number | null
+  niveauRisque?: NiveauRisque | null
 }
+
+/** S35 : ordre de la liste des dossiers, par date de dépôt (par défaut) ou par score de risque décroissant. */
+export type TriDossiers = 'depot' | 'risque'
 
 export interface PageDossiers {
   dossiers: DossierResume[]
@@ -399,6 +405,37 @@ export interface RapprochementResponse {
   nombreEcarts: number
   aExaminer: number
   ecarts: EcartRapprochement[]
+  /** S34/S36 : score de risque de la déclaration et ses facteurs principaux ; null sans score. */
+  risque?: RisqueDeclaration | null
+}
+
+// ----- S34 à S36 : score de risque (scoring-service, modèle entraîné sur des données synthétiques) -----
+export type NiveauRisque = 'FAIBLE' | 'MOYEN' | 'ELEVE'
+export type FacteurRisque =
+  | 'ECARTS_IMMOBILIERS'
+  | 'ECARTS_VEHICULES'
+  | 'ECARTS_REVENUS'
+  | 'ECARTS_PAR_NOM'
+  | 'PATRIMOINE_SUR_REVENUS'
+  | 'PROGRESSION_PATRIMOINE'
+  | 'DEPOT_HORS_DELAI'
+
+export interface FacteurDuScore {
+  code: FacteurRisque
+  libelle: string
+  /** Valeur de l'indicateur : nombre d'écarts, années de revenus, 1 pour un dépôt hors délai. */
+  valeur: number
+  /** Part de la hausse du score due à ce facteur, en %. */
+  part: number
+}
+
+export interface RisqueDeclaration {
+  score: number
+  niveau: NiveauRisque
+  libelleNiveau: string
+  /** Du plus fort au plus faible ; au plus trois. */
+  facteurs: FacteurDuScore[]
+  modele: string
 }
 
 export interface DeclarationExamen {

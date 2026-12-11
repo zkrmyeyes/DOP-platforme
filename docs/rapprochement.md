@@ -17,6 +17,9 @@ connecteur remplacerait une classe `Connecteur*` sans toucher à la comparaison 
 Règles volontairement tolérantes (texte libre saisi par l'agent : accents, casse et ponctuation ignorés ; un bien
 déclaré ne couvre qu'une fiche). Un écart n'est pas une accusation : c'est une différence à vérifier.
 
+Avec le résultat, la déclaration reçoit un **score de risque** de 0 à 100 (S34 à S36), calculé par `scoring-service`
+à partir des écarts, du patrimoine, des revenus et de leur évolution : voir `score-risque.md`.
+
 ## Déroulé
 
 ```
@@ -24,14 +27,16 @@ declaration-service ──"declaration.soumise"──▶ file dop.reconciliation
 reconciliation-service ──POST /interne/assujettis/identite──▶ assujettis-service     (CIN, nom, prénom)
 reconciliation-service ──GET /interne/declarations/{id}/rapprochement──▶ declaration-service (contenu déchiffré)
 reconciliation-service : connecteurs DGI, ANCFCC, NARSA (simulés) + comparaison
-reconciliation-service ──POST /interne/rapprochements──▶ workflow-service (sources interrogées, écarts)
+reconciliation-service ──POST /interne/score──▶ scoring-service (7 indicateurs chiffrés : score, facteurs, S34)
+reconciliation-service ──POST /interne/rapprochements──▶ workflow-service (sources interrogées, écarts, score)
 workflow-service ──"rapprochement.ecarts-detectes"──▶ file dop.notification.ecarts ──▶ notification-service
 ```
 
 1. L'annonce du dépôt (`declaration.soumise`, voir `evenements.md`) arrive aussi dans `dop.reconciliation.depots`.
 2. `reconciliation-service` lit l'identité de l'agent dans `assujettis-service` (par l'adresse de son compte, dans le
    corps de la requête, jamais dans l'URL) et le contenu de la déclaration dans `declaration-service`.
-3. Il interroge les trois connecteurs, compare, puis envoie le résultat à `workflow-service`. Il ne conserve rien.
+3. Il interroge les trois connecteurs, compare, fait calculer le score de risque par `scoring-service` (S34), puis
+   envoie le résultat à `workflow-service`. Il ne conserve rien.
 4. `workflow-service` enregistre le résultat (détail et référence des écarts chiffrés en AES-GCM, comme les
    observations) et le rattache au dossier de suivi : une étape « Rapprochement avec les administrations (DGI,
    ANCFCC, NARSA) : N écart(s) à examiner » s'ajoute à l'historique.
@@ -46,10 +51,10 @@ une seule étape d'historique et une seule notification par dépôt. Un résulta
 ## Écran du magistrat
 
 - **Liste des dossiers** : colonne « Écarts à examiner » (nombre d'écarts pas encore qualifiés, « Rapprochement en
-  cours » tant que le résultat n'est pas arrivé).
-- **Dossier** (S32) : section « Rapprochement avec les administrations » : date, administrations interrogées, puis
-  une carte par écart : nature, administration, référence (titre foncier, immatriculation, année des revenus),
-  détail chiffré de la différence, rattachement à l'agent.
+  cours » tant que le résultat n'est pas arrivé) ; colonne « Risque » et tri par score (S35, voir `score-risque.md`).
+- **Dossier** (S32) : section « Rapprochement avec les administrations » : date, administrations interrogées, score de
+  risque et ses facteurs principaux (S34, S36), puis une carte par écart : nature, administration, référence (titre
+  foncier, immatriculation, année des revenus), détail chiffré de la différence, rattachement à l'agent.
 - **Homonymie** (S33) : une fiche sans CIN (titre foncier ancien, par exemple) n'est rattachée à l'agent que par son
   nom. L'écart l'indique (« Par le nom seul (homonymie possible) ») et invite à vérifier avant de confirmer.
 - **Qualification** (S33) : une fois l'examen ouvert, et tant que le dossier n'est pas définitif (clôturé ou transmis
@@ -64,16 +69,17 @@ ressort) :
 
 | Point d'entrée | Rôle |
 |---|---|
-| `GET /dossiers/{id}/rapprochement` | sources, écarts et décisions ; `"effectue": false` tant que le résultat n'est pas arrivé |
+| `GET /dossiers/{id}/rapprochement` | sources, écarts et décisions, score de risque (`risque`, S34) ; `"effectue": false` tant que le résultat n'est pas arrivé |
 | `POST /dossiers/{id}/ecarts/{ecartId}/decision` | `{"decision": "FAUX_POSITIF" \| "CONFIRME", "motif": "..."}` ; renvoie le rapprochement à jour. 409 avant l'ouverture de l'examen ou sur un dossier définitif |
-| `GET /dossiers` | chaque dossier porte `ecartsAExaminer` (`null` : rapprochement en cours) |
+| `GET /dossiers` | chaque dossier porte `ecartsAExaminer` (`null` : rapprochement en cours), `scoreRisque` et `niveauRisque` ; `?tri=risque` : par score décroissant (S35) |
 
 Points d'entrée internes (réseau `dop-net` seulement, compte de service `reconciliation-service`) :
 
 | Service | Point d'entrée | Réponse |
 |---|---|---|
 | assujettis-service | `POST /interne/assujettis/identite` `{"email": "..."}` | CIN, nom et prénom de l'agent ; 404 s'il n'est sur aucune liste |
-| declaration-service | `GET /interne/declarations/{id}/rapprochement` | biens, véhicules et revenus de la déclaration déposée ; 404 pour un brouillon |
+| declaration-service | `GET /interne/declarations/{id}/rapprochement` | biens, véhicules et revenus de la déclaration déposée, dépôt hors délai, totaux de la déclaration précédente (S34) ; 404 pour un brouillon |
+| scoring-service | `POST /interne/score` | score de 0 à 100, niveau, facteurs principaux (S34, S36) |
 | workflow-service | `POST /interne/rapprochements` | 201 (enregistré), 200 (déjà reçu) |
 
 ## Sécurité
@@ -91,8 +97,8 @@ Points d'entrée internes (réseau `dop-net` seulement, compte de service `recon
 
 ## Pannes
 
-- Service appelé indisponible : le dépôt est retenté 6 fois (2 s, 4 s, 8 s, 16 s, 30 s), puis part dans
-  `dop.reconciliation.depots.dlq` (contrôlée par la CI : aucune lettre morte attendue).
+- Service appelé indisponible (`scoring-service` compris) : le dépôt est retenté 6 fois (2 s, 4 s, 8 s, 16 s, 30 s),
+  puis part dans `dop.reconciliation.depots.dlq` (contrôlée par la CI : aucune lettre morte attendue).
 - Annonce invalide, agent ou déclaration introuvable (404) : refus définitif, sans nouvel essai, en lettre morte.
 - `reconciliation-service` arrêté : les dépôts attendent dans la file et sont traités à son retour.
 
@@ -109,6 +115,8 @@ CRC_RABAT, dont les CIN figurent dans les fiches simulées. Leurs dossiers reste
 | Karim Chraibi | ZZ90004 | 1 : revenus sous-déclarés (DGI) |
 | Soufiane Errami | ZZ90005 | 1 : villa de Kénitra d'un titre sans CIN, rattachée par le nom (homonyme : faux positif attendu) |
 | Hicham Lahlou | ZZ90006 | 3 : villa de Témara (ANCFCC), Mercedes-Benz Classe G (NARSA), revenus (DGI) |
+
+Leurs scores de risque attendus (de 5 pour Nadia Alaoui à 100 pour Hicham Lahlou) sont dans `score-risque.md`.
 
 ## Tests
 
@@ -128,4 +136,5 @@ CRC_RABAT, dont les CIN figurent dans les fiches simulées. Leurs dossiers reste
   dossier définitif).
 - Stack complète (`dast.yml`) : le test de fumée attend le rapprochement du dépôt de test (trois sources, aucun
   écart) et vérifie que `/workflow/interne/...` répond 404 ; le chargement des données synthétiques avec `--temoins`
-  échoue si un témoin n'a pas le nombre d'écarts attendu ; aucune lettre morte dans les files.
+  échoue si un témoin n'a pas le nombre d'écarts attendu ; aucune lettre morte dans les files. Tests du score de
+  risque : `score-risque.md`.

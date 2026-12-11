@@ -17,6 +17,7 @@ class ProprietesRapprochementTest {
             "dop.rapprochement.assujettis-url=http://assujettis-service:8082/",
             "dop.rapprochement.declaration-url=http://declaration-service:8083",
             "dop.rapprochement.workflow-url=http://workflow-service:8085",
+            "dop.rapprochement.scoring-url=http://scoring-service:8090/",
             "dop.rapprochement.compte=reconciliation-service");
 
     @EnableConfigurationProperties(ProprietesRapprochement.class)
@@ -28,6 +29,8 @@ class ProprietesRapprochementTest {
         contexte.withPropertyValues("dop.rapprochement.password=trop-court").run(c -> assertThat(c).hasFailed());
         contexte.withPropertyValues("dop.rapprochement.password=un-mot-de-passe-assez-long",
             "dop.rapprochement.workflow-url=workflow-service:8085").run(c -> assertThat(c).hasFailed());
+        contexte.withPropertyValues("dop.rapprochement.password=un-mot-de-passe-assez-long",
+            "dop.rapprochement.scoring-url=").run(c -> assertThat(c).hasFailed());
     }
 
     @Test void urls_lose_their_trailing_slash_and_the_password_never_shows() {
@@ -35,6 +38,7 @@ class ProprietesRapprochementTest {
             assertThat(c).hasNotFailed();
             ProprietesRapprochement p = c.getBean(ProprietesRapprochement.class);
             assertThat(p.assujettisUrl()).isEqualTo("http://assujettis-service:8082");
+            assertThat(p.scoringUrl()).isEqualTo("http://scoring-service:8090");
             assertThat(p.toString()).contains("password=***").doesNotContain("un-mot-de-passe");
         });
     }

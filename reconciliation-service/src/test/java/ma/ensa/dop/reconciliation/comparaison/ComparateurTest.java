@@ -24,7 +24,7 @@ class ComparateurTest {
     private static ContenuDeclaration declaration(List<BienImmobilier> immobiliers, List<BienMobilier> mobiliers,
                                                   List<Revenu> revenus) {
         return new ContenuDeclaration(43L, "DOP-2026-000043", "agent@test.ma", "CRC_RABAT", "INITIALE", 2026,
-            Instant.parse("2026-12-10T10:00:00Z"), immobiliers, mobiliers, 2025, revenus);
+            Instant.parse("2026-12-10T10:00:00Z"), immobiliers, mobiliers, 2025, revenus, false, null);
     }
 
     private static BienImmobilier bien(String adresse, int superficie) {
@@ -156,7 +156,7 @@ class ComparateurTest {
     @Test void the_revenue_year_is_the_one_of_the_declaration_section_or_the_previous_year() {
         assertThat(Comparateur.anneeDesRevenus(declaration(List.of(), List.of(), List.of()))).contains(2025);
         assertThat(Comparateur.anneeDesRevenus(new ContenuDeclaration(1L, "DOP-2026-000001", "a@test.ma", "CRC_RABAT",
-            "INITIALE", 2027, null, null, null, null, null))).contains(2026);
+            "INITIALE", 2027, null, null, null, null, null, null, null))).contains(2026);
     }
 
     @Test void texts_are_compared_without_accents_case_or_punctuation() {

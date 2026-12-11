@@ -118,7 +118,7 @@ jobs:
           exit $bad
 
       # ---- Test d'integration ----
-      - name: Smoke test (routage, JWT, 401, ports, journal d'audit, pieces, recepisse, dossier de suivi, rapprochement, rate limiting)
+      - name: Smoke test (routage, JWT, 401, ports, journal d'audit, pieces, recepisse, dossier de suivi, rapprochement, score de risque, rate limiting)
         run: |
           # Compte admin de test (valeurs de .env.example) : lecture du journal d'audit (S67)
           DOP_ADMIN_EMAIL="$(grep '^DOP_ADMIN_EMAIL=' .env | cut -d= -f2-)"
@@ -215,8 +215,10 @@ jobs:
       # mettre a jour sans rien creer en double. Les comptes crees restent dans RUNNER_TEMP (jamais dans les logs).
       # S31 : --temoins ajoute les 6 temoins du rapprochement ; le script echoue si le nombre d'ecarts trouves par
       # reconciliation-service (DGI, ANCFCC, NARSA simules) pour l'un d'eux n'est pas celui attendu (7 en tout).
+      # S34 : il echoue aussi si un temoin n'a pas de score de risque (scoring-service), ou si le temoin aux 3 ecarts
+      # n'a pas le score le plus eleve et le temoin sans ecart le plus faible.
       # L'etape suivante verifie que tous les evenements produits ont ete consommes, sans lettre morte.
-      - name: Donnees synthetiques - chargement par l'API, rapprochement des temoins, puis relance (S63, S31)
+      - name: Donnees synthetiques - chargement par l'API, rapprochement et score des temoins, puis relance (S63, S31, S34)
         run: |
           set -o pipefail
           # HTTPS (S57) : autorite de test lue dans DOP_CA

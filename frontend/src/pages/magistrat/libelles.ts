@@ -1,4 +1,12 @@
-import type { Correspondance, SourceAdministration, StatutDossier, StatutEcart, TypeEcart } from '../../api/types'
+import type {
+  Correspondance,
+  FacteurRisque,
+  NiveauRisque,
+  SourceAdministration,
+  StatutDossier,
+  StatutEcart,
+  TypeEcart,
+} from '../../api/types'
 import type { StatusTone } from '../../design-system'
 import type { Cle } from '../../i18n'
 
@@ -51,4 +59,37 @@ export const STATUT_ECART_TONES: Record<StatutEcart, StatusTone> = {
   A_EXAMINER: 'warning',
   FAUX_POSITIF: 'neutral',
   CONFIRME: 'danger',
+}
+
+// S34 à S36 : niveau du score de risque et indicateurs qui l'expliquent (libellé, puis valeur de la déclaration).
+export const NIVEAU_RISQUE_LABELS: Record<NiveauRisque, Cle> = {
+  FAIBLE: 'libelles.niveauRisque.FAIBLE',
+  MOYEN: 'libelles.niveauRisque.MOYEN',
+  ELEVE: 'libelles.niveauRisque.ELEVE',
+}
+
+export const NIVEAU_RISQUE_TONES: Record<NiveauRisque, StatusTone> = {
+  FAIBLE: 'success',
+  MOYEN: 'warning',
+  ELEVE: 'danger',
+}
+
+export const FACTEUR_RISQUE_LABELS: Record<FacteurRisque, Cle> = {
+  ECARTS_IMMOBILIERS: 'libelles.facteurRisque.ECARTS_IMMOBILIERS',
+  ECARTS_VEHICULES: 'libelles.facteurRisque.ECARTS_VEHICULES',
+  ECARTS_REVENUS: 'libelles.facteurRisque.ECARTS_REVENUS',
+  ECARTS_PAR_NOM: 'libelles.facteurRisque.ECARTS_PAR_NOM',
+  PATRIMOINE_SUR_REVENUS: 'libelles.facteurRisque.PATRIMOINE_SUR_REVENUS',
+  PROGRESSION_PATRIMOINE: 'libelles.facteurRisque.PROGRESSION_PATRIMOINE',
+  DEPOT_HORS_DELAI: 'libelles.facteurRisque.DEPOT_HORS_DELAI',
+}
+
+export const FACTEUR_RISQUE_VALEURS: Record<FacteurRisque, Cle> = {
+  ECARTS_IMMOBILIERS: 'risque.valeur.ECARTS_IMMOBILIERS',
+  ECARTS_VEHICULES: 'risque.valeur.ECARTS_VEHICULES',
+  ECARTS_REVENUS: 'risque.valeur.ECARTS_REVENUS',
+  ECARTS_PAR_NOM: 'risque.valeur.ECARTS_PAR_NOM',
+  PATRIMOINE_SUR_REVENUS: 'risque.valeur.PATRIMOINE_SUR_REVENUS',
+  PROGRESSION_PATRIMOINE: 'risque.valeur.PROGRESSION_PATRIMOINE',
+  DEPOT_HORS_DELAI: 'risque.valeur.DEPOT_HORS_DELAI',
 }

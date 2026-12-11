@@ -2,13 +2,23 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { lireRapprochement, qualifierEcart } from '../../api/endpoints'
 import { ApiError } from '../../api/errors'
-import type { DecisionSurEcart, EcartRapprochement, RapprochementResponse, StatutDossier } from '../../api/types'
+import type { DecisionSurEcart, EcartRapprochement, RapprochementResponse, RisqueDeclaration, StatutDossier } from '../../api/types'
 import { useApi } from '../../api/useApi'
 import { Chargement } from '../../components/Chargement'
 import { Alert, Button, Card, Field, Select, StatusBadge } from '../../design-system'
 import { formatDateHeure } from '../../format'
 import { riche, useT } from '../../i18n'
-import { CORRESPONDANCE_LABELS, SOURCE_LABELS, STATUT_ECART_LABELS, STATUT_ECART_TONES, TYPE_ECART_LABELS } from './libelles'
+import {
+  CORRESPONDANCE_LABELS,
+  FACTEUR_RISQUE_LABELS,
+  FACTEUR_RISQUE_VALEURS,
+  NIVEAU_RISQUE_LABELS,
+  NIVEAU_RISQUE_TONES,
+  SOURCE_LABELS,
+  STATUT_ECART_LABELS,
+  STATUT_ECART_TONES,
+  TYPE_ECART_LABELS,
+} from './libelles'
 
 const MOTIF_MAX = 1000
 const DECISIONS: readonly DecisionSurEcart[] = ['FAUX_POSITIF', 'CONFIRME']
@@ -21,6 +31,7 @@ function qualifiable(statut: StatutDossier): boolean {
 // S31 à S33 : rapprochement de la déclaration avec les données de la DGI, de l'ANCFCC et de la NARSA (reconciliation-
 // service), écarts détectés avec leur détail (S32), puis qualification de chacun par le magistrat : faux positif ou
 // confirmé, avec un motif, tracée dans l'historique du dossier (S33). Le serveur reste juge de chaque décision.
+// S34/S36 : score de risque de la déclaration, calculé avec le rapprochement, et les facteurs qui l'expliquent.
 export function Rapprochement({ dossierId, statut, onQualifie }: { dossierId: number; statut: StatutDossier; onQualifie: () => void }) {
   const t = useT()
   const chargement = useApi(() => lireRapprochement(dossierId), [dossierId])
@@ -79,10 +90,56 @@ function Resultat({
           </>
         )}
       </Card>
+      {r.risque && <ScoreDeRisque risque={r.risque} />}
       {r.ecarts.map((e) => (
         <Ecart key={e.id} ecart={e} modifiable={qualifiable(statut)} qualifier={(decision, motif) => qualifier(e, decision, motif)} />
       ))}
     </div>
+  )
+}
+
+/** Valeur d'un indicateur, à la française (au plus une décimale : 6,4 années de revenus). */
+function nombre(valeur: number): string {
+  return valeur.toLocaleString('fr-FR', { maximumFractionDigits: 1 })
+}
+
+/**
+ * S34/S36 : score de 0 à 100 et son niveau, puis ses facteurs principaux (au plus trois, du plus fort au plus faible),
+ * chacun avec la valeur de la déclaration et sa part de la hausse du score. Une aide pour ordonner les contrôles.
+ */
+function ScoreDeRisque({ risque }: { risque: RisqueDeclaration }) {
+  const t = useT()
+  return (
+    <Card>
+      <h3 style={{ marginTop: 0 }}>{t('risque.titre')}</h3>
+      <p className="dop-score">
+        <strong>{t('risque.scoreSur100', { score: risque.score })}</strong>{' '}
+        <StatusBadge tone={NIVEAU_RISQUE_TONES[risque.niveau]}>{t(NIVEAU_RISQUE_LABELS[risque.niveau])}</StatusBadge>
+      </p>
+      <p className="dop-muted">{t('risque.avertissement', { modele: risque.modele })}</p>
+      <h4>{t('risque.facteursPrincipaux')}</h4>
+      {risque.facteurs.length === 0 ? (
+        <p>{t('risque.aucunFacteur')}</p>
+      ) : (
+        <>
+          <p className="dop-muted">{t('risque.explicationFacteurs')}</p>
+          <ol className="dop-historique">
+            {risque.facteurs.map((f) => (
+              <li key={f.code}>
+                {riche(
+                  t('risque.facteur', {
+                    libelle: t(FACTEUR_RISQUE_LABELS[f.code]),
+                    valeur: t(FACTEUR_RISQUE_VALEURS[f.code], { valeur: nombre(f.valeur) }),
+                    part: f.part,
+                  }),
+                  [(c) => <strong>{c}</strong>],
+                )}
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
+    </Card>
   )
 }
 

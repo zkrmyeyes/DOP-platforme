@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -25,6 +26,10 @@ public interface DeclarationRepository extends JpaRepository<Declaration, Long> 
 
     /** S66 : dernière déclaration déposée par l'agent (source du pré-remplissage d'un renouvellement). */
     Optional<Declaration> findFirstByDeclarantEmailAndStatutOrderBySoumiseLeDesc(String declarantEmail, StatutDeclaration statut);
+
+    /** S34 : déclaration déposée par l'agent juste avant ce dépôt (évolution du patrimoine). */
+    Optional<Declaration> findFirstByDeclarantEmailAndStatutAndSoumiseLeBeforeOrderBySoumiseLeDesc(
+        String declarantEmail, StatutDeclaration statut, Instant avant);
 
     /** S20 : une déclaration initiale a-t-elle déjà été déposée par cet agent ? */
     boolean existsByDeclarantEmailAndTypeAndStatut(String declarantEmail, TypeDeclaration type, StatutDeclaration statut);

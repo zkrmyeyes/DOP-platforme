@@ -75,8 +75,10 @@ secret JWT restent passés directement aux services par `docker-compose.yml` dep
 S31 : le compte de service des appels internes suit la même règle. `config-repo/assujettis-service.yml`,
 `declaration-service.yml` et `workflow-service.yml` activent `/interne/**` avec
 `dop.interne.comptes.reconciliation-service.password: ${RECONCILIATION_SERVICE_PASSWORD}`, et
-`config-repo/reconciliation-service.yml` donne les adresses des trois services appelés ; la valeur vient du `.env` de
-chacun des quatre services (ancre `x-compte-rapprochement` de `docker-compose.yml`). Voir `rapprochement.md`.
+`config-repo/reconciliation-service.yml` donne les adresses des services appelés ; la valeur vient du `.env` de
+chacun des services concernés (ancre `x-compte-rapprochement` de `docker-compose.yml`). Voir `rapprochement.md`.
+S34 : `scoring-service` (Python, sans config-service) reçoit le même mot de passe par la même ancre, et
+`config-repo/reconciliation-service.yml` ajoute son adresse (`scoring-url`). Voir `score-risque.md`.
 
 Vérifications automatiques :
 

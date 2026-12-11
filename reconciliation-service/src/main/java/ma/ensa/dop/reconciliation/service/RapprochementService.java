@@ -12,6 +12,8 @@ import ma.ensa.dop.reconciliation.comparaison.Ecart;
 import ma.ensa.dop.reconciliation.connecteur.ConnecteurAncfcc;
 import ma.ensa.dop.reconciliation.connecteur.ConnecteurDgi;
 import ma.ensa.dop.reconciliation.connecteur.ConnecteurNarsa;
+import ma.ensa.dop.reconciliation.risque.Indicateurs;
+import ma.ensa.dop.reconciliation.risque.Risque;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -24,6 +26,8 @@ import java.util.Optional;
  * S31 - Rapprochement d'un dépôt : identité de l'agent (assujettis-service), biens et revenus déclarés
  * (declaration-service), fiches des administrations (connecteurs simulés DGI, ANCFCC, NARSA), comparaison, puis envoi
  * du résultat à workflow-service, qui le rattache au dossier et prévient les magistrats du ressort (S32).
+ * S34 - Avant l'envoi, score de risque de la déclaration (scoring-service), à partir d'indicateurs chiffrés : écarts
+ * trouvés, patrimoine au regard des revenus, évolution depuis la déclaration précédente, dépôt hors délai.
  * Rien n'est gardé ici ; les journaux ne contiennent que le numéro de dépôt et le nombre d'écarts.
  */
 @Service
@@ -61,9 +65,11 @@ public class RapprochementService {
         ecarts.addAll(comparateur.biensImmobiliers(ancfcc.titres(agent), contenu));
         ecarts.addAll(comparateur.vehicules(narsa.vehicules(agent), contenu));
 
+        Risque risque = services.score(Indicateurs.calculer(contenu, ecarts));
+
         String ressort = contenu.ressort() != null ? contenu.ressort() : depot.ressort();
         ResultatRapprochement resultat = new ResultatRapprochement(depot.declarationId(), depot.numeroDepot(), ressort,
-            SOURCES, List.copyOf(ecarts));
+            SOURCES, List.copyOf(ecarts), risque);
         services.deposer(resultat);
         log.info("Dépôt {} rapproché avec {} : {} écart(s)", depot.numeroDepot(), SOURCES, ecarts.size());
         return resultat;

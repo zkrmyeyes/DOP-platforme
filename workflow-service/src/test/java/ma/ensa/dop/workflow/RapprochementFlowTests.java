@@ -45,7 +45,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * S31 (résultat du rapprochement déposé par reconciliation-service), S32 (rattachement au dossier, annonce aux
- * magistrats du ressort, détail des écarts) et S33 (faux positif ou confirmé, historique des décisions).
+ * magistrats du ressort, détail des écarts), S33 (faux positif ou confirmé, historique des décisions), S34 à S36
+ * (score de risque reçu avec le résultat, dossiers triés par risque, facteurs principaux du score).
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -91,6 +92,17 @@ class RapprochementFlowTests {
         return """
             {"declarationId":%d,"numeroDepot":"DOP-2026-%06d","ressort":"%s","sources":["DGI","ANCFCC","NARSA"],
              "ecarts":[%s]}""".formatted(declarationId, declarationId, ressort, String.join(",", ecarts));
+    }
+
+    /** S34 - Résultat accompagné d'un score de risque (facteurs : JSON, du plus fort au plus faible). */
+    private static String resultatNote(long declarationId, int score, String niveau, String facteurs, String... ecarts) {
+        return resultat(declarationId, "CRC_RABAT", ecarts).replaceFirst("}\\s*$",
+            ",\"risque\":{\"score\":" + score + ",\"niveau\":\"" + niveau + "\",\"modele\":\"dop-risque-1\","
+                + "\"facteurs\":[" + facteurs + "]}}");
+    }
+
+    private static String facteur(String code, String valeur, int part) {
+        return "{\"code\":\"" + code + "\",\"valeur\":" + valeur + ",\"part\":" + part + "}";
     }
 
     private static final String TERRAIN = """
@@ -228,6 +240,119 @@ class RapprochementFlowTests {
         mvc.perform(post("/interne/rapprochements").with(httpBasic("reconciliation-service", "mauvais-mot-de-passe-123"))
                 .contentType(JSON).content(resultat(47, "CRC_RABAT")))
             .andExpect(status().isUnauthorized());
+        assertThat(rapprochements.count()).isZero();
+    }
+
+    // ---------- S34 à S36 : score de risque ----------
+
+    @Test void the_risk_score_comes_with_the_result_and_is_shown_with_its_main_factors() throws Exception {
+        long dossierId = recevoirDepot(60, "CRC_RABAT");
+        mvc.perform(post("/interne/rapprochements").with(reconciliation()).contentType(JSON)
+                .content(resultatNote(60, 82, "ELEVE", String.join(",", facteur("ECARTS_IMMOBILIERS", "1.0", 55),
+                    facteur("PROGRESSION_PATRIMOINE", "3.4", 30), facteur("DEPOT_HORS_DELAI", "1.0", 15)), TERRAIN)))
+            .andExpect(status().isCreated());
+
+        mvc.perform(get("/dossiers/" + dossierId + "/rapprochement").with(rabat()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.risque.score").value(82))
+            .andExpect(jsonPath("$.risque.niveau").value("ELEVE"))
+            .andExpect(jsonPath("$.risque.libelleNiveau").value("Élevé"))
+            .andExpect(jsonPath("$.risque.modele").value("dop-risque-1"))
+            .andExpect(jsonPath("$.risque.facteurs[*].code").value(contains("ECARTS_IMMOBILIERS",
+                "PROGRESSION_PATRIMOINE", "DEPOT_HORS_DELAI")))
+            .andExpect(jsonPath("$.risque.facteurs[0].libelle")
+                .value("Titres fonciers connus de l'ANCFCC et absents de la déclaration"))
+            .andExpect(jsonPath("$.risque.facteurs[1].valeur").value(3.4))
+            .andExpect(jsonPath("$.risque.facteurs[1].part").value(30));
+        mvc.perform(get("/dossiers").with(rabat()))
+            .andExpect(jsonPath("$.dossiers[0].scoreRisque").value(82))
+            .andExpect(jsonPath("$.dossiers[0].niveauRisque").value("ELEVE"));
+
+        assertThat(libellesHistorique(dossierId)).last().isEqualTo(
+            "Rapprochement avec les administrations (DGI, ANCFCC, NARSA) : 1 écart à examiner ; score de risque 82/100 (élevé)");
+        // score en clair (tri des dossiers), facteurs chiffrés au repos (S53)
+        assertThat(jdbc.queryForObject("select score_risque from rapprochements", Integer.class)).isEqualTo(82);
+        assertThat(jdbc.queryForObject("select facteurs_risque from rapprochements", String.class))
+            .startsWith("v1:").doesNotContain("PROGRESSION", "3.40");
+        // l'annonce aux magistrats (S32) reste sans contenu : ni score ni facteur
+        assertThat(annonces()).hasSize(1).allSatisfy(a -> assertThat(a.getContenu()).doesNotContain("82", "risque"));
+    }
+
+    @Test void a_result_received_before_scoring_existed_has_no_risk_and_its_case_is_listed_last() throws Exception {
+        long ancien = recevoirDepot(61, "CRC_RABAT");
+        deposer(resultat(61, "CRC_RABAT", TERRAIN));
+        mvc.perform(get("/dossiers/" + ancien + "/rapprochement").with(rabat()))
+            .andExpect(jsonPath("$.effectue").value(true))
+            .andExpect(jsonPath("$.risque").doesNotExist());
+        assertThat(libellesHistorique(ancien)).last()
+            .isEqualTo("Rapprochement avec les administrations (DGI, ANCFCC, NARSA) : 1 écart à examiner");
+    }
+
+    @Test void cases_are_sorted_by_risk_score_and_those_without_a_score_come_last() throws Exception {
+        long faible = recevoirDepot(62, "CRC_RABAT");
+        long eleve = recevoirDepot(63, "CRC_RABAT");
+        long enAttente = recevoirDepot(64, "CRC_RABAT");          // rapprochement pas encore reçu
+        long sansScore = recevoirDepot(65, "CRC_RABAT");          // reçu avant S34
+        long moyen = recevoirDepot(66, "CRC_RABAT");
+        long autreRessort = recevoirDepot(67, "CRC_FES");
+        deposer(resultatNote(62, 12, "FAIBLE", ""));
+        deposer(resultatNote(63, 91, "ELEVE", facteur("ECARTS_REVENUS", "1.0", 100), TERRAIN));
+        deposer(resultat(65, "CRC_RABAT"));
+        deposer(resultatNote(66, 47, "MOYEN", facteur("ECARTS_PAR_NOM", "1.0", 100), VOITURE));
+        deposer(resultat(67, "CRC_FES").replaceFirst("}\\s*$",
+            ",\"risque\":{\"score\":99,\"niveau\":\"ELEVE\",\"modele\":\"dop-risque-1\",\"facteurs\":[]}}"));
+
+        mvc.perform(get("/dossiers").param("tri", "risque").with(rabat()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.total").value(5))
+            .andExpect(jsonPath("$.dossiers[*].id").value(contains((int) eleve, (int) moyen, (int) faible,
+                (int) sansScore, (int) enAttente)))
+            .andExpect(jsonPath("$.dossiers[*].niveauRisque").value(contains("ELEVE", "MOYEN", "FAIBLE", null, null)))
+            .andExpect(jsonPath("$.dossiers[0].scoreRisque").value(91))
+            .andExpect(jsonPath("$.dossiers[3].scoreRisque").value(nullValue()))
+            .andExpect(jsonPath("$.dossiers[3].ecartsAExaminer").value(0))
+            .andExpect(jsonPath("$.dossiers[4].ecartsAExaminer").value(nullValue()));
+
+        // pagination dans le même ordre ; par défaut, le plus récent d'abord
+        mvc.perform(get("/dossiers").param("tri", "risque").param("taille", "2").param("page", "1").with(rabat()))
+            .andExpect(jsonPath("$.dossiers[*].id").value(contains((int) faible, (int) sansScore)));
+        mvc.perform(get("/dossiers").with(rabat()))
+            .andExpect(jsonPath("$.dossiers[*].id").value(contains((int) moyen, (int) sansScore, (int) enAttente,
+                (int) eleve, (int) faible)));
+
+        // avec un filtre de statut
+        mvc.perform(post("/dossiers/" + faible + "/examen").with(rabat())).andExpect(status().isOk());
+        mvc.perform(post("/dossiers/" + moyen + "/examen").with(rabat())).andExpect(status().isOk());
+        mvc.perform(get("/dossiers").param("tri", "risque").param("statut", "EN_EXAMEN").with(rabat()))
+            .andExpect(jsonPath("$.total").value(2))
+            .andExpect(jsonPath("$.dossiers[*].id").value(contains((int) moyen, (int) faible)));
+
+        // ABAC : le dossier d'un autre ressort n'apparaît jamais, même au score le plus haut
+        mvc.perform(get("/dossiers").param("tri", "risque").with(magistrat("CRC_FES")))
+            .andExpect(jsonPath("$.dossiers[*].id").value(contains((int) autreRessort)));
+
+        mvc.perform(get("/dossiers").param("tri", "score").with(rabat()))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.champ").value("tri"));
+    }
+
+    @Test void invalid_risk_scores_are_refused() throws Exception {
+        String valide = facteur("ECARTS_IMMOBILIERS", "1.0", 100);
+        for (String invalide : List.of(
+                resultatNote(68, 101, "ELEVE", valide),
+                resultatNote(68, -1, "FAIBLE", valide),
+                resultatNote(68, 82, "CRITIQUE", valide),
+                resultatNote(68, 82, "ELEVE", facteur("AGE_DE_L_AGENT", "52", 100)),
+                resultatNote(68, 82, "ELEVE", facteur("ECARTS_IMMOBILIERS", "1.0", 120)),
+                resultatNote(68, 82, "ELEVE", facteur("ECARTS_IMMOBILIERS", "2000000", 100)),
+                resultatNote(68, 82, "ELEVE", valide).replace("dop-risque-1", "modèle <script>"),
+                resultatNote(68, 82, "ELEVE", valide).replace("\"score\":82,", "")))
+            mvc.perform(post("/interne/rapprochements").with(reconciliation()).contentType(JSON).content(invalide))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/interne/rapprochements").with(reconciliation()).contentType(JSON)
+                .content(resultatNote(68, 82, "ELEVE", valide + "," + facteur("ECARTS_IMMOBILIERS", "2.0", 0))))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.champ").value("risque"));
         assertThat(rapprochements.count()).isZero();
     }
 

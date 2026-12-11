@@ -235,6 +235,10 @@ describe("Maquettes des espaces de chaque rôle (S85)", () => {
 
     const ouverts = (await appeler('GET', '/workflow/dossiers?statut=OUVERT', { jeton: jeton(MAGISTRAT) })).corps as PageDossiers
     expect(ouverts.dossiers.map((d) => d.id)).toEqual([103])
+
+    // S35 : par score de risque décroissant, le dossier sans score (rapprochement en cours) à la fin
+    const parRisque = (await appeler('GET', '/workflow/dossiers?tri=risque', { jeton: jeton(MAGISTRAT) })).corps as PageDossiers
+    expect(parRisque.dossiers.map((d) => d.scoreRisque)).toEqual([78, 9, null])
   })
 
   it("administrateur : comptes (inscriptions comprises) et journal d'audit chaîné, filtrable", async () => {

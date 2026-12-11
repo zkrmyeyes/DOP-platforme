@@ -42,12 +42,14 @@ public class DossierController {
             Ressort.depuisCode(auth.getToken().getClaimAsString("ressort")));
     }
 
+    /** S35 - {@code tri} : "depot" (le plus récent d'abord, par défaut) ou "risque" (score décroissant). */
     @GetMapping
     public PageDossiers lister(@RequestParam(required = false) StatutDossier statut,
+                               @RequestParam(defaultValue = DossierService.TRI_DEPOT) String tri,
                                @RequestParam(defaultValue = "0") int page,
                                @RequestParam(defaultValue = "20") int taille,
                                JwtAuthenticationToken auth) {
-        return service.lister(magistrat(auth), statut, page, taille);
+        return service.lister(magistrat(auth), statut, tri, page, taille);
     }
 
     @GetMapping("/{id}")

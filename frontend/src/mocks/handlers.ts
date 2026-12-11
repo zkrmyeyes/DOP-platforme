@@ -132,8 +132,10 @@ export const handlers = [
     const p = porteur(request)
     if (!p?.ressort)
       return erreur(403, "Aucun ressort n'est affecté à ce compte magistrat : demander à l'administrateur de l'affecter")
-    const statut = new URL(request.url).searchParams.get('statut') as StatutDossier | null
-    return HttpResponse.json(donnees.dossiers(p.ressort, statut))
+    const params = new URL(request.url).searchParams
+    const statut = params.get('statut') as StatutDossier | null
+    const tri = params.get('tri') === 'risque' ? 'risque' : 'depot'
+    return HttpResponse.json(donnees.dossiers(p.ressort, statut, new Date(), tri))
   }),
 
   http.get(`${API}/auth/users`, ({ request }) => {

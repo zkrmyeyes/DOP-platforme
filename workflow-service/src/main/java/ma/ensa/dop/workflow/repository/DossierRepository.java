@@ -6,6 +6,8 @@ import ma.ensa.dop.workflow.entity.StatutDossier;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 import java.util.Optional;
@@ -25,4 +27,23 @@ public interface DossierRepository extends JpaRepository<Dossier, Long> {
     Page<Dossier> findByRessort(Ressort ressort, Pageable page);
 
     Page<Dossier> findByRessortAndStatut(Ressort ressort, StatutDossier statut, Pageable page);
+
+    /**
+     * S35 - Dossiers du ressort par score de risque décroissant ; sans score (rapprochement attendu, ou reçu avant S34)
+     * à la fin : -1 plutôt que "nulls last", que Hibernate omet quand il croit que la base range déjà les nuls ainsi.
+     */
+    @Query(value = """
+        select d from Dossier d left join Rapprochement r on r.declarationId = d.declarationId
+        where d.ressort = :ressort
+        order by coalesce(r.scoreRisque, -1) desc, d.ouvertLe desc, d.id desc""",
+        countQuery = "select count(d) from Dossier d where d.ressort = :ressort")
+    Page<Dossier> parRisque(@Param("ressort") Ressort ressort, Pageable page);
+
+    /** S35 - Idem, pour un statut donné. */
+    @Query(value = """
+        select d from Dossier d left join Rapprochement r on r.declarationId = d.declarationId
+        where d.ressort = :ressort and d.statut = :statut
+        order by coalesce(r.scoreRisque, -1) desc, d.ouvertLe desc, d.id desc""",
+        countQuery = "select count(d) from Dossier d where d.ressort = :ressort and d.statut = :statut")
+    Page<Dossier> parRisque(@Param("ressort") Ressort ressort, @Param("statut") StatutDossier statut, Pageable page);
 }
