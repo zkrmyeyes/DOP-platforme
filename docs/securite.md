@@ -56,9 +56,14 @@ Les CVE de score < 9 (log4j, jackson, hibernate-validator...) ne bloquent pas : 
 **Ticket a creer** : « Migration Spring Boot 4 / Spring Framework 7 » (chantier : Spring Security, JPA, tests, Spring Cloud), a planifier apres les fonctionnalites.
 
 ## Secrets et hygiene
-- Secrets GitHub (Actions **et** Dependabot) : `SONAR_TOKEN`, `NVD_API_KEY` ; a venir : `DOP_CRYPTO_KEY`.
-- Secrets d'execution locale dans `.env` (non versionne) : `JWT_SECRET`, `MFA_ENCRYPTION_KEY`, `DB_PASSWORD`, `DOP_ADMIN_*`, `FRONTEND_PORT`.
-- **Token SonarCloud a regenerer** (expose sur une capture). Generer les secrets avec `openssl rand -base64 32`.
+- Secrets GitHub (Actions **et** Dependabot) : `SONAR_TOKEN`, `NVD_API_KEY`.
+- Secrets d'execution dans `.env` (non versionne, droits 600) : cles AES-256 de chaque service, secret JWT, mots de passe
+  des bases, du broker, de l'annuaire, de la configuration, du compte de service et de l'administrateur. Inventaire
+  complet : `docs/secrets-management.md`.
+- `.env` est cree par `python3 scripts/generer-env.py` (valeurs aleatoires propres a l'installation, aucune affichee) et
+  controle par `--verifier` (variables manquantes, valeurs de DEV de `.env.example`, formats) ; la DAST utilise le meme
+  script (S76).
+- **Token SonarCloud a regenerer** (expose sur une capture).
 
 ## Procedures
 - Scanner une image : `MSYS_NO_PATHCONV=1 docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.71.0 image --severity CRITICAL --ignore-unfixed dop/frontend`
