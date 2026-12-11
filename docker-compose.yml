@@ -12,6 +12,9 @@
 # La gateway applique un rate limiting par IP (Redis) : au-dela du seuil -> HTTP 429.
 # S59 : une base PostgreSQL par service (serveur `postgres`, un compte par base), schema cree par les migrations
 # Flyway de chaque service. Donnees conservees dans le volume postgres-data ; `docker compose down -v` les efface.
+# S61 : chaque service Java lit sa configuration dans config-service (dossier versionne config-repo/, sans aucun
+# secret) et s'inscrit dans l'annuaire discovery-service (Eureka), ou la gateway trouve les services (routes lb://).
+# Les secrets restent dans .env, passes en variables d'environnement. Voir docs/configuration-centralisee.md.
 
 x-java-service: &java-service
   restart: unless-stopped
@@ -23,16 +26,33 @@ x-java-service: &java-service
     retries: 10
     start_period: 180s   # 10 JVM Spring demarrent ensemble apres un build : ~185 s observes
 
-# S59 - Les services a base de donnees attendent que PostgreSQL reponde avant de demarrer.
+# S61 - Les services Java attendent la configuration centralisee et l'annuaire avant de demarrer.
+x-plateforme-prete: &plateforme-prete
+  config-service:
+    condition: service_healthy
+  discovery-service:
+    condition: service_healthy
+
+# S59 - Les services a base de donnees attendent aussi que PostgreSQL reponde.
 x-postgres-pret: &postgres-pret
+  <<: *plateforme-prete
   postgres:
     condition: service_healthy
 
-# S62 - Connexion des services au broker (journal d'audit, evenements). Identifiants dans .env, jamais en dur.
+# S62 - Connexion des services au broker (journal d'audit, evenements). Identifiants dans .env, jamais en dur ;
+# l'adresse du broker est dans config-repo/application.yml (S61).
 x-rabbitmq-client: &rabbitmq-client
-  SPRING_RABBITMQ_HOST: rabbitmq
   SPRING_RABBITMQ_USERNAME: "${RABBITMQ_USER:?RABBITMQ_USER manquant, voir .env.example}"
   SPRING_RABBITMQ_PASSWORD: "${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD manquant, voir .env.example}"
+
+# S61 - Configuration centralisee : le service la lit au demarrage dans config-service (compte "config") et refuse de
+# demarrer sans elle (Docker le relance). EUREKA_PASSWORD est lu par config-repo/application.yml (adresse de l'annuaire).
+x-config-client: &config-client
+  SPRING_CONFIG_IMPORT: "configserver:http://config-service:8888"
+  SPRING_CLOUD_CONFIG_USERNAME: config
+  SPRING_CLOUD_CONFIG_PASSWORD: "${CONFIG_SERVER_PASSWORD:?CONFIG_SERVER_PASSWORD manquant, voir .env.example}"
+  SPRING_CLOUD_CONFIG_FAIL_FAST: "true"
+  EUREKA_PASSWORD: "${EUREKA_PASSWORD:?EUREKA_PASSWORD manquant, voir .env.example}"
 
 services:
   auth-service:
@@ -48,10 +68,8 @@ services:
       MFA_ENCRYPTION_KEY: "${MFA_ENCRYPTION_KEY:?MFA_ENCRYPTION_KEY manquante (32 octets Base64), copier .env.example vers .env}"
       DOP_ADMIN_EMAIL: "${DOP_ADMIN_EMAIL:?DOP_ADMIN_EMAIL manquant, voir .env.example}"
       DOP_ADMIN_PASSWORD: "${DOP_ADMIN_PASSWORD:?DOP_ADMIN_PASSWORD manquant, voir .env.example}"
-      DB_URL: jdbc:postgresql://postgres:5432/auth   # S59 : base propre au service
-      DB_USER: auth
       DB_PASSWORD: "${AUTH_DB_PASSWORD:?AUTH_DB_PASSWORD manquant, voir .env.example}"
-      <<: *rabbitmq-client                              # S68 : audit des comptes, lien de réinitialisation
+      <<: [*rabbitmq-client, *config-client]            # S68 : audit des comptes, lien de réinitialisation
     depends_on: *postgres-pret
 
   assujettis-service:
@@ -64,10 +82,8 @@ services:
     environment:
       SERVER_PORT: 8082
       JWT_SECRET: "${JWT_SECRET:?JWT_SECRET manquant, copier .env.example vers .env}"
-      DB_URL: jdbc:postgresql://postgres:5432/assujettis   # S59 : base propre au service
-      DB_USER: assujettis
       DB_PASSWORD: "${ASSUJETTIS_DB_PASSWORD:?ASSUJETTIS_DB_PASSWORD manquant, voir .env.example}"
-      <<: *rabbitmq-client
+      <<: [*rabbitmq-client, *config-client]
     depends_on: *postgres-pret
 
   declaration-service:
@@ -81,11 +97,8 @@ services:
       SERVER_PORT: 8083
       JWT_SECRET: "${JWT_SECRET:?JWT_SECRET manquant, copier .env.example vers .env}"
       DECLARATION_ENCRYPTION_KEY: "${DECLARATION_ENCRYPTION_KEY:?DECLARATION_ENCRYPTION_KEY manquante (32 octets Base64), copier .env.example vers .env}"
-      ASSUJETTIS_URL: http://assujettis-service:8082     # S70 : liste validée vérifiée avant chaque dépôt
-      DB_URL: jdbc:postgresql://postgres:5432/declaration   # S59 : base propre au service
-      DB_USER: declaration
       DB_PASSWORD: "${DECLARATION_DB_PASSWORD:?DECLARATION_DB_PASSWORD manquant, voir .env.example}"
-      <<: *rabbitmq-client
+      <<: [*rabbitmq-client, *config-client]
     depends_on: *postgres-pret
 
   document-service:
@@ -103,11 +116,8 @@ services:
       # Vides : certificat auto-signé éphémère généré au démarrage (démonstrateur).
       RECEPISSE_KEYSTORE_BASE64: "${RECEPISSE_KEYSTORE_BASE64:-}"
       RECEPISSE_KEYSTORE_PASSWORD: "${RECEPISSE_KEYSTORE_PASSWORD:-}"
-      DECLARATION_URL: http://declaration-service:8083
-      DB_URL: jdbc:postgresql://postgres:5432/document   # S59 : base propre au service
-      DB_USER: document
       DB_PASSWORD: "${DOCUMENT_DB_PASSWORD:?DOCUMENT_DB_PASSWORD manquant, voir .env.example}"
-      <<: *rabbitmq-client
+      <<: [*rabbitmq-client, *config-client]
     depends_on: *postgres-pret
 
   workflow-service:
@@ -122,10 +132,8 @@ services:
       JWT_SECRET: "${JWT_SECRET:?JWT_SECRET manquant, copier .env.example vers .env}"
       # S27/S30 : observations, réponses et motifs chiffrés au repos (AES-256-GCM), clé propre à workflow-service
       WORKFLOW_ENCRYPTION_KEY: "${WORKFLOW_ENCRYPTION_KEY:?WORKFLOW_ENCRYPTION_KEY manquante (32 octets Base64), copier .env.example vers .env}"
-      DB_URL: jdbc:postgresql://postgres:5432/workflow   # S59 : base propre au service
-      DB_USER: workflow
       DB_PASSWORD: "${WORKFLOW_DB_PASSWORD:?WORKFLOW_DB_PASSWORD manquant, voir .env.example}"
-      <<: *rabbitmq-client                              # S25 : dossiers ouverts à l'annonce des dépôts
+      <<: [*rabbitmq-client, *config-client]            # S25 : dossiers ouverts à l'annonce des dépôts
     depends_on: *postgres-pret
 
   reconciliation-service:
@@ -137,6 +145,8 @@ services:
     container_name: dop-reconciliation
     environment:
       SERVER_PORT: 8086
+      <<: *config-client
+    depends_on: *plateforme-prete
 
   notification-service:
     <<: *java-service
@@ -154,10 +164,8 @@ services:
       SMTP_HOST: "${SMTP_HOST:-}"
       # S68 : adresse publique du frontend, pour le lien de réinitialisation du mot de passe
       DOP_URL_FRONTEND: "${DOP_URL_FRONTEND:-https://localhost:3000}"
-      DB_URL: jdbc:postgresql://postgres:5432/notification   # S59 : base propre au service
-      DB_USER: notification
       DB_PASSWORD: "${NOTIFICATION_DB_PASSWORD:?NOTIFICATION_DB_PASSWORD manquant, voir .env.example}"
-      <<: *rabbitmq-client                              # S38/S71 : dépôts, observations, mises en demeure
+      <<: [*rabbitmq-client, *config-client]            # S38/S71 : dépôts, observations, mises en demeure
     depends_on: *postgres-pret
 
   audit-service:
@@ -170,10 +178,8 @@ services:
     environment:
       SERVER_PORT: 8088
       JWT_SECRET: "${JWT_SECRET:?JWT_SECRET manquant, copier .env.example vers .env}"
-      DB_URL: jdbc:postgresql://postgres:5432/audit   # S59 : base propre au service
-      DB_USER: audit
       DB_PASSWORD: "${AUDIT_DB_PASSWORD:?AUDIT_DB_PASSWORD manquant, voir .env.example}"
-      <<: *rabbitmq-client
+      <<: [*rabbitmq-client, *config-client]
     depends_on: *postgres-pret
 
   reporting-service:
@@ -185,6 +191,8 @@ services:
     container_name: dop-reporting
     environment:
       SERVER_PORT: 8089
+      <<: *config-client
+    depends_on: *plateforme-prete
 
   scoring-service:
     build:
@@ -193,12 +201,44 @@ services:
     container_name: dop-scoring
     restart: unless-stopped
     networks: [dop-net]
+    # S61 : s'inscrit dans l'annuaire par son API REST (app/annuaire.py), comme les services Java
+    environment:
+      EUREKA_URL: http://discovery-service:8761/eureka/
+      EUREKA_PASSWORD: "${EUREKA_PASSWORD:?EUREKA_PASSWORD manquant, voir .env.example}"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8090/health', timeout=3)"]
       interval: 15s
       timeout: 5s
       retries: 10
       start_period: 15s
+
+  # S61 - Configuration centralisee (Spring Cloud Config) : sert aux services Java le dossier versionne config-repo/,
+  # monte en lecture seule. Ce dossier ne contient aucun secret (des ${VARIABLES} que chaque service resout lui-meme).
+  config-service:
+    <<: *java-service
+    build:
+      context: .
+      dockerfile: config-service/Dockerfile
+    image: dop/config-service:local
+    container_name: dop-config
+    environment:
+      SERVER_PORT: 8888
+      CONFIG_SERVER_PASSWORD: "${CONFIG_SERVER_PASSWORD:?CONFIG_SERVER_PASSWORD manquant, voir .env.example}"
+    volumes:
+      - ./config-repo:/config-repo:ro
+
+  # S61 - Annuaire des services (Eureka) : les services Java et scoring-service s'y inscrivent, la gateway y trouve
+  # leurs adresses. Protege par HTTP Basic (compte "eureka").
+  discovery-service:
+    <<: *java-service
+    build:
+      context: .
+      dockerfile: discovery-service/Dockerfile
+    image: dop/discovery-service:local
+    container_name: dop-discovery
+    environment:
+      SERVER_PORT: 8761
+      EUREKA_PASSWORD: "${EUREKA_PASSWORD:?EUREKA_PASSWORD manquant, voir .env.example}"
 
   # S59 - Serveur PostgreSQL : une base et un compte par service (infra/postgres/init), aucun acces croise.
   # Joignable uniquement sur dop-net ; tourne sous l'utilisateur postgres (jamais root).
@@ -289,9 +329,10 @@ services:
     networks: [dop-net, dop-edge]
     environment:
       # S57 : profil tls = HTTPS uniquement, TLS 1.3 (application-tls.yml), certificat lu dans /tls
-      SPRING_PROFILES_ACTIVE: docker,tls
-      SPRING_DATA_REDIS_HOST: redis
-      # Rate limiting par IP (requetes/seconde et rafale). Baisser pour tester le 429.
+      SPRING_PROFILES_ACTIVE: tls
+      # S61 : routes vers les services de l'annuaire (lb://), adresse de Redis : config-repo/api-gateway.yml
+      <<: *config-client
+      # Rate limiting par IP (requetes/seconde et rafale), lu par config-repo/api-gateway.yml. Baisser pour tester le 429.
       RATE_LIMIT_REPLENISH_RATE: "${RATE_LIMIT_REPLENISH_RATE:-10}"
       RATE_LIMIT_BURST_CAPACITY: "${RATE_LIMIT_BURST_CAPACITY:-20}"
     volumes:
@@ -304,7 +345,9 @@ services:
       start_period: 40s
     # S58 : la gateway attend Redis (rate limiting) mais seulement le LANCEMENT des services, pas leur bon état : un
     # service lent ou en panne n'empêche plus d'atteindre les autres. Ses routes répondent 503 en attendant.
+    # S61 : elle attend aussi sa configuration (config-service) et l'annuaire où elle trouve les services.
     depends_on:
+      <<: *plateforme-prete
       tls-init:
         condition: service_completed_successfully
       redis:

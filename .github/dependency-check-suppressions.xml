@@ -34,4 +34,28 @@
       <cve>CVE-2026-59270</cve>
     </suppress>
 
+    <suppress until="2027-06-30Z">
+      <notes>
+        S61 - mxparser 1.2.2 (analyseur XML de XStream 1.4.21, tire par le client Eureka) : faux positif.
+        Dependency-Check lui attribue le CPE de XStream 1.2.2 (2006) a cause de son groupId io.github.x-stream ;
+        les CVE listees (CVE-2013-7285, CVE-2021-213xx...) concernent XStream avant 1.4.18, pas mxparser.
+        XStream lui-meme est en 1.4.21 (sans CVE connue de score >= 9). Verifie le 2026-12-10.
+      </notes>
+      <packageUrl regex="true">^pkg:maven/io\.github\.x-stream/mxparser@1\.2\.2$</packageUrl>
+      <cpe>cpe:/a:xstream:xstream</cpe>
+    </suppress>
+
+    <suppress until="2027-03-31Z">
+      <notes>
+        S61 - Spring Cloud Config 4.3.4, CVE-2026-47837 : le point d'entree /monitor (webhooks) du Config Server ne
+        valide pas les requetes. Ce point d'entree n'existe que si spring-cloud-config-monitor est present : il ne l'est
+        pas (config-service n'a que spring-cloud-config-server ; verifie le 2026-12-10). Le client
+        (spring-cloud-config-client et spring-cloud-starter-config, dans chaque service) porte le meme CPE produit
+        mais n'expose aucun /monitor : faux positif pour lui. Correctif open source seulement en 5.0.5 (Spring Boot 4), 4.3.5 reserve au support
+        Enterprise. Source : https://spring.io/security/cve-2026-47837 . Meme ticket de migration que Spring Framework.
+      </notes>
+      <packageUrl regex="true">^pkg:maven/org\.springframework\.cloud/spring-cloud-(config-server|config-client|starter-config)@4\.3\.4$</packageUrl>
+      <cve>CVE-2026-47837</cve>
+    </suppress>
+
 </suppressions>

@@ -4,6 +4,12 @@ server:
 spring:
   application:
     name: assujettis-service
+  # S61 : configuration centralisée (config-repo/, servie par config-service), importée seulement quand
+  # SPRING_CONFIG_IMPORT est défini (docker compose) ; sans elle (tests, lancement local), ce fichier suffit.
+  cloud:
+    config:
+      import-check:
+        enabled: false
   # ===== AJOUTÉ (DODP-21/22/23) =====
   # S59 : base PostgreSQL propre au service (docker compose : DB_URL, DB_USER, DB_PASSWORD) ; sans DB_URL, refus de démarrer
   datasource:
@@ -44,3 +50,9 @@ dop:
     rappel-echeance-jours: 15    # S37 : rappel 15 jours avant l'échéance (défaut, modifiable : S73)
   parametres-legaux:
     chemin: /assujettis/parametres-legaux   # S73 : GET (tout utilisateur connecté), PUT /{code} (ADMIN)
+
+# S61 : inscription dans l'annuaire (discovery-service), activée par la configuration centralisée
+# (config-repo/application.yml) ; désactivée ici pour les tests et le lancement local, sans annuaire.
+eureka:
+  client:
+    enabled: false

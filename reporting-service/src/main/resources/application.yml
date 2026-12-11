@@ -4,9 +4,21 @@ server:
 spring:
   application:
     name: reporting-service
+  # S61 : configuration centralisée (config-repo/, servie par config-service), importée seulement quand
+  # SPRING_CONFIG_IMPORT est défini (docker compose) ; sans elle (tests, lancement local), ce fichier suffit.
+  cloud:
+    config:
+      import-check:
+        enabled: false
 
 management:
   endpoints:
     web:
       exposure:
         include: health,info
+
+# S61 : inscription dans l'annuaire (discovery-service), activée par la configuration centralisée
+# (config-repo/application.yml) ; désactivée ici pour les tests et le lancement local, sans annuaire.
+eureka:
+  client:
+    enabled: false

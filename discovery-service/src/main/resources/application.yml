@@ -1,0 +1,44 @@
+# S61 - Annuaire des services (Eureka). Dans docker compose : http://discovery-service:8761, réseau isolé dop-net.
+server:
+  port: 8761
+
+spring:
+  application:
+    name: discovery-service
+  security:
+    user:
+      name: eureka
+      # Aucune valeur par défaut : sans EUREKA_PASSWORD (fichier .env, jamais versionné), l'annuaire refuse de démarrer.
+      password: ${EUREKA_PASSWORD}
+
+eureka:
+  instance:
+    hostname: localhost
+    registry:
+      # Spring Cloud ouvre un annuaire vide comme s'il comptait déjà une instance (1 par défaut), ce qui annule
+      # l'attente wait-time-in-ms-when-sync-empty ci-dessous ; 0 la rétablit.
+      default-open-for-traffic-count: 0
+  client:
+    # Annuaire seul (pas de réplication vers un autre annuaire) : il ne s'inscrit pas chez lui-même.
+    register-with-eureka: false
+    fetch-registry: false
+    service-url:
+      defaultZone: http://${eureka.instance.hostname}:${server.port}/eureka/
+  server:
+    # Plateforme de démonstration à une instance par service : une instance qui ne renouvelle plus son bail (arrêt
+    # brutal) est retirée de l'annuaire, au lieu d'y être gardée par l'« auto-préservation » prévue pour les pannes
+    # de réseau des grands parcs.
+    enable-self-preservation: false
+    eviction-interval-timer-in-ms: 5000
+    # Les inscriptions et retraits sont visibles de la gateway en quelques secondes (30 s par défaut).
+    response-cache-update-interval-ms: 3000
+    # Annuaire redémarré (vide) : pendant 15 s, il accepte les inscriptions mais refuse les lectures. La gateway garde
+    # alors le dernier registre lu, le temps que chaque service se réinscrive (renouvellement de bail : 10 s), au lieu
+    # de lire un annuaire vide et de répondre 503 (5 min par défaut, trop long au premier démarrage de la plateforme).
+    wait-time-in-ms-when-sync-empty: 15000
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

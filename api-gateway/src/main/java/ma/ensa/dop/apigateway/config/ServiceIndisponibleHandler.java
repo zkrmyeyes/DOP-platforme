@@ -3,6 +3,7 @@ package ma.ensa.dop.apigateway.config;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.cloud.gateway.route.Route;
+import org.springframework.cloud.gateway.support.NotFoundException;
 import org.springframework.cloud.gateway.support.ServerWebExchangeUtils;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
@@ -24,7 +25,8 @@ import java.nio.charset.StandardCharsets;
  * S58 - Un service arrêté ou en cours de redémarrage ne doit pas ressembler à une panne de la gateway.
  * Sans ce gestionnaire, Spring répond 500 (avec une trace d'erreur dans le journal) quand le service d'une route est
  * injoignable. Ici :
- * - service injoignable (connexion refusée, nom inconnu du DNS de Docker, délai de connexion dépassé) : 503
+ * - service injoignable (connexion refusée, nom inconnu du DNS de Docker, délai de connexion dépassé) ou absent de
+ *   l'annuaire (S61 : arrêté proprement, il s'en est retiré ; pas encore réinscrit après un redémarrage) : 503
  *   « Service Unavailable » avec {@code Retry-After}, et un simple avertissement dans le journal ;
  * - connexion coupée avant la réponse (service arrêté pendant la requête) : 502 « Bad Gateway ».
  * Les autres routes ne sont pas concernées et continuent de répondre. Toute autre erreur suit le traitement par
@@ -45,9 +47,7 @@ public class ServiceIndisponibleHandler implements WebExceptionHandler {
         if (statut == null || reponse.isCommitted()) return Mono.error(ex);
 
         String service = service(exchange);
-        log.warn("Route {} : {} ({}), réponse {}", service,
-            statut == HttpStatus.SERVICE_UNAVAILABLE ? "service injoignable" : "connexion coupée avant la réponse",
-            ex.getClass().getSimpleName(), statut.value());
+        log.warn("Route {} : {} ({}), réponse {}", service, raison(ex, statut), ex.getClass().getSimpleName(), statut.value());
         reponse.setStatusCode(statut);
         reponse.getHeaders().setContentType(MediaType.APPLICATION_JSON);
         if (statut == HttpStatus.SERVICE_UNAVAILABLE) reponse.getHeaders().set(HttpHeaders.RETRY_AFTER, REESSAYER_APRES_SECONDES);
@@ -66,9 +66,19 @@ public class ServiceIndisponibleHandler implements WebExceptionHandler {
             // ConnectException couvre la connexion refusée et le délai de connexion dépassé (ConnectTimeoutException).
             if (t instanceof ConnectException || t instanceof UnknownHostException || t instanceof NoRouteToHostException)
                 return HttpStatus.SERVICE_UNAVAILABLE;
+            // S61 : route lb:// d'un service qu'aucune instance ne représente dans l'annuaire
+            if (t instanceof NotFoundException) return HttpStatus.SERVICE_UNAVAILABLE;
             if (t instanceof PrematureCloseException) return HttpStatus.BAD_GATEWAY;
         }
         return null;
+    }
+
+    private static String raison(Throwable ex, HttpStatus statut) {
+        if (statut == HttpStatus.BAD_GATEWAY) return "connexion coupée avant la réponse";
+        for (Throwable t = ex; t != null; t = t.getCause()) {
+            if (t instanceof NotFoundException) return "service absent de l'annuaire";
+        }
+        return "service injoignable";
     }
 
     /** Identifiant de la route (nom du service dans la configuration : lettres, chiffres et tirets). */
