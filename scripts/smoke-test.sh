@@ -232,6 +232,19 @@ if [ -n "${ADMIN_TOKEN:-}" ]; then
     -H 'Content-Type: application/json' -d '{}')
   [ "$c" = 404 ] && ok "points d'entree internes non routes par la gateway (404)" \
     || ko "point d'entree interne joint par la gateway : attendu 404, recu $c"
+  # S34/S35 : score de risque calcule avec le rapprochement (scoring-service, modele entraine sur des donnees
+  #           synthetiques), liste du ressort triable par score decroissant, scoring injoignable depuis la gateway.
+  RISQUE=$(curl -s "$BASE/workflow/dossiers/$DOSSIER_ID/rapprochement" -H "Authorization: Bearer $JUGE_TOKEN" \
+    | python3 -c 'import sys,json; r=json.load(sys.stdin).get("risque") or {}; s=r.get("score"); print("%d/100 %s (%s)" % (s, r["niveau"], r["modele"]) if isinstance(s, int) and 0 <= s <= 100 and r.get("niveau") in ("FAIBLE","MOYEN","ELEVE") else "")' 2>/dev/null)
+  [ -n "$RISQUE" ] && ok "score de risque de la declaration : $RISQUE (S34)" \
+    || ko "score de risque absent du rapprochement du dossier $DOSSIER_ID"
+  TRI=$(curl -s "$BASE/workflow/dossiers?tri=risque&taille=100" -H "Authorization: Bearer $JUGE_TOKEN" \
+    | python3 -c 'import sys,json; s=[d["scoreRisque"] for d in json.load(sys.stdin)["dossiers"]]; n=[x for x in s if x is not None]; print("ok" if s and n == sorted(n, reverse=True) and s[:len(n)] == n else "")' 2>/dev/null)
+  [ "$TRI" = ok ] && ok "dossiers du ressort tries par score de risque decroissant (S35)" \
+    || ko "tri des dossiers par risque (GET /workflow/dossiers?tri=risque)"
+  c=$(code -X POST "$BASE/scoring/interne/score" -H 'Content-Type: application/json' -d '{}')
+  [ "$c" = 404 ] && ok "score de risque non joignable depuis la gateway (404)" \
+    || ko "scoring-service joint par la gateway : attendu 404, recu $c"
   c=$(code "$BASE/workflow/dossiers/$DOSSIER_ID" -H "Authorization: Bearer $JUGE_FES_TOKEN")
   [ "$c" = 404 ] && ok "dossier invisible pour un magistrat d'un autre ressort (404)" || ko "dossier vu hors ressort ($c)"
   c=$(code -X POST "$BASE/workflow/dossiers/$DOSSIER_ID/examen" -H "Authorization: Bearer $JUGE_TOKEN")

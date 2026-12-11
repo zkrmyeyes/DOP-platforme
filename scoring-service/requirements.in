@@ -1,0 +1,9 @@
+# S34 - Dépendances directes du service (image Docker), versions figées : un même modèle à chaque construction.
+# requirements.txt est le verrou complet (dépendances transitives comprises, empreintes SHA-256), à régénérer
+# après toute modification de ce fichier (pip-tools) :
+#   pip-compile --generate-hashes --allow-unsafe --strip-extras --output-file=requirements.txt requirements.in
+# Dependabot (.github/dependabot.yml, pip) propose les mises à jour et régénère le verrou.
+fastapi==0.167.0
+uvicorn[standard]==0.56.0
+scikit-learn==1.10.0
+numpy==2.5.5

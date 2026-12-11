@@ -55,6 +55,9 @@ import java.util.Optional;
 @Service
 public class DossierService {
     static final String SYSTEME = "systeme";
+    /** S35 - Ordres de la liste des dossiers : par date de dépôt (par défaut) ou par score de risque. */
+    public static final String TRI_DEPOT = "depot";
+    public static final String TRI_RISQUE = "risque";
     static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final Logger log = LoggerFactory.getLogger(DossierService.class);
 
@@ -100,23 +103,39 @@ public class DossierService {
     }
 
     /**
-     * Dossiers du ressort du magistrat, du plus récent au plus ancien, filtrables par statut ; avec, pour chacun, le
-     * nombre d'écarts du rapprochement encore à examiner (S32 ; null tant que le rapprochement n'est pas reçu).
+     * Dossiers du ressort du magistrat, filtrables par statut, du plus récent au plus ancien (tri "depot", par défaut)
+     * ou par score de risque décroissant (tri "risque", S35 : les dossiers encore sans score à la fin) ; avec, pour
+     * chacun, le nombre d'écarts du rapprochement encore à examiner (S32) et le score de risque (S34), null tant que
+     * le rapprochement n'est pas reçu.
      */
     @Transactional(readOnly = true)
-    public PageDossiers lister(Magistrat m, StatutDossier statut, int page, int taille) {
+    public PageDossiers lister(Magistrat m, StatutDossier statut, String tri, int page, int taille) {
         Ressort ressort = ressortDe(m);
+        boolean parRisque = switch (tri == null ? TRI_DEPOT : tri) {
+            case TRI_DEPOT -> false;
+            case TRI_RISQUE -> true;
+            default -> throw new ParametreInvalideException("tri", TRI_DEPOT + " ou " + TRI_RISQUE + " attendu");
+        };
         if (page < 0) throw new ParametreInvalideException("page", "doit être positive ou nulle");
         if (taille < 1 || taille > taillePageMax)
             throw new ParametreInvalideException("taille", "doit être comprise entre 1 et " + taillePageMax);
-        PageRequest demande = PageRequest.of(page, taille, Sort.by(Sort.Order.desc("ouvertLe"), Sort.Order.desc("id")));
-        Page<Dossier> resultat = statut == null
-            ? dossiers.findByRessort(ressort, demande)
-            : dossiers.findByRessortAndStatut(ressort, statut, demande);
-        Map<Long, Integer> aExaminer = rapprochements.aExaminer(
+        Page<Dossier> resultat;
+        if (parRisque) {
+            PageRequest demande = PageRequest.of(page, taille);
+            resultat = statut == null ? dossiers.parRisque(ressort, demande) : dossiers.parRisque(ressort, statut, demande);
+        } else {
+            PageRequest demande = PageRequest.of(page, taille, Sort.by(Sort.Order.desc("ouvertLe"), Sort.Order.desc("id")));
+            resultat = statut == null
+                ? dossiers.findByRessort(ressort, demande)
+                : dossiers.findByRessortAndStatut(ressort, statut, demande);
+        }
+        Map<Long, RapprochementsDossiers.Etat> etats = rapprochements.etats(
             resultat.getContent().stream().map(Dossier::getDeclarationId).toList());
-        return new PageDossiers(resultat.getContent().stream()
-            .map(d -> DossierResume.from(d, aExaminer.get(d.getDeclarationId()))).toList(),
+        return new PageDossiers(resultat.getContent().stream().map(d -> {
+                RapprochementsDossiers.Etat e = etats.get(d.getDeclarationId());
+                return e == null ? DossierResume.from(d, null, null, null)
+                    : DossierResume.from(d, e.aExaminer(), e.scoreRisque(), e.niveauRisque());
+            }).toList(),
             page, taille, resultat.getTotalElements());
     }
 

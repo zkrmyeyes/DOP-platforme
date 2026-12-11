@@ -106,12 +106,13 @@ jobs:
         with:
           python-version: '3.12'
           cache: pip
-          cache-dependency-path: scoring-service/requirements.txt
+          cache-dependency-path: scoring-service/requirements*.txt
 
+      # S34 : verrou complet avec empreintes SHA-256 (pip-compile, requirements-dev.in) et roues binaires seulement :
+      # aucune version non verifiee, aucun script d'installation execute.
       - name: Install dependencies
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          pip install --require-hashes --only-binary=:all: -r requirements-dev.txt
 
       - name: Run Python tests
         run: python -m pytest -v

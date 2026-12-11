@@ -2,6 +2,7 @@ package ma.ensa.dop.declaration.service;
 
 import ma.ensa.dop.declaration.dto.BienImmobilierResponse;
 import ma.ensa.dop.declaration.dto.ContenuRapprochement;
+import ma.ensa.dop.declaration.dto.ContenuRapprochement.DeclarationPrecedente;
 import ma.ensa.dop.declaration.dto.RevenusResponse;
 import ma.ensa.dop.declaration.entity.Declaration;
 import ma.ensa.dop.declaration.entity.StatutDeclaration;
@@ -9,6 +10,9 @@ import ma.ensa.dop.declaration.exception.DeclarationNotFoundException;
 import ma.ensa.dop.declaration.repository.DeclarationRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.util.Objects;
 
 /**
  * S31 - Contenu d'une déclaration DÉPOSÉE pour le rapprochement avec les administrations (reconciliation-service,
@@ -44,7 +48,25 @@ public class RapprochementInterneService {
             sectionRevenus.annee(),
             sectionRevenus.revenus().stream()
                 .map(r -> new ContenuRapprochement.Revenu(r.categorie().name(), r.montantAnnuel()))
-                .toList());
+                .toList(),
+            Boolean.TRUE.equals(d.getHorsDelai()),
+            precedente(d));
+    }
+
+    /** S34 - Totaux de la déclaration déposée juste avant celle-ci par le même agent, s'il y en a une. */
+    private DeclarationPrecedente precedente(Declaration d) {
+        if (d.getSoumiseLe() == null) return null;
+        return declarations.findFirstByDeclarantEmailAndStatutAndSoumiseLeBeforeOrderBySoumiseLeDesc(
+                d.getDeclarantEmail(), StatutDeclaration.SOUMISE, d.getSoumiseLe())
+            .map(p -> new DeclarationPrecedente(p.getType().name(), p.getAnneeReference(), p.getSoumiseLe(),
+                patrimoine(p), revenus.section(p).total()))
+            .orElse(null);
+    }
+
+    private BigDecimal patrimoine(Declaration d) {
+        BigDecimal immobilier = immobiliers.section(d).stream().map(BienImmobilierResponse::valeur)
+            .filter(Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add);
+        return immobilier.add(mobiliers.section(d).total());
     }
 
     private static ContenuRapprochement.BienImmobilier immobilier(BienImmobilierResponse b) {

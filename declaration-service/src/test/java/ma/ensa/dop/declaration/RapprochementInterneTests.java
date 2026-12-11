@@ -91,6 +91,42 @@ class RapprochementInterneTests {
             .andExpect(jsonPath("$.beneficiaires").doesNotExist());
     }
 
+    @Test void a_first_declaration_has_no_previous_one_and_a_renewal_gets_the_totals_of_the_previous_deposit() throws Exception {
+        long initiale = brouillon();
+        mvc.perform(post("/declarations/" + initiale + "/soumission").with(sara()).contentType(JSON)
+            .content("{\"attestationSurLHonneur\":true}")).andExpect(status().isOk());
+        mvc.perform(get("/interne/declarations/" + initiale + "/rapprochement").with(httpBasic(COMPTE, MOT_DE_PASSE)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.horsDelai").value(false))
+            .andExpect(jsonPath("$.precedente").doesNotExist());
+
+        // S34 : renouvellement (biens repris de la déclaration déposée, revenus de l'année à saisir), avec un bien de plus
+        String json = mvc.perform(post("/declarations").with(sara()).contentType(JSON).content("{\"type\":\"RENOUVELLEMENT\"}"))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        long renouvellement = ((Number) JsonPath.read(json, "$.id")).longValue();
+        mvc.perform(patch("/declarations/" + renouvellement + "/brouillon").with(sara()).contentType(JSON)
+            .content("{\"anneeReference\":" + ANNEE + "}")).andExpect(status().isOk());
+        mvc.perform(post("/declarations/" + renouvellement + "/revenus").with(sara()).contentType(JSON)
+            .content("{\"categorie\":\"TRAITEMENT_SALAIRE\",\"source\":\"Ministère\",\"montantAnnuel\":190000}"))
+            .andExpect(status().isCreated());
+        mvc.perform(post("/declarations/" + renouvellement + "/biens-immobiliers").with(sara()).contentType(JSON)
+            .content("{\"adresse\":\"Lot 7, Témara\",\"superficie\":300,\"valeur\":800000,\"modeAcquisition\":\"ACHAT\"}"))
+            .andExpect(status().isCreated());
+        mvc.perform(post("/declarations/" + renouvellement + "/soumission").with(sara()).contentType(JSON)
+            .content("{\"attestationSurLHonneur\":true}")).andExpect(status().isOk());
+
+        mvc.perform(get("/interne/declarations/" + renouvellement + "/rapprochement").with(httpBasic(COMPTE, MOT_DE_PASSE)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.type").value("RENOUVELLEMENT"))
+            .andExpect(jsonPath("$.biensImmobiliers.length()").value(2))
+            .andExpect(jsonPath("$.precedente.type").value("INITIALE"))
+            .andExpect(jsonPath("$.precedente.anneeReference").value(ANNEE))
+            .andExpect(jsonPath("$.precedente.soumiseLe").isNotEmpty())
+            .andExpect(jsonPath("$.precedente.patrimoine").value(1290000))      // 1 200 000 + 90 000
+            .andExpect(jsonPath("$.precedente.revenus").value(180000))
+            .andExpect(jsonPath("$.precedente.biensImmobiliers").doesNotExist());
+    }
+
     @Test void a_draft_or_an_unknown_declaration_is_not_found() throws Exception {
         long id = brouillon();
         mvc.perform(get("/interne/declarations/" + id + "/rapprochement").with(httpBasic(COMPTE, MOT_DE_PASSE)))

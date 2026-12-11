@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
-import type { DossierResponse, EcartRapprochement, RapprochementResponse } from '../../api/types'
+import type { DossierResponse, EcartRapprochement, RapprochementResponse, RisqueDeclaration } from '../../api/types'
 import { brouillon } from '../../test/declarations'
 import { mockApi } from '../../test/helpers'
 import DossierDetail from './DossierDetail'
@@ -159,6 +159,81 @@ describe('Espace magistrat : écarts dans la liste (S32)', () => {
     expect(ligne('DOP-2026-000007').getByText('2 à examiner')).toBeDefined()
     expect(ligne('DOP-2026-000008').getByText('Rapprochement en cours')).toBeDefined()
     expect(ligne('DOP-2026-000009').getByText('Aucun')).toBeDefined()
+  })
+})
+
+describe('Espace magistrat : score de risque dans la liste et tri par risque (S35)', () => {
+  it('affiche le score de chaque dossier et trie les dossiers par score décroissant', async () => {
+    const page = (dossiers: DossierResponse[]) => ({ dossiers, page: 0, taille: 20, total: dossiers.length })
+    const eleve = dossier({ scoreRisque: 82, niveauRisque: 'ELEVE' })
+    const sansScore = dossier({ id: 6, numeroDepot: 'DOP-2026-000008', scoreRisque: null, niveauRisque: null })
+    const faible = dossier({ id: 7, numeroDepot: 'DOP-2026-000009', scoreRisque: 9, niveauRisque: 'FAIBLE' })
+    const appels = mockApi({
+      'GET /workflow/dossiers?page=0&taille=20': [{ status: 200, body: page([sansScore, faible, eleve]) }],
+      'GET /workflow/dossiers?tri=risque&page=0&taille=20': [{ status: 200, body: page([eleve, faible, sansScore]) }],
+    })
+    render(<Dossiers />)
+    const ligne = (numero: string) => within(screen.getByText(numero).closest('tr') as HTMLElement)
+    expect(await screen.findByRole('columnheader', { name: 'Risque' })).toBeDefined()
+    expect(ligne('DOP-2026-000007').getByText('Élevé : 82/100')).toBeDefined()
+    expect(ligne('DOP-2026-000009').getByText('Faible : 9/100')).toBeDefined()
+    expect(ligne('DOP-2026-000008').getByText('Non calculé')).toBeDefined()
+    expect(screen.getByRole('columnheader', { name: 'Déposée le' }).getAttribute('aria-sort')).toBe('descending')
+
+    fireEvent.change(screen.getByLabelText('Trier par'), { target: { value: 'risque' } })
+    expect(await screen.findByRole('columnheader', { name: 'Risque' })).toBeDefined()
+    await vi.waitFor(() => expect(screen.getByRole('columnheader', { name: 'Risque' }).getAttribute('aria-sort')).toBe('descending'))
+    expect(appels.map((a) => a.path)).toContain('/workflow/dossiers?tri=risque&page=0&taille=20')
+    const numeros = screen.getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[0].textContent)
+    expect(numeros).toEqual(['DOP-2026-000007', 'DOP-2026-000009', 'DOP-2026-000008'])
+    expect(screen.getByRole('columnheader', { name: 'Déposée le' }).getAttribute('aria-sort')).toBeNull()
+  })
+})
+
+const RISQUE: RisqueDeclaration = {
+  score: 82,
+  niveau: 'ELEVE',
+  libelleNiveau: 'Élevé',
+  modele: 'dop-risque-1',
+  facteurs: [
+    { code: 'ECARTS_IMMOBILIERS', libelle: '', valeur: 1, part: 55 },
+    { code: 'PATRIMOINE_SUR_REVENUS', libelle: '', valeur: 6.36, part: 30 },
+    { code: 'DEPOT_HORS_DELAI', libelle: '', valeur: 1, part: 15 },
+  ],
+}
+
+describe('Espace magistrat : score de risque et ses facteurs (S34, S36)', () => {
+  it('affiche le score, son niveau et les facteurs principaux, du plus fort au plus faible', async () => {
+    routesDetail(dossier(), { 'GET /workflow/dossiers/5/rapprochement': [{ status: 200, body: { ...rapprochement([ecart()]), risque: RISQUE } }] })
+    afficherDetail()
+    const carte = (await screen.findByRole('heading', { name: 'Score de risque' })).closest('section') as HTMLElement
+    expect(within(carte).getByText('82/100')).toBeDefined()
+    expect(within(carte).getByText('Élevé')).toBeDefined()
+    expect(within(carte).getByText(/Calculé par le modèle dop-risque-1, entraîné sur des données synthétiques/)).toBeDefined()
+    expect(within(carte).getByRole('heading', { name: 'Facteurs principaux' })).toBeDefined()
+    const facteurs = within(carte).getAllByRole('listitem').map((li) => li.textContent)
+    expect(facteurs).toEqual([
+      "Titres fonciers connus de l'ANCFCC et absents de la déclaration : 1 titre(s) foncier(s) sans bien déclaré correspondant (55 % de la hausse du score).",
+      'Patrimoine élevé au regard des revenus déclarés : patrimoine déclaré égal à 6,4 années de revenus (30 % de la hausse du score).',
+      "Déclaration déposée après l'échéance : déclaration déposée après l'échéance légale (15 % de la hausse du score).",
+    ])
+    expect(within(carte).getByText("Titres fonciers connus de l'ANCFCC et absents de la déclaration").tagName).toBe('STRONG')
+  })
+
+  it('un score sans facteur le dit ; sans score, rien n’est affiché', async () => {
+    routesDetail(dossier(), {
+      'GET /workflow/dossiers/5/rapprochement': [{ status: 200, body: { ...rapprochement([]), risque: { ...RISQUE, score: 4, niveau: 'FAIBLE', facteurs: [] } } }],
+    })
+    const { unmount } = afficherDetail()
+    expect(await screen.findByText('4/100')).toBeDefined()
+    expect(screen.getByText('Faible')).toBeDefined()
+    expect(screen.getByText(/Aucun facteur ne relève le score/)).toBeDefined()
+    unmount()
+
+    routesDetail(dossier(), { 'GET /workflow/dossiers/5/rapprochement': [{ status: 200, body: rapprochement([]) }] })
+    afficherDetail()
+    expect(await screen.findByText(/Aucun écart : la déclaration concorde/)).toBeDefined()
+    expect(screen.queryByRole('heading', { name: 'Score de risque' })).toBeNull()
   })
 })
 

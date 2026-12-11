@@ -1087,6 +1087,19 @@ a.ds-tile:hover {
   margin-top: var(--space-2);
 }
 
+/* S34 : score de risque en grand, suivi de son niveau écrit dans un badge (la couleur ne porte jamais seule le niveau). */
+.dop-score {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-3);
+}
+.dop-score strong {
+  font-size: 2rem;
+  line-height: 1.1;
+}
+
 /* S74 : liste de jauges (taux de dépôt par catégorie). Barre de la couleur de marque sur une piste du même ton,
    plus clair ; le chiffre est toujours écrit à côté : la couleur ne porte jamais seule l'information. */
 .dop-meters {

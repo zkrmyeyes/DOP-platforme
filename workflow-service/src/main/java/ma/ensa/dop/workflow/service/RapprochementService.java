@@ -5,7 +5,9 @@ import ma.ensa.dop.workflow.dto.RapprochementRecu;
 import ma.ensa.dop.workflow.dto.RapprochementResponse;
 import ma.ensa.dop.workflow.entity.DecisionEcart;
 import ma.ensa.dop.workflow.entity.Dossier;
+import ma.ensa.dop.workflow.entity.FacteurRisque;
 import ma.ensa.dop.workflow.entity.Ecart;
+import ma.ensa.dop.workflow.entity.FacteurDuScore;
 import ma.ensa.dop.workflow.entity.Rapprochement;
 import ma.ensa.dop.workflow.entity.SourceAdministration;
 import ma.ensa.dop.workflow.entity.StatutDossier;
@@ -38,7 +40,8 @@ import java.util.stream.Collectors;
  *   par déclaration, avec ses écarts (références et détails chiffrés au repos) ;
  * - S32 : rattaché au dossier, il prévient les magistrats du ressort s'il y a des écarts ; le magistrat en lit le détail ;
  * - S33 : le magistrat qualifie chaque écart (faux positif, par exemple une homonymie, ou confirmé), avec son motif ;
- *   chaque décision est gardée (qui, quand, quoi, pourquoi) et ajoutée à l'historique du dossier, sans le motif.
+ *   chaque décision est gardée (qui, quand, quoi, pourquoi) et ajoutée à l'historique du dossier, sans le motif ;
+ * - S34 à S36 : le score de risque de la déclaration et ses facteurs principaux arrivent avec le résultat.
  * ABAC : comme le dossier, le rapprochement n'est visible que des magistrats de son ressort (404 sinon).
  */
 @Service
@@ -83,8 +86,19 @@ public class RapprochementService {
             if (!sources.contains(e.source()))
                 throw new ParametreInvalideException("ecarts", "écart attribué à une administration non interrogée (" + e.source() + ")");
 
-        Rapprochement r = rapprochements.saveAndFlush(new Rapprochement(recu.declarationId(), recu.numeroDepot(),
-            recu.ressort(), List.copyOf(sources), clock.instant()));
+        if (recu.risque() != null) {
+            Set<FacteurRisque> codes = new LinkedHashSet<>();
+            for (RapprochementRecu.FacteurRecu f : recu.risque().facteurs())
+                if (!codes.add(f.code()))
+                    throw new ParametreInvalideException("risque", "facteur cité deux fois (" + f.code() + ")");
+        }
+
+        Rapprochement nouveau = new Rapprochement(recu.declarationId(), recu.numeroDepot(), recu.ressort(),
+            List.copyOf(sources), clock.instant());
+        if (recu.risque() != null)
+            nouveau.noterRisque(recu.risque().score(), recu.risque().niveau(), recu.risque().facteurs().stream()
+                .map(f -> new FacteurDuScore(f.code(), f.valeur(), f.part())).toList(), recu.risque().modele());
+        Rapprochement r = rapprochements.saveAndFlush(nouveau);
         ecarts.saveAll(recu.ecarts().stream().map(e -> new Ecart(r, e.source(), e.type(), e.correspondance(),
             e.reference().trim(), e.detail().trim())).toList());
         Optional<Dossier> dossier = dossiers.findByDeclarationId(r.getDeclarationId());

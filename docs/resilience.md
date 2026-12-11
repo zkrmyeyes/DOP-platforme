@@ -75,7 +75,7 @@ sont publiées dans le résumé du job.
 | Redémarrage de PostgreSQL | `/declarations` est de nouveau servi sans redémarrer declaration-service |
 | Arrêt de Redis | `/declarations` répond (rate limiting suspendu) |
 | Redémarrage de la gateway | le frontend sert toujours ses pages, puis `/api` fonctionne de nouveau sans redémarrer nginx |
-| Arrêt de l'annuaire et du serveur de configuration (S61) | les 11 services sont inscrits avant la panne ; pendant 15 s d'arrêt, `/declarations` répond (3/3) ; après `docker start`, les 11 services se réinscrivent ; le nombre de requêtes en échec pendant ce temps est publié dans le résumé |
+| Arrêt de l'annuaire et du serveur de configuration (S61) | le test attend que les 11 services soient inscrits (la gateway vient de redémarrer), puis arrête l'annuaire et la configuration ; pendant 15 s d'arrêt, `/declarations` répond (3/3) ; après `docker start`, les 11 services se réinscrivent ; le nombre de requêtes en échec pendant ce temps est publié dans le résumé |
 | Fin | tous les conteneurs sont sains |
 
 ### Résultat mesuré (CI, job DAST du 10/12/2026)

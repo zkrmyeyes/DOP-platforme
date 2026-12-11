@@ -12,7 +12,7 @@ Chaque déclaration déposée ouvre **automatiquement** un dossier de suivi :
 
 Le dossier ne contient que les références du dépôt (numéro, type, année, déclarant, catégorie, ressort). Le contenu de la déclaration reste dans declaration-service.
 
-Le dépôt est aussi rapproché des données de la DGI, de l'ANCFCC et de la NARSA par reconciliation-service (S31) : le résultat est rattaché au dossier, les magistrats du ressort sont prévenus des écarts (S32) et les qualifient, faux positif ou confirmé (S33). Voir `docs/rapprochement.md`.
+Le dépôt est aussi rapproché des données de la DGI, de l'ANCFCC et de la NARSA par reconciliation-service (S31) : le résultat est rattaché au dossier, les magistrats du ressort sont prévenus des écarts (S32) et les qualifient, faux positif ou confirmé (S33). Voir `docs/rapprochement.md`. Il arrive avec le score de risque de la déclaration (S34), qui permet de trier les dossiers (S35) et s'explique par ses facteurs principaux (S36) : voir `docs/score-risque.md`.
 
 ## Statuts
 
@@ -60,14 +60,14 @@ Chaque changement de statut est **historisé** : ancien et nouveau statut, auteu
 
 | Méthode | Chemin | Rôle |
 |---|---|---|
-| GET | `/dossiers?statut=&page=&taille=` | dossiers du ressort, du plus récent au plus ancien (`taille` de 1 à 100) |
+| GET | `/dossiers?statut=&tri=&page=&taille=` | dossiers du ressort, du plus récent au plus ancien (`tri=depot`, par défaut) ou par score de risque décroissant, sans score à la fin (`tri=risque`, S35) ; `taille` de 1 à 100 ; chaque ligne porte `ecartsAExaminer`, `scoreRisque` et `niveauRisque` |
 | GET | `/dossiers/{id}` | détail du dossier |
 | GET | `/dossiers/{id}/historique` | changements de statut, rapprochement reçu et qualification des écarts |
 | POST | `/dossiers/{id}/examen` | ouvre l'examen : statut « En examen » |
 | POST | `/dossiers/{id}/observations` | observation, corps `{"texte": "..."}` (3 à 4000 caractères) |
 | POST | `/dossiers/{id}/cloture` | clôture, corps `{"motif": "..."}` (3 à 1000 caractères) |
 | POST | `/dossiers/{id}/transmission-parquet` | transmission au parquet, corps `{"motif": "..."}` (3 à 1000 caractères) |
-| GET | `/dossiers/{id}/rapprochement` | rapprochement avec les administrations : sources, écarts et décisions (S31, S32) |
+| GET | `/dossiers/{id}/rapprochement` | rapprochement avec les administrations : sources, écarts et décisions (S31, S32), score de risque et ses facteurs principaux (`risque`, S34, S36) |
 | POST | `/dossiers/{id}/ecarts/{ecartId}/decision` | qualification d'un écart, corps `{"decision": "FAUX_POSITIF" ou "CONFIRME", "motif": "..."}` (3 à 1000 caractères), après l'ouverture de l'examen (S33) |
 
 Le détail d'un dossier contient ses observations, avec les réponses, la date de mise en demeure et la date limite de régularisation (`miseEnDemeureLe`, `echeanceRegularisation`).
@@ -94,4 +94,4 @@ La **vue détaillée de la déclaration** (S26) est servie par declaration-servi
 
 ## Données sensibles
 
-Les motifs de clôture et de transmission au parquet, les observations et les réponses, ainsi que les références et détails des écarts du rapprochement et les motifs de leur qualification, sont chiffrés au repos en AES-256-GCM, avec la clé `WORKFLOW_ENCRYPTION_KEY`. En local, ajouter dans `.env` la ligne `WORKFLOW_ENCRYPTION_KEY=` suivie de la valeur générée par `openssl rand -base64 32`. Sans cette clé, le service refuse de démarrer et `docker compose up` s'arrête avec un message explicite.
+Les motifs de clôture et de transmission au parquet, les observations et les réponses, ainsi que les références et détails des écarts du rapprochement, les motifs de leur qualification et les facteurs du score de risque, sont chiffrés au repos en AES-256-GCM, avec la clé `WORKFLOW_ENCRYPTION_KEY`. En local, ajouter dans `.env` la ligne `WORKFLOW_ENCRYPTION_KEY=` suivie de la valeur générée par `openssl rand -base64 32`. Sans cette clé, le service refuse de démarrer et `docker compose up` s'arrête avec un message explicite.

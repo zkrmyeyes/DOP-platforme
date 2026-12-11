@@ -151,6 +151,25 @@ Règle (RG-08, art. 12-13 de la loi 54-06) : seul le déclarant accède à ses d
   décision (faux positif ou confirmé, motif, magistrat, date) est gardée et historisée, chaque appel journalisé
   (actions `RAPPROCHEMENT`, `DECISION_ECART`). Voir `docs/rapprochement.md` et l'ADR 0008.
 
+## Score de risque (S34 à S36)
+
+- **Données minimales** : `scoring-service` ne reçoit que sept indicateurs chiffrés (nombres d'écarts, rapports
+  patrimoine sur revenus, dépôt hors délai) ; un champ en plus, comme un CIN ou un nom, est refusé (422). Les totaux
+  de la déclaration précédente restent entre declaration-service et reconciliation-service, jamais son détail.
+- **Point d'entrée interne** : `POST /interne/score` exige le compte de service (HTTP Basic, comparaison en temps
+  constant) ; sans mot de passe valide dans l'environnement, scoring-service répond 503 plutôt que de s'ouvrir. Pas
+  de documentation interactive ; la gateway répond 404 à `/scoring/interne/...` (vérifié par le test de fumée).
+- **Au repos** : score et niveau en clair dans workflow-service (tri des dossiers), facteurs chiffrés (AES-256-GCM) ;
+  facteur inconnu, en double ou score hors de 0 à 100 refusés (400). Le score n'apparaît ni dans les notifications ni
+  dans les journaux ; il est visible des seuls magistrats du ressort (ABAC, comme le dossier).
+- **Chaîne d'approvisionnement** : dépendances Python verrouillées avec leurs empreintes SHA-256 (`requirements.txt`,
+  généré par pip-compile depuis `requirements.in`) et installées en roues binaires seulement
+  (`--require-hashes --only-binary=:all:`, aucun script d'installation exécuté), suivies par Dependabot et Trivy ;
+  pas de modèle sérialisé (pickle) à désérialiser : le modèle est réentraîné au démarrage, identique à graine fixe.
+  Outils de test hors de l'image (`requirements-dev.txt`).
+- **Usage** : aide à ordonner les contrôles, jamais une décision ; l'interface le rappelle à côté de chaque score.
+  Voir `docs/score-risque.md` et l'ADR 0009.
+
 ## Paramètres légaux (S73)
 
 - **Modification réservée à l'administrateur** (`PUT .../parametres-legaux/{code}`, rôle `ADMIN`, 403 sinon) ; lecture pour tout utilisateur connecté, car ce sont les délais de la loi. L'auteur d'une modification n'est pas exposé par l'API.
