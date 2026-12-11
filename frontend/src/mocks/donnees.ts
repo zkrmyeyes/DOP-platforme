@@ -286,11 +286,12 @@ export function dossiers(ressort: Ressort, statut: StatutDossier | null, aujourd
   const le = (jours: number) => new Date(today.getTime() - jours * JOUR_MS + 9 * 3_600_000).toISOString()
   const tous: DossierResume[] = (
     [
-      [101, 'BENNANI', 'salma.bennani', 'EN_EXAMEN', 12],
-      [102, 'FILALI', 'hind.filali', 'OBSERVATION_EMISE', 30],
-      [103, 'GUERRAOUI', 'mehdi.guerraoui', 'OUVERT', 2],
+      // S32 : écarts du rapprochement à examiner (null : rapprochement en cours)
+      [101, 'BENNANI', 'salma.bennani', 'EN_EXAMEN', 12, 2],
+      [102, 'FILALI', 'hind.filali', 'OBSERVATION_EMISE', 30, 0],
+      [103, 'GUERRAOUI', 'mehdi.guerraoui', 'OUVERT', 2, null],
     ] as const
-  ).map(([id, , courriel, s, jours]) => ({
+  ).map(([id, , courriel, s, jours, ecarts]) => ({
     id,
     declarationId: id - 40,
     numeroDepot: `DOP-${annee}-${String(id - 40).padStart(6, '0')}`,
@@ -303,6 +304,7 @@ export function dossiers(ressort: Ressort, statut: StatutDossier | null, aujourd
     libelleStatut: LIBELLES_STATUTS_DOSSIER[s],
     soumiseLe: le(jours + 1),
     ouvertLe: le(jours),
+    ecartsAExaminer: ecarts,
   }))
   const liste = statut ? tous.filter((d) => d.statut === statut) : tous
   return { dossiers: liste, page: 0, taille: 20, total: liste.length }

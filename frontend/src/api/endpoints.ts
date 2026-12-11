@@ -11,9 +11,11 @@ import type {
   CreateDeclarationRequest,
   DeclarationExamen,
   DeclarationResponse,
+  DecisionSurEcart,
   DossierResponse,
   EtapeDossier,
   PageDossiers,
+  RapprochementResponse,
   StatutDossier,
   PieceResponse,
   Revenu,
@@ -263,6 +265,16 @@ export function cloturerDossier(id: number, motif: string): Promise<DossierRespo
 
 export function transmettreAuParquet(id: number, motif: string): Promise<DossierResponse> {
   return request<DossierResponse>(`/workflow/dossiers/${id}/transmission-parquet`, { method: 'POST', body: { motif } })
+}
+
+/** S31/S32 : rapprochement de la déclaration avec la DGI, l'ANCFCC et la NARSA (« effectue » faux s'il est en cours). */
+export function lireRapprochement(id: number): Promise<RapprochementResponse> {
+  return request<RapprochementResponse>(`/workflow/dossiers/${id}/rapprochement`)
+}
+
+/** S33 : qualification d'un écart (faux positif ou confirmé) avec son motif ; renvoie le rapprochement à jour. */
+export function qualifierEcart(id: number, ecartId: number, decision: DecisionSurEcart, motif: string): Promise<RapprochementResponse> {
+  return request<RapprochementResponse>(`/workflow/dossiers/${id}/ecarts/${ecartId}/decision`, { method: 'POST', body: { decision, motif } })
 }
 
 /** Déclaration déposée complète, pour le magistrat de son ressort (404 sinon). */

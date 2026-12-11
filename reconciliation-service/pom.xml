@@ -41,6 +41,15 @@
                 </exclusion>
             </exclusions>
         </dependency>
+        <!-- S31 : reçoit chaque dépôt (RabbitMQ, file dop.reconciliation.depots), valide les annonces -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-amqp</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-validation</artifactId>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>

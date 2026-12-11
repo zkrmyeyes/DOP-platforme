@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
-import type { DossierResponse } from '../../api/types'
+import type { DossierResponse, EcartRapprochement, RapprochementResponse } from '../../api/types'
 import { brouillon } from '../../test/declarations'
 import { mockApi } from '../../test/helpers'
 import DossierDetail from './DossierDetail'
@@ -46,7 +46,58 @@ const examen = {
   beneficiaires: [],
 }
 
-/** Réponses communes de la vue détaillée : déclaration, pièces et historique (rechargé après chaque action). */
+// S31 à S33 : rapprochement avec les administrations
+const EN_ATTENTE: RapprochementResponse = { effectue: false, effectueLe: null, sources: [], nombreEcarts: 0, aExaminer: 0, ecarts: [] }
+
+function ecart(surcharges: Partial<EcartRapprochement> = {}): EcartRapprochement {
+  return {
+    id: 11,
+    source: 'ANCFCC',
+    libelleSource: 'Agence nationale de la conservation foncière',
+    type: 'BIEN_IMMOBILIER_NON_DECLARE',
+    libelleType: 'Bien immobilier non déclaré',
+    correspondance: 'CIN',
+    libelleCorrespondance: 'Par le CIN',
+    reference: 'Titre foncier 48213/07',
+    detail: 'Terrain de 450 m² à Témara, acquis le 14/03/2024 (titre foncier 48213/07). Aucun bien immobilier de la déclaration ne correspond.',
+    statut: 'A_EXAMINER',
+    libelleStatut: 'À examiner',
+    decideLe: null,
+    decidePar: null,
+    decisions: [],
+    ...surcharges,
+  }
+}
+
+function rapprochement(ecarts: EcartRapprochement[]): RapprochementResponse {
+  return {
+    effectue: true,
+    effectueLe: '2026-12-01T10:00:05Z',
+    sources: [
+      { code: 'DGI', libelle: 'Direction générale des impôts' },
+      { code: 'ANCFCC', libelle: 'Agence nationale de la conservation foncière' },
+      { code: 'NARSA', libelle: 'Agence nationale de la sécurité routière' },
+    ],
+    nombreEcarts: ecarts.length,
+    aExaminer: ecarts.filter((e) => e.statut === 'A_EXAMINER').length,
+    ecarts,
+  }
+}
+
+const REVENUS = ecart({
+  id: 13,
+  source: 'DGI',
+  type: 'REVENUS_SOUS_DECLARES',
+  reference: 'Revenus 2025',
+  detail: 'Revenus imposables 2025 connus de la DGI : 420 000 MAD. Revenus déclarés pour cette année : 300 000 MAD.',
+})
+
+/** Carte d'un écart, trouvée par son titre. */
+async function carteEcart(titre: string): Promise<HTMLElement> {
+  return (await screen.findByRole('heading', { name: titre })).closest('section') as HTMLElement
+}
+
+/** Réponses communes de la vue détaillée : déclaration, pièces, rapprochement et historique (rechargé après chaque action). */
 function routesDetail(d: DossierResponse, extra: Parameters<typeof mockApi>[0] = {}) {
   const historique = Array.from({ length: 4 }, () => ({ status: 200, body: [{ ancienStatut: null, nouveauStatut: 'OUVERT', acteur: 'systeme', survenueLe: '2026-12-01T10:00:01Z', libelle: 'Dossier ouvert' }] }))
   return mockApi({
@@ -56,6 +107,7 @@ function routesDetail(d: DossierResponse, extra: Parameters<typeof mockApi>[0] =
       { status: 200, body: [{ id: 'p1', nomFichier: 'titre.pdf', typeMime: 'application/pdf', taille: 2048, empreinteSha256: 'x', deposeeLe: '2026-11-30T09:00:00Z' }] },
     ],
     'GET /workflow/dossiers/5/historique': historique,
+    'GET /workflow/dossiers/5/rapprochement': [{ status: 200, body: EN_ATTENTE }],
     ...extra,
   })
 }
@@ -83,6 +135,152 @@ describe('Espace magistrat : liste', () => {
     fireEvent.change(screen.getByLabelText('Statut du dossier'), { target: { value: 'MISE_EN_DEMEURE' } })
     expect(await screen.findByText('Aucun dossier pour ce filtre.')).toBeDefined()
     expect(appels.map((a) => a.path)).toContain('/workflow/dossiers?statut=MISE_EN_DEMEURE&page=0&taille=20')
+  })
+})
+
+describe('Espace magistrat : écarts dans la liste (S32)', () => {
+  it('indique les écarts à examiner, ou que le rapprochement est en cours', async () => {
+    mockApi({
+      'GET /workflow/dossiers?page=0&taille=20': [
+        {
+          status: 200,
+          body: {
+            dossiers: [dossier({ ecartsAExaminer: 2 }), dossier({ id: 6, numeroDepot: 'DOP-2026-000008', ecartsAExaminer: null }), dossier({ id: 7, numeroDepot: 'DOP-2026-000009', ecartsAExaminer: 0 })],
+            page: 0,
+            taille: 20,
+            total: 3,
+          },
+        },
+      ],
+    })
+    render(<Dossiers />)
+    const ligne = (numero: string) => within(screen.getByText(numero).closest('tr') as HTMLElement)
+    expect(await screen.findByRole('columnheader', { name: 'Écarts à examiner' })).toBeDefined()
+    expect(ligne('DOP-2026-000007').getByText('2 à examiner')).toBeDefined()
+    expect(ligne('DOP-2026-000008').getByText('Rapprochement en cours')).toBeDefined()
+    expect(ligne('DOP-2026-000009').getByText('Aucun')).toBeDefined()
+  })
+})
+
+describe('Espace magistrat : rapprochement avec les administrations (S31 à S33)', () => {
+  it('rapprochement en cours : « Actualiser » recharge le résultat', async () => {
+    routesDetail(dossier(), { 'GET /workflow/dossiers/5/rapprochement': [{ status: 200, body: EN_ATTENTE }, { status: 200, body: rapprochement([]) }] })
+    afficherDetail()
+    expect(await screen.findByText(/Rapprochement en cours : la déclaration est comparée/)).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: 'Actualiser' }))
+    expect(await screen.findByText('Aucun écart : la déclaration concorde avec les données des administrations interrogées.')).toBeDefined()
+    expect(
+      screen.getByText(/^Rapprochement effectué le .+ avec : Direction générale des impôts \(DGI\), Agence nationale de la conservation foncière \(ANCFCC\), Agence nationale de la sécurité routière \(NARSA\)\.$/),
+    ).toBeDefined()
+  })
+
+  it('affiche chaque écart et son détail ; la qualification attend l’ouverture de l’examen', async () => {
+    routesDetail(dossier(), {
+      'GET /workflow/dossiers/5/rapprochement': [{ status: 200, body: rapprochement([ecart(), REVENUS]) }],
+      'POST /workflow/dossiers/5/examen': [{ status: 200, body: dossier({ statut: 'EN_EXAMEN', examinateur: 'juge@test.ma', examenDebuteLe: '2026-12-10T08:00:00Z' }) }],
+    })
+    afficherDetail()
+    expect(await screen.findByText('2 écart(s) détecté(s), dont 2 à examiner.')).toBeDefined()
+    const terrain = await carteEcart('Écart n° 11 : Bien immobilier non déclaré')
+    expect(within(terrain).getByText(/Terrain de 450 m² à Témara/)).toBeDefined()
+    expect(within(terrain).getByText('Agence nationale de la conservation foncière (ANCFCC)')).toBeDefined()
+    expect(within(terrain).getByText('Titre foncier 48213/07')).toBeDefined()
+    expect(within(terrain).getByText('Par le CIN')).toBeDefined()
+    expect(within(terrain).getByText('À examiner')).toBeDefined()
+    const revenus = await carteEcart("Écart n° 13 : Revenus inférieurs à ceux connus de l'administration fiscale")
+    expect(within(revenus).getByText(/420 000 MAD/)).toBeDefined()
+    expect(screen.getByText("Ouvrez l'examen du dossier pour qualifier les écarts.")).toBeDefined()
+    expect(screen.queryByRole('button', { name: 'Enregistrer la décision' })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: "Ouvrir l'examen" }))
+    expect(await screen.findAllByRole('heading', { name: "Qualifier l'écart" })).toHaveLength(2)
+    expect(screen.queryByText("Ouvrez l'examen du dossier pour qualifier les écarts.")).toBeNull()
+  })
+
+  it('qualifie un écart en faux positif avec son motif ; décision affichée, historique rechargé', async () => {
+    const homonyme = ecart({
+      id: 12,
+      correspondance: 'NOM',
+      libelleCorrespondance: 'Par le nom seul (homonymie possible)',
+      reference: 'Titre foncier 5120/12',
+      detail: 'Villa de 300 m² à Kénitra, acquise le 01/09/1998 (titre foncier 5120/12).',
+    })
+    const motif = 'Homonyme : le titre appartient à une autre personne (CIN différent au registre de Kénitra).'
+    const appels = routesDetail(dossier({ statut: 'EN_EXAMEN' }), {
+      'GET /workflow/dossiers/5/rapprochement': [{ status: 200, body: rapprochement([homonyme]) }],
+      'POST /workflow/dossiers/5/ecarts/12/decision': [
+        {
+          status: 200,
+          body: rapprochement([
+            {
+              ...homonyme,
+              statut: 'FAUX_POSITIF',
+              libelleStatut: 'Faux positif',
+              decideLe: '2026-12-10T09:00:00Z',
+              decidePar: 'juge@test.ma',
+              decisions: [{ decision: 'FAUX_POSITIF', libelleDecision: 'Faux positif', motif, magistrat: 'juge@test.ma', decideLe: '2026-12-10T09:00:00Z' }],
+            },
+          ]),
+        },
+      ],
+    })
+    afficherDetail()
+    const carte = await carteEcart('Écart n° 12 : Bien immobilier non déclaré')
+    expect(within(carte).getByText(/rattachée à l'agent par son nom seul/)).toBeDefined()
+
+    fireEvent.click(within(carte).getByRole('button', { name: 'Enregistrer la décision' }))
+    expect(await within(carte).findByText('Choisissez une décision : faux positif ou confirmé.')).toBeDefined()
+    expect(within(carte).getByText('Saisissez au moins 3 caractères.')).toBeDefined()
+    expect(appels.some((a) => a.method === 'POST')).toBe(false)
+
+    fireEvent.change(within(carte).getByLabelText('Décision'), { target: { value: 'FAUX_POSITIF' } })
+    fireEvent.change(within(carte).getByLabelText('Motif de la décision'), { target: { value: `  ${motif} ` } })
+    fireEvent.click(within(carte).getByRole('button', { name: 'Enregistrer la décision' }))
+    expect(await within(carte).findByRole('heading', { name: 'Revoir la qualification' })).toBeDefined()
+    expect(appels.find((a) => a.method === 'POST')?.body).toEqual({ decision: 'FAUX_POSITIF', motif })
+    expect(within(carte).getByText(motif)).toBeDefined()
+    expect(within(carte).getByText(/, le .+ par juge@test\.ma$/)).toBeDefined()
+    expect((within(carte).getByLabelText('Décision') as HTMLSelectElement).value).toBe('')
+    expect(screen.getByText('1 écart(s) détecté(s), dont 0 à examiner.')).toBeDefined()
+    await vi.waitFor(() => expect(appels.filter((a) => a.path === '/workflow/dossiers/5/historique')).toHaveLength(2))
+  })
+
+  it('affiche le refus du serveur', async () => {
+    routesDetail(dossier({ statut: 'REPONSE_RECUE' }), {
+      'GET /workflow/dossiers/5/rapprochement': [{ status: 200, body: rapprochement([REVENUS]) }],
+      'POST /workflow/dossiers/5/ecarts/13/decision': [{ status: 409, body: { error: 'Enregistrement concurrent : recommencer' } }],
+    })
+    afficherDetail()
+    const carte = await carteEcart("Écart n° 13 : Revenus inférieurs à ceux connus de l'administration fiscale")
+    fireEvent.change(within(carte).getByLabelText('Décision'), { target: { value: 'CONFIRME' } })
+    fireEvent.change(within(carte).getByLabelText('Motif de la décision'), { target: { value: 'Revenus fonciers non déclarés.' } })
+    fireEvent.click(within(carte).getByRole('button', { name: 'Enregistrer la décision' }))
+    expect(await within(carte).findByText('Enregistrement concurrent : recommencer')).toBeDefined()
+    expect((within(carte).getByLabelText('Motif de la décision') as HTMLTextAreaElement).value).toBe('Revenus fonciers non déclarés.')
+  })
+
+  it('dossier clôturé : écarts et décisions en lecture seule', async () => {
+    routesDetail(dossier({ statut: 'CLOTURE', clotureLe: '2026-12-10T09:00:00Z', cloturePar: 'juge@test.ma', motifCloture: 'Écart confirmé, transmis.' }), {
+      'GET /workflow/dossiers/5/rapprochement': [
+        {
+          status: 200,
+          body: rapprochement([
+            {
+              ...REVENUS,
+              statut: 'CONFIRME',
+              libelleStatut: 'Confirmé',
+              decisions: [{ decision: 'CONFIRME', libelleDecision: 'Confirmé', motif: 'Revenus fonciers non déclarés.', magistrat: 'juge@test.ma', decideLe: '2026-12-09T09:00:00Z' }],
+            },
+          ]),
+        },
+      ],
+    })
+    afficherDetail()
+    expect(await screen.findByText('Dossier définitif : la qualification des écarts ne peut plus être modifiée.')).toBeDefined()
+    const carte = await carteEcart("Écart n° 13 : Revenus inférieurs à ceux connus de l'administration fiscale")
+    expect(within(carte).getAllByText('Confirmé')).toHaveLength(2)      // qualification et décision
+    expect(within(carte).getByText('Revenus fonciers non déclarés.')).toBeDefined()
+    expect(screen.queryByRole('button', { name: 'Enregistrer la décision' })).toBeNull()
   })
 })
 

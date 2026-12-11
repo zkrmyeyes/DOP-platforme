@@ -12,7 +12,8 @@ import { useT } from '../../i18n'
 const TAILLE = 20
 const STATUTS = Object.keys(STATUT_DOSSIER_LABELS) as StatutDossier[]
 
-// S46 : dossiers de suivi du ressort du magistrat (le serveur ne renvoie que ceux-là), filtrables par statut.
+// S46 : dossiers de suivi du ressort du magistrat (le serveur ne renvoie que ceux-là), filtrables par statut ;
+// S32 : nombre d'écarts du rapprochement à examiner pour chacun.
 function Dossiers() {
   const t = useT()
   const [statut, setStatut] = useState<StatutDossier | ''>('')
@@ -63,6 +64,7 @@ function ListeDossiers({ resultat, page, setPage }: { resultat: PageDossiers; pa
             <th scope="col">{t('dossiers.type')}</th>
             <th scope="col">{t('dossiers.deposeeLe')}</th>
             <th scope="col">{t('dossiers.statut')}</th>
+            <th scope="col">{t('dossiers.ecartsAExaminer')}</th>
             <th scope="col">
               <span className="ds-visually-hidden">{t('dossiers.action')}</span>
             </th>
@@ -80,6 +82,9 @@ function ListeDossiers({ resultat, page, setPage }: { resultat: PageDossiers; pa
               <td>{formatDate(d.soumiseLe ?? d.ouvertLe)}</td>
               <td>
                 <StatusBadge tone={STATUT_DOSSIER_TONES[d.statut]}>{t(STATUT_DOSSIER_LABELS[d.statut])}</StatusBadge>
+              </td>
+              <td>
+                <EcartsAExaminer nombre={d.ecartsAExaminer} />
               </td>
               <td>
                 <a href={`#/dossiers/${d.id}`}>{t('dossiers.ouvrir')}</a>
@@ -100,6 +105,14 @@ function ListeDossiers({ resultat, page, setPage }: { resultat: PageDossiers; pa
       )}
     </>
   )
+}
+
+/** S32 : écarts du rapprochement encore à qualifier (null : le rapprochement n'est pas encore arrivé). */
+function EcartsAExaminer({ nombre }: { nombre: number | null | undefined }) {
+  const t = useT()
+  if (nombre == null) return <span className="dop-muted">{t('dossiers.rapprochementEnCours')}</span>
+  if (nombre === 0) return <>{t('dossiers.aucunEcartAExaminer')}</>
+  return <StatusBadge tone="warning">{t('dossiers.nombreAExaminer', { nombre })}</StatusBadge>
 }
 
 export default Dossiers

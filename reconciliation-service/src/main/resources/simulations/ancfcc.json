@@ -1,0 +1,16 @@
+[
+  {"numero": "10234/03", "cin": "ZZ90001", "nom": "Alaoui", "prenom": "Nadia", "nature": "Appartement",
+   "commune": "Rabat", "superficie": 120, "acquisLe": "2019-06-12"},
+  {"numero": "22871/03", "cin": "ZZ90002", "nom": "Tazi", "prenom": "Imane", "nature": "Appartement",
+   "commune": "Rabat", "superficie": 95, "acquisLe": "2015-10-02"},
+  {"numero": "48213/07", "cin": "ZZ90002", "nom": "Tazi", "prenom": "Imane", "nature": "Terrain",
+   "commune": "Témara", "superficie": 450, "acquisLe": "2024-03-14"},
+  {"numero": "33310/41", "cin": "ZZ90003", "nom": "Berrada", "prenom": "Omar", "nature": "Maison",
+   "commune": "Casablanca", "superficie": 160, "acquisLe": "2012-04-27"},
+  {"numero": "5120/12", "cin": null, "nom": "ERRAMI", "prenom": "Soufiane", "nature": "Villa",
+   "commune": "Kénitra", "superficie": 300, "acquisLe": "1998-09-01"},
+  {"numero": "61208/03", "cin": "ZZ90006", "nom": "Lahlou", "prenom": "Hicham", "nature": "Appartement",
+   "commune": "Rabat", "superficie": 110, "acquisLe": "2016-01-18"},
+  {"numero": "77452/07", "cin": "ZZ90006", "nom": "Lahlou", "prenom": "Hicham", "nature": "Villa",
+   "commune": "Témara", "superficie": 380, "acquisLe": "2023-05-20"}
+]

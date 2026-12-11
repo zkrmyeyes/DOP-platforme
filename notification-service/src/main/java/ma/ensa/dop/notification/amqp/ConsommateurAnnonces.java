@@ -9,7 +9,7 @@ import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.stereotype.Component;
 
 /**
- * S38/S71/S37 - Une notification par annonce ; S68 - courriel du lien de réinitialisation (sans notification). Annonce illisible ou invalide : refusée sans remise en file (DLQ de la file).
+ * S38/S71/S37 - Une notification par annonce ; S32 - une notification pour les magistrats du ressort ; S68 - courriel du lien de réinitialisation (sans notification). Annonce illisible ou invalide : refusée sans remise en file (DLQ de la file).
  * Annonce reçue deux fois : une seule notification (clé métier unique).
  */
 @Component
@@ -45,5 +45,11 @@ public class ConsommateurAnnonces {
     @RabbitListener(queues = TopologieAmqp.FILE_NOTIF_RAPPELS)
     public void rappel(Message message) {
         notifications.rappel(lecteur.lire(message, RappelEcheance.class));
+    }
+
+    /** S32 - Écarts détectés par le rapprochement : notification des magistrats du ressort. */
+    @RabbitListener(queues = TopologieAmqp.FILE_NOTIF_ECARTS)
+    public void ecarts(Message message) {
+        notifications.ecartsDetectes(lecteur.lire(message, EcartsDetectes.class));
     }
 }

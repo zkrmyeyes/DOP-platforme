@@ -63,6 +63,8 @@ class MatriceAccesTests {
         // paramètres légaux (S73)
         m.authentifie("GET /declarations/parametres-legaux");
         m.reserve("PUT /declarations/parametres-legaux/{code}", ADMIN).corps("{\"valeur\":30}");
+        // S31 : biens et revenus d'une déclaration déposée, réservés au compte de service de reconciliation-service
+        m.interne("GET /interne/declarations/{id}/rapprochement", "reconciliation-service");
         return m.verifications();
     }
 }

@@ -1,0 +1,8 @@
+# S31 - reconciliation-service dans docker compose (s'ajoute à application.yml) : services appelés sur le réseau interne
+# (dop-net). Mot de passe du compte de service : RECONCILIATION_SERVICE_PASSWORD, dans l'environnement du service
+# (fichier .env), jamais ici ; les services appelés le connaissent aussi (dop.interne.comptes).
+dop:
+  rapprochement:
+    assujettis-url: http://assujettis-service:8082
+    declaration-url: http://declaration-service:8083
+    workflow-url: http://workflow-service:8085

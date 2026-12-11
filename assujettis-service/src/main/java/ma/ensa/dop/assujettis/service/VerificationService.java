@@ -1,8 +1,10 @@
 package ma.ensa.dop.assujettis.service;
 
+import ma.ensa.dop.assujettis.dto.IdentiteAgent;
 import ma.ensa.dop.assujettis.dto.VerificationResponse;
 import ma.ensa.dop.assujettis.entity.Assujetti;
 import ma.ensa.dop.assujettis.entity.ListeImport;
+import ma.ensa.dop.assujettis.exception.AssujettiIntrouvableException;
 import ma.ensa.dop.assujettis.repository.AssujettiRepository;
 import ma.ensa.dop.assujettis.repository.ListeImportRepository;
 import org.springframework.beans.factory.annotation.Value;
@@ -35,6 +37,14 @@ public class VerificationService {
         return assujettis.findFirstByEmailIgnoreCase(emailDuCompte.trim())
             .map(this::present)
             .orElseGet(this::absent);
+    }
+
+    /** S31 - Identité de l'agent (CIN, nom, prénom) pour le rapprochement avec les administrations. */
+    @Transactional(readOnly = true)
+    public IdentiteAgent identite(String emailDuCompte) {
+        return assujettis.findFirstByEmailIgnoreCase(emailDuCompte.trim())
+            .map(IdentiteAgent::from)
+            .orElseThrow(AssujettiIntrouvableException::new);
     }
 
     private VerificationResponse present(Assujetti a) {

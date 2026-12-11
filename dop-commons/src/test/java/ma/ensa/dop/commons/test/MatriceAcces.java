@@ -59,7 +59,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>
  * Le test d'un service déclare, pour chacun de ses points d'entrée HTTP, qui y a droit : {@link #publique public}
  * (étapes de connexion), {@link #authentifie tout utilisateur connecté} (le contrôle fin porte alors sur la propriété
- * de la donnée) ou {@link #reserve réservé à des rôles}. {@link #verifications()} en tire les tests suivants :
+ * de la donnée), {@link #reserve réservé à des rôles} ou {@link #interne réservé à un compte de service} (S31 : appel
+ * entre services sur /interne/**, HTTP Basic). {@link #verifications()} en tire les tests suivants :
  * <ul>
  *   <li>la matrice couvre exactement les points d'entrée du service : un point d'entrée ajouté sans être déclaré fait
  *       échouer le build ;</li>
@@ -70,7 +71,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  *   <li>chaque rôle autorisé : ni le 401 ni le 403 de la couche de sécurité (la réponse métier, 200, 400, 404, 409,
  *       ou même un 401 « code MFA invalide » porteur d'un message, n'est pas jugée ici) ;</li>
  *   <li>ABAC, si le point d'entrée l'exige ({@link Regle#ressortExige()}) : un magistrat sans ressort est refusé (403) ;</li>
- *   <li>jetons altérés (expiré, autre clé, autre émetteur, {@code "alg":"none"}) : 401.</li>
+ *   <li>jetons altérés (expiré, autre clé, autre émetteur, {@code "alg":"none"}) : 401 ;</li>
+ *   <li>point d'entrée interne : 401 sans identifiants, avec un mauvais mot de passe et avec le jeton de chaque rôle
+ *       (un utilisateur n'y entre jamais) ; le compte de service déclaré passe les contrôles d'accès.</li>
  * </ul>
  * Les résultats observés sont écrits dans {@code target/rbac-abac/<service>.md}, que la CI publie dans son résumé.
  * Rappel : la validation du corps ({@code @Valid}) précède {@code @PreAuthorize} ; un point d'entrée à corps JSON
@@ -86,13 +89,15 @@ public final class MatriceAcces {
     /** Rôles de la plateforme (claim "role" du jeton émis par auth-service). */
     public enum Role { DECLARANT, AUTORITE_TUTELLE, MAGISTRAT, ADMIN }
 
-    enum Acces { PUBLIC, AUTHENTIFIE, RESERVE }
+    enum Acces { PUBLIC, AUTHENTIFIE, RESERVE, INTERNE }
 
     private static final String ANONYME = "Anonyme";
     private static final String JETON_MFA = "Jeton MFA intermédiaire";
     private static final String SANS_RESSORT = "Magistrat sans ressort";
+    private static final String COMPTE_SERVICE = "Compte de service";
     private static final List<String> COLONNES = Stream.concat(
-        Stream.of(ANONYME, JETON_MFA), Stream.concat(Arrays.stream(Role.values()).map(Enum::name), Stream.of(SANS_RESSORT)))
+        Stream.of(ANONYME, JETON_MFA), Stream.concat(Arrays.stream(Role.values()).map(Enum::name),
+            Stream.of(SANS_RESSORT, COMPTE_SERVICE)))
         .toList();
 
     /** Règle d'accès d'un point d'entrée, et de quoi fabriquer une requête valide pour l'éprouver. */
@@ -106,6 +111,7 @@ public final class MatriceAcces {
         private MockMultipartFile fichier;
         private String exemple;
         private boolean ressortExige;
+        private String compte;
 
         private Regle(String cle, Acces acces, Set<Role> roles) {
             String[] parties = cle.trim().split("\\s+", 2);
@@ -143,11 +149,13 @@ public final class MatriceAcces {
                 case PUBLIC -> "public";
                 case AUTHENTIFIE -> "connecté";
                 case RESERVE -> roles.stream().map(Enum::name).collect(Collectors.joining(", "));
+                case INTERNE -> "service " + compte;
             };
         }
     }
 
     private final MockMvc mvc;
+    private final Environment env;
     private final String service;
     private final String secret;
     private final String emetteur;
@@ -161,6 +169,7 @@ public final class MatriceAcces {
     private MatriceAcces(ApplicationContext contexte, MockMvc mvc) {
         Environment env = contexte.getEnvironment();
         this.mvc = mvc;
+        this.env = env;
         this.service = env.getProperty("spring.application.name", "service");
         this.secret = env.getRequiredProperty("dop.jwt.secret");
         this.emetteur = env.getRequiredProperty("dop.jwt.issuer");
@@ -185,6 +194,16 @@ public final class MatriceAcces {
     /** Point d'entrée réservé à ces rôles. */
     public Regle reserve(String pointEntree, Role premier, Role... autres) {
         return ajouter(new Regle(pointEntree, Acces.RESERVE, EnumSet.of(premier, autres)));
+    }
+
+    /**
+     * S31 - Point d'entrée interne (/interne/**), réservé au compte de service {@code compte} (HTTP Basic, mot de
+     * passe lu dans {@code dop.interne.comptes.<compte>.password}) : aucun jeton d'utilisateur ne l'ouvre.
+     */
+    public Regle interne(String pointEntree, String compte) {
+        Regle r = new Regle(pointEntree, Acces.INTERNE, EnumSet.noneOf(Role.class));
+        r.compte = compte;
+        return ajouter(r);
     }
 
     private Regle ajouter(Regle r) {
@@ -252,6 +271,7 @@ public final class MatriceAcces {
             return tests.stream();
         }
         tests.add(DynamicTest.dynamicTest("sans jeton : 401", () -> nonAuthentifie(r, ANONYME, null)));
+        if (r.acces == Acces.INTERNE) return Stream.concat(tests.stream(), testsInternes(r));
         Role porteur = r.roles.stream().findFirst().orElse(Role.ADMIN);
         tests.add(DynamicTest.dynamicTest("jeton intermédiaire MFA : 401",
             () -> nonAuthentifie(r, JETON_MFA, jeton(porteur, true, c -> c.claim("purpose", "mfa")))));
@@ -266,6 +286,35 @@ public final class MatriceAcces {
             tests.add(DynamicTest.dynamicTest("magistrat sans ressort : 403",
                 () -> refusMetier(r, jeton(Role.MAGISTRAT, false, c -> { }))));
         return tests.stream();
+    }
+
+    /** Point d'entrée interne : aucun jeton d'utilisateur ne l'ouvre ; seul le compte de service déclaré y entre. */
+    private Stream<DynamicNode> testsInternes(Regle r) {
+        List<DynamicNode> tests = new ArrayList<>();
+        tests.add(DynamicTest.dynamicTest("jeton intermédiaire MFA : 401",
+            () -> nonAuthentifie(r, JETON_MFA, jeton(Role.ADMIN, true, c -> c.claim("purpose", "mfa")))));
+        for (Role role : Role.values()) {
+            String jeton = jeton(role, true, c -> { });
+            tests.add(DynamicTest.dynamicTest(role + " : 401 (jeton d'utilisateur refusé)", () -> nonAuthentifie(r, role.name(), jeton)));
+        }
+        String motDePasse = env.getProperty("dop.interne.comptes." + r.compte + ".password");
+        tests.add(DynamicTest.dynamicTest("compte de service " + r.compte + " : autorisé", () -> {
+            assertThat(motDePasse).as("dop.interne.comptes." + r.compte + ".password (propriétés de test)").isNotBlank();
+            MockHttpServletResponse rep = appeler(r, null, basic(r.compte, motDePasse));
+            boolean ok = !refusAuthentification(rep) && !refusAutorisation(rep) && rep.getStatus() != 403;
+            noter(r, COMPTE_SERVICE, ok, (ok ? "✅ " : "❌ ") + rep.getStatus());
+            assertThat(ok).as(r.cle + " [" + COMPTE_SERVICE + "] doit passer les contrôles d'accès, statut " + rep.getStatus()).isTrue();
+        }));
+        tests.add(DynamicTest.dynamicTest("compte de service, mauvais mot de passe : 401", () -> {
+            MockHttpServletResponse rep = appeler(r, null, basic(r.compte, "mauvais-mot-de-passe-0123456789"));
+            assertThat(rep.getStatus()).as(r.cle + " [mauvais mot de passe]").isEqualTo(401);
+            assertThat(refusAuthentification(rep)).as("le 401 doit venir de la couche d'authentification").isTrue();
+        }));
+        return tests.stream();
+    }
+
+    private static String basic(String compte, String motDePasse) {
+        return "Basic " + Base64.getEncoder().encodeToString((compte + ":" + motDePasse).getBytes(StandardCharsets.UTF_8));
     }
 
     private void exempleComplet(Regle r) {
@@ -335,6 +384,10 @@ public final class MatriceAcces {
     }
 
     private MockHttpServletResponse appeler(Regle r, String jeton) throws Exception {
+        return appeler(r, jeton == null ? null : "Bearer " + jeton, null);
+    }
+
+    private MockHttpServletResponse appeler(Regle r, String bearer, String basic) throws Exception {
         String chemin = r.exemple != null ? r.exemple : r.motif.replaceAll("\\{[^}/]+}", "1");
         MockHttpServletRequestBuilder requete;
         if (r.fichier != null) {
@@ -343,7 +396,8 @@ public final class MatriceAcces {
             requete = MockMvcRequestBuilders.request(HttpMethod.valueOf(r.methode), chemin);
             if (r.corps != null) requete.contentType(MediaType.APPLICATION_JSON).content(r.corps);
         }
-        if (jeton != null) requete.header(HttpHeaders.AUTHORIZATION, "Bearer " + jeton);
+        if (bearer != null) requete.header(HttpHeaders.AUTHORIZATION, bearer);
+        if (basic != null) requete.header(HttpHeaders.AUTHORIZATION, basic);
         return mvc.perform(requete).andReturn().getResponse();
     }
 
@@ -393,7 +447,8 @@ public final class MatriceAcces {
     private Stream<DynamicNode> jetonsAlteres() {
         Regle cible = regles.values().stream().filter(r -> r.acces == Acces.RESERVE && r.corps == null && r.fichier == null)
             .findFirst()
-            .orElseGet(() -> regles.values().stream().filter(r -> r.acces != Acces.PUBLIC).findFirst().orElse(null));
+            .orElseGet(() -> regles.values().stream().filter(r -> r.acces != Acces.PUBLIC && r.acces != Acces.INTERNE)
+                .findFirst().orElse(null));
         if (cible == null) return Stream.empty();
         Role role = cible.roles.iterator().next();
         Instant dans5min = Instant.now().plus(Duration.ofMinutes(5));
@@ -426,6 +481,7 @@ public final class MatriceAcces {
         // colonne "Magistrat sans ressort" seulement pour un service qui a des points d'entrée liés au ressort
         List<String> colonnes = COLONNES.stream()
             .filter(c -> !c.equals(SANS_RESSORT) || regles.values().stream().anyMatch(r -> r.ressortExige))
+            .filter(c -> !c.equals(COMPTE_SERVICE) || regles.values().stream().anyMatch(r -> r.acces == Acces.INTERNE))
             .toList();
         md.append("| Point d'entrée | Accès attendu | ").append(String.join(" | ", colonnes)).append(" |\n")
           .append("|---|---|").append("---|".repeat(colonnes.size())).append('\n');

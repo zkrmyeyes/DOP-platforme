@@ -40,9 +40,11 @@ jobs:
           sed -i "s|^DOCUMENT_ENCRYPTION_KEY=.*|DOCUMENT_ENCRYPTION_KEY=$(openssl rand -base64 32)|" .env
           sed -i "s|^WORKFLOW_ENCRYPTION_KEY=.*|WORKFLOW_ENCRYPTION_KEY=$(openssl rand -base64 32)|" .env
           sed -i "s|^RABBITMQ_PASSWORD=.*|RABBITMQ_PASSWORD=$(openssl rand -hex 24)|" .env
-          # S59 : comptes PostgreSQL (administration + un par service) ; S61 : comptes de l'annuaire et de la configuration
+          # S59 : comptes PostgreSQL (administration + un par service) ; S61 : comptes de l'annuaire et de la configuration ;
+          # S31 : compte de service de reconciliation-service
           for v in POSTGRES_PASSWORD AUTH_DB_PASSWORD ASSUJETTIS_DB_PASSWORD DECLARATION_DB_PASSWORD DOCUMENT_DB_PASSWORD \
-            WORKFLOW_DB_PASSWORD NOTIFICATION_DB_PASSWORD AUDIT_DB_PASSWORD EUREKA_PASSWORD CONFIG_SERVER_PASSWORD; do
+            WORKFLOW_DB_PASSWORD NOTIFICATION_DB_PASSWORD AUDIT_DB_PASSWORD EUREKA_PASSWORD CONFIG_SERVER_PASSWORD \
+            RECONCILIATION_SERVICE_PASSWORD; do
             sed -i "s|^${v}=.*|${v}=$(openssl rand -hex 24)|" .env
           done
 
@@ -116,7 +118,7 @@ jobs:
           exit $bad
 
       # ---- Test d'integration ----
-      - name: Smoke test (routage, JWT, 401, ports, journal d'audit, pieces, recepisse, dossier de suivi, rate limiting)
+      - name: Smoke test (routage, JWT, 401, ports, journal d'audit, pieces, recepisse, dossier de suivi, rapprochement, rate limiting)
         run: |
           # Compte admin de test (valeurs de .env.example) : lecture du journal d'audit (S67)
           DOP_ADMIN_EMAIL="$(grep '^DOP_ADMIN_EMAIL=' .env | cut -d= -f2-)"
@@ -211,16 +213,18 @@ jobs:
       # S63 : jeu de donnees synthetiques charge par l'API (12 agents) : liste importee et validee, comptes,
       # declarations deposees, dossiers traites par les magistrats ; puis relance avec la meme graine, qui doit tout
       # mettre a jour sans rien creer en double. Les comptes crees restent dans RUNNER_TEMP (jamais dans les logs).
+      # S31 : --temoins ajoute les 6 temoins du rapprochement ; le script echoue si le nombre d'ecarts trouves par
+      # reconciliation-service (DGI, ANCFCC, NARSA simules) pour l'un d'eux n'est pas celui attendu (7 en tout).
       # L'etape suivante verifie que tous les evenements produits ont ete consommes, sans lettre morte.
-      - name: Donnees synthetiques - chargement par l'API, puis relance (S63)
+      - name: Donnees synthetiques - chargement par l'API, rapprochement des temoins, puis relance (S63, S31)
         run: |
           set -o pipefail
           # HTTPS (S57) : autorite de test lue dans DOP_CA
           python3 scripts/donnees-synthetiques.py --api https://localhost:8443 --env-file .env --assujettis 12 \
-            --graine 63 --sortie "$RUNNER_TEMP/demo/comptes.md"
+            --temoins --graine 63 --sortie "$RUNNER_TEMP/demo/comptes.md"
           python3 scripts/donnees-synthetiques.py --api https://localhost:8443 --env-file .env --assujettis 12 \
-            --graine 63 --sortie "$RUNNER_TEMP/demo/comptes.md" | tee "$RUNNER_TEMP/demo/relance.log"
-          grep -q "0 agent(s) créé(s), 12 mis à jour" "$RUNNER_TEMP/demo/relance.log" \
+            --temoins --graine 63 --sortie "$RUNNER_TEMP/demo/comptes.md" | tee "$RUNNER_TEMP/demo/relance.log"
+          grep -q "0 agent(s) créé(s), 18 mis à jour" "$RUNNER_TEMP/demo/relance.log" \
             || { echo "::error::la relance a cree de nouveaux agents au lieu de mettre la liste a jour"; exit 1; }
 
       - name: Evenements RabbitMQ - consommateurs presents, aucune lettre morte
@@ -229,7 +233,8 @@ jobs:
           bad=0
           for f in dop.audit dop.document.recepisses dop.workflow.dossiers dop.assujettis.depots dop.assujettis.mises-en-demeure \
             dop.notification.depots dop.notification.observations dop.notification.mises-en-demeure \
-            dop.notification.reinitialisations dop.notification.rappels; do
+            dop.notification.reinitialisations dop.notification.rappels dop.reconciliation.depots \
+            dop.notification.ecarts; do
             awk -v f="$f" '$1 == f && $3 >= 1 {ok = 1} END {exit !ok}' /tmp/files.txt \
               || { echo "::error::aucun consommateur sur la file $f"; bad=1; }
           done

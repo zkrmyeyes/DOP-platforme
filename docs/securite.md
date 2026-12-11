@@ -132,6 +132,25 @@ Règle (RG-08, art. 12-13 de la loi 54-06) : seul le déclarant accède à ses d
 - **Espace déclarant** (`/mes-dossiers`) : le déclarant ne voit que les dossiers de ses déclarations (404 sinon), lit les observations et y répond une fois. Il ne voit ni l'identité des magistrats ni la conclusion interne de clôture. L'annonce `dossier.observation.emise` ne transporte aucun texte.
 - **Chiffrement** : motifs de clôture et de transmission au parquet, observations et réponses chiffrés au repos (AES-256-GCM, clé `WORKFLOW_ENCRYPTION_KEY` propre à workflow-service). Détails dans `docs/workflow.md`.
 
+## Rapprochement avec les administrations et appels entre services (S31 à S33)
+
+- **Comptes de service** : les points d'entrée `/interne/**` (identité de l'agent, contenu d'une déclaration déposée,
+  remise du résultat) ont leur propre chaîne Spring Security (`dop-commons`, `AppelsInternesAutoConfiguration`,
+  activée par `dop.interne.actif`) : HTTP Basic, rôle `SERVICE`, sans session ni CSRF (aucun navigateur, identifiants
+  exigés à chaque requête). Mot de passe `RECONCILIATION_SERVICE_PASSWORD` (`.env`, 16 à 72 caractères, haché en
+  BCrypt au démarrage) ; un service appelé à qui il manque refuse de démarrer. Aucun jeton d'utilisateur, même
+  administrateur, n'ouvre ces chemins (401, vérifié par les `MatriceAccesTests`).
+- **Jamais exposés** : la gateway répond 404 à tout chemin dont un segment vaut `interne` (casse, encodage `%69` et
+  paramètres de chemin `;x=1` compris : `CheminsInternesFilter`), avant tout routage ; le réseau `dop-net` est isolé (S57).
+- **Minimisation** : l'identité est demandée par l'adresse du compte dans le corps de la requête (jamais dans une URL ni
+  un journal) ; reconciliation-service ne conserve rien et ne journalise que le numéro de dépôt et le nombre d'écarts.
+  L'annonce `rapprochement.ecarts-detectes` ne transporte aucun contenu.
+- **Chiffrement** : références et détails des écarts, motifs des décisions chiffrés au repos dans workflow-service
+  (AES-256-GCM, `WORKFLOW_ENCRYPTION_KEY`).
+- **ABAC et traçabilité** : consultation et qualification réservées au magistrat du ressort (404 sinon) ; chaque
+  décision (faux positif ou confirmé, motif, magistrat, date) est gardée et historisée, chaque appel journalisé
+  (actions `RAPPROCHEMENT`, `DECISION_ECART`). Voir `docs/rapprochement.md` et l'ADR 0008.
+
 ## Paramètres légaux (S73)
 
 - **Modification réservée à l'administrateur** (`PUT .../parametres-legaux/{code}`, rôle `ADMIN`, 403 sinon) ; lecture pour tout utilisateur connecté, car ce sont les délais de la loi. L'auteur d'une modification n'est pas exposé par l'API.

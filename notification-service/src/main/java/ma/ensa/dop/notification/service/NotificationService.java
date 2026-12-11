@@ -2,48 +2,70 @@ package ma.ensa.dop.notification.service;
 
 import ma.ensa.dop.commons.evenements.RappelEcheance;
 import ma.ensa.dop.notification.amqp.DepotDeclaration;
+import ma.ensa.dop.notification.amqp.EcartsDetectes;
 import ma.ensa.dop.notification.amqp.MiseEnDemeure;
 import ma.ensa.dop.notification.amqp.ObservationEmise;
 import ma.ensa.dop.notification.courriel.EnvoiCourriel;
 import ma.ensa.dop.notification.dto.NotificationResponse;
 import ma.ensa.dop.notification.entity.Notification;
+import ma.ensa.dop.notification.entity.NotificationRessort;
 import ma.ensa.dop.notification.entity.TypeNotification;
 import ma.ensa.dop.notification.repository.NotificationRepository;
+import ma.ensa.dop.notification.repository.NotificationRessortRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.NoSuchElementException;
+import java.util.Set;
 
 /**
- * S38 (confirmation de dépôt), S71 (observation, mise en demeure), S37 (rappels avant échéance) et centre de
- * notifications (S49).
- * Chaque notification est aussi envoyée par courriel (journalisé seulement si le SMTP est désactivé).
+ * S38 (confirmation de dépôt), S71 (observation, mise en demeure), S37 (rappels avant échéance), S32 (écarts détectés,
+ * pour les magistrats du ressort) et centre de notifications (S49).
+ * Chaque notification personnelle est aussi envoyée par courriel (journalisé seulement si le SMTP est désactivé) ;
+ * une notification de ressort reste dans l'application (les adresses des magistrats ne sont pas connues ici).
  */
 @Service
 public class NotificationService {
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.FRANCE);
     private static final DateTimeFormatter DATE_HEURE = DateTimeFormatter.ofPattern("dd/MM/yyyy 'à' HH:mm", Locale.FRANCE);
     public static final int LIMITE_MAX = 100;
+    private static final String PREFIXE_COPIE = "ressort:";
+    private static final Logger log = LoggerFactory.getLogger(NotificationService.class);
 
     private final NotificationRepository depot;
+    private final NotificationRessortRepository ressorts;
     private final EnvoiCourriel courriel;
+    private final TransactionTemplate nouvelleTransaction;
     private final Clock clock;
 
     private final String urlFrontend;
 
-    public NotificationService(NotificationRepository depot, EnvoiCourriel courriel, Clock clock,
+    public NotificationService(NotificationRepository depot, NotificationRessortRepository ressorts,
+                               EnvoiCourriel courriel, PlatformTransactionManager transactions, Clock clock,
                                @org.springframework.beans.factory.annotation.Value("${dop.notification.url-frontend:http://localhost:3000}")
                                String urlFrontend) {
         this.depot = depot;
+        this.ressorts = ressorts;
         this.courriel = courriel;
+        this.nouvelleTransaction = new TransactionTemplate(transactions);
+        this.nouvelleTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.clock = clock;
         this.urlFrontend = urlFrontend.replaceAll("/+$", "");
     }
@@ -115,6 +137,28 @@ public class NotificationService {
             texte.message(), texte.lien());
     }
 
+    /**
+     * S32 - Écarts détectés par le rapprochement d'une déclaration avec les administrations : une notification pour
+     * tous les magistrats du ressort du dossier (une seule par dossier, même si l'annonce arrive deux fois).
+     */
+    @Transactional
+    public void ecartsDetectes(EcartsDetectes e) {
+        String cle = "ecarts:" + e.dossierId();
+        if (ressorts.existsByCle(cle)) return;           // annonce reçue deux fois
+        String quand = DATE_HEURE.format(e.detectesLe().atZone(clock.getZone()));
+        String nombre = e.nombreEcarts() == 1 ? "1 écart" : e.nombreEcarts() + " écarts";
+        try {
+            ressorts.saveAndFlush(new NotificationRessort(cle, e.ressort(), TypeNotification.ECARTS_DETECTES,
+                "Écarts détectés sur un dossier",
+                ("Le rapprochement de la déclaration n° %s avec les administrations a détecté %s le %s. Consultez le "
+                    + "détail dans le dossier et qualifiez chaque écart : faux positif ou confirmé.")
+                    .formatted(e.numeroDepot(), nombre, quand),
+                "/dossiers/" + e.dossierId(), clock.instant()));
+        } catch (DataIntegrityViolationException doublonConcurrent) {
+            log.debug("Écarts du dossier {} déjà annoncés", e.dossierId());
+        }
+    }
+
     /** Texte d'un rappel : titre, message et page où agir. */
     private record Rappel(String titre, String message, String lien) { }
 
@@ -153,16 +197,16 @@ public class NotificationService {
 
     // ---------- centre de notifications ----------
 
-    @Transactional(readOnly = true)
-    public List<NotificationResponse> lister(String destinataire, int limite) {
+    public List<NotificationResponse> lister(Destinataire d, int limite) {
+        copierNotificationsDuRessort(d);
         int taille = Math.min(Math.max(limite, 1), LIMITE_MAX);
-        return depot.findByDestinataireOrderByCreeLeDescIdDesc(normaliser(destinataire), PageRequest.of(0, taille))
+        return depot.findByDestinataireOrderByCreeLeDescIdDesc(d.email(), PageRequest.of(0, taille))
             .stream().map(NotificationResponse::from).toList();
     }
 
-    @Transactional(readOnly = true)
-    public long nonLues(String destinataire) {
-        return depot.countByDestinataireAndLueLeIsNull(normaliser(destinataire));
+    public long nonLues(Destinataire d) {
+        copierNotificationsDuRessort(d);
+        return depot.countByDestinataireAndLueLeIsNull(d.email());
     }
 
     /** 404 si la notification n'existe pas ou appartient à quelqu'un d'autre : on ne révèle pas son existence. */
@@ -173,9 +217,48 @@ public class NotificationService {
             .marquerLue(clock.instant());
     }
 
-    @Transactional
-    public int marquerToutesLues(String destinataire) {
-        return depot.marquerToutesLues(normaliser(destinataire), clock.instant());
+    public int marquerToutesLues(Destinataire d) {
+        copierNotificationsDuRessort(d);
+        Integer n = nouvelleTransaction.execute(statut -> depot.marquerToutesLues(d.email(), clock.instant()));
+        return n == null ? 0 : n;
+    }
+
+    /**
+     * S32 - Copie pour ce magistrat les notifications récentes de son ressort qu'il n'a pas encore, une seule fois
+     * (clé "ressort:&lt;id&gt;:&lt;empreinte de l'adresse&gt;") : chacun les lit et les marque lues pour lui seul. Dans
+     * sa propre transaction : deux lectures simultanées du même magistrat (cloche et centre de notifications)
+     * peuvent tenter la même copie ; la seconde échoue sans conséquence, la première l'a faite.
+     */
+    private void copierNotificationsDuRessort(Destinataire d) {
+        if (d.ressort() == null) return;
+        try {
+            nouvelleTransaction.executeWithoutResult(statut -> {
+                Set<String> deja = depot.clesCopiesRessort(d.email());
+                String empreinte = empreinte(d.email());
+                List<Notification> copies = ressorts.findTop100ByRessortOrderByCreeLeDescIdDesc(d.ressort()).stream()
+                    .filter(n -> !deja.contains(cleCopie(n, empreinte)))
+                    .map(n -> new Notification(cleCopie(n, empreinte), d.email(), n.getType(), n.getTitre(),
+                        n.getMessage(), n.getLien(), n.getCreeLe()))
+                    .toList();
+                if (!copies.isEmpty()) depot.saveAllAndFlush(copies);
+            });
+        } catch (DataIntegrityViolationException copieConcurrente) {
+            log.debug("Notifications du ressort {} déjà copiées par une lecture simultanée", d.ressort());
+        }
+    }
+
+    private static String cleCopie(NotificationRessort n, String empreinte) {
+        return PREFIXE_COPIE + n.getId() + ":" + empreinte;
+    }
+
+    /** 128 premiers bits du SHA-256 de l'adresse : la clé reste courte (80 caractères) et ne montre pas l'adresse. */
+    static String empreinte(String email) {
+        try {
+            byte[] h = MessageDigest.getInstance("SHA-256").digest(email.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(h, 0, 16);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 indisponible", e);
+        }
     }
 
     private static String normaliser(String email) {

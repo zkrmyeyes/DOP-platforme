@@ -54,6 +54,11 @@ x-config-client: &config-client
   SPRING_CLOUD_CONFIG_FAIL_FAST: "true"
   EUREKA_PASSWORD: "${EUREKA_PASSWORD:?EUREKA_PASSWORD manquant, voir .env.example}"
 
+# S31 - Compte de service de reconciliation-service : il appelle les points d'entree internes (/interne/**) de
+# assujettis-service, declaration-service et workflow-service, qui connaissent le meme mot de passe (config-repo/).
+x-compte-rapprochement: &compte-rapprochement
+  RECONCILIATION_SERVICE_PASSWORD: "${RECONCILIATION_SERVICE_PASSWORD:?RECONCILIATION_SERVICE_PASSWORD manquant, voir .env.example}"
+
 services:
   auth-service:
     <<: *java-service
@@ -83,7 +88,7 @@ services:
       SERVER_PORT: 8082
       JWT_SECRET: "${JWT_SECRET:?JWT_SECRET manquant, copier .env.example vers .env}"
       DB_PASSWORD: "${ASSUJETTIS_DB_PASSWORD:?ASSUJETTIS_DB_PASSWORD manquant, voir .env.example}"
-      <<: [*rabbitmq-client, *config-client]
+      <<: [*rabbitmq-client, *config-client, *compte-rapprochement]   # S31 : identité de l'agent (interne)
     depends_on: *postgres-pret
 
   declaration-service:
@@ -98,7 +103,7 @@ services:
       JWT_SECRET: "${JWT_SECRET:?JWT_SECRET manquant, copier .env.example vers .env}"
       DECLARATION_ENCRYPTION_KEY: "${DECLARATION_ENCRYPTION_KEY:?DECLARATION_ENCRYPTION_KEY manquante (32 octets Base64), copier .env.example vers .env}"
       DB_PASSWORD: "${DECLARATION_DB_PASSWORD:?DECLARATION_DB_PASSWORD manquant, voir .env.example}"
-      <<: [*rabbitmq-client, *config-client]
+      <<: [*rabbitmq-client, *config-client, *compte-rapprochement]   # S31 : contenu à rapprocher (interne)
     depends_on: *postgres-pret
 
   document-service:
@@ -133,7 +138,8 @@ services:
       # S27/S30 : observations, réponses et motifs chiffrés au repos (AES-256-GCM), clé propre à workflow-service
       WORKFLOW_ENCRYPTION_KEY: "${WORKFLOW_ENCRYPTION_KEY:?WORKFLOW_ENCRYPTION_KEY manquante (32 octets Base64), copier .env.example vers .env}"
       DB_PASSWORD: "${WORKFLOW_DB_PASSWORD:?WORKFLOW_DB_PASSWORD manquant, voir .env.example}"
-      <<: [*rabbitmq-client, *config-client]            # S25 : dossiers ouverts à l'annonce des dépôts
+      # S25 : dossiers ouverts à l'annonce des dépôts ; S31 : résultats des rapprochements reçus (interne)
+      <<: [*rabbitmq-client, *config-client, *compte-rapprochement]
     depends_on: *postgres-pret
 
   reconciliation-service:
@@ -145,7 +151,8 @@ services:
     container_name: dop-reconciliation
     environment:
       SERVER_PORT: 8086
-      <<: *config-client
+      # S31 : reçoit chaque dépôt (RabbitMQ), interroge les administrations simulées, appelle les services internes
+      <<: [*rabbitmq-client, *config-client, *compte-rapprochement]
     depends_on: *plateforme-prete
 
   notification-service:

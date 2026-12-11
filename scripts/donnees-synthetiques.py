@@ -5,7 +5,10 @@ Charge, par l'API publique (gateway), un jeu de données entièrement fictif :
 - des assujettis (liste importée en CSV puis validée par l'autorité de tutelle, S11 et S70) ;
 - des comptes déclarants et leurs déclarations initiales, déposées ou laissées en brouillon (S44 à S47) ;
 - les dossiers de suivi ouverts par workflow-service à chaque dépôt, puis traités par le magistrat du ressort :
-  examen, observation, réponse du déclarant, clôture (S25 à S30).
+  examen, observation, réponse du déclarant, clôture (S25 à S30) ;
+- avec --temoins, six agents témoins du rapprochement (S31 à S33) : leurs déclarations sont construites pour produire
+  des écarts connus des connecteurs simulés de reconciliation-service (DGI, ANCFCC, NARSA), et le script vérifie le
+  nombre d'écarts de chacun ; leurs dossiers restent ouverts, pour la démonstration de l'examen des écarts.
 
 Passer par l'API, et non par la base, applique toutes les règles métier : validations, chiffrement des
 déclarations, événements RabbitMQ, journal d'audit. Aucune donnée réelle : noms tirés de listes de prénoms et de
@@ -16,6 +19,7 @@ mêmes personnes : une nouvelle exécution met la liste à jour et reprend là o
 Usage (plateforme démarrée, voir docs/donnees-synthetiques.md) :
     python3 scripts/donnees-synthetiques.py --env-file .env
     python3 scripts/donnees-synthetiques.py --env-file .env --assujettis 200 --graine 7
+    python3 scripts/donnees-synthetiques.py --env-file .env --temoins
 
 Seule bibliothèque utilisée : celle de Python (3.10 ou plus).
 """
@@ -80,6 +84,31 @@ OBSERVATIONS = [
 ]
 # Jeton d'accès valable 15 min (auth-service) : renouvelé au-delà de 10 min, pour les gros volumes.
 JETON_DUREE_MAX = 600
+# S31 : témoins du rapprochement, tous du ressort CRC_RABAT. Leurs CIN (« ZZ » et 5 chiffres, jamais tirés par
+# generer_agents, qui en met 6) figurent dans les données des connecteurs simulés de reconciliation-service
+# (src/main/resources/simulations/) ; chaque déclaration est construite pour produire le nombre d'écarts indiqué.
+# immobiliers : (adresse, superficie en m², valeur) ; vehicules : (désignation, valeur estimée).
+TEMOINS = [
+    {"cin": "ZZ90001", "prenom": "Nadia", "nom": "Alaoui", "ecarts": 0,
+     "situation": "conforme : appartement, véhicule et revenus déclarés", "revenus": 195_000,
+     "immobiliers": [("Résidence Al Andalous, appartement 12, Agdal, Rabat", 118, 1_150_000)],
+     "vehicules": [("Dacia Logan, immatriculée 12345-A-1", 90_000)]},
+    {"cin": "ZZ90002", "prenom": "Imane", "nom": "Tazi", "ecarts": 1,
+     "situation": "terrain de Témara non déclaré (ANCFCC)", "revenus": 255_000,
+     "immobiliers": [("Avenue de France, Agdal, Rabat", 95, 980_000)], "vehicules": []},
+    {"cin": "ZZ90003", "prenom": "Omar", "nom": "Berrada", "ecarts": 1,
+     "situation": "Toyota Land Cruiser non déclaré (NARSA)", "revenus": 315_000,
+     "immobiliers": [("Quartier Californie, Casablanca", 160, 2_400_000)],
+     "vehicules": [("Renault Clio (2018)", 70_000)]},
+    {"cin": "ZZ90004", "prenom": "Karim", "nom": "Chraibi", "ecarts": 1,
+     "situation": "revenus sous-déclarés (DGI)", "revenus": 300_000, "immobiliers": [], "vehicules": []},
+    {"cin": "ZZ90005", "prenom": "Soufiane", "nom": "Errami", "ecarts": 1,
+     "situation": "homonyme : villa de Kénitra d'un titre foncier sans CIN (faux positif attendu)", "revenus": 215_000,
+     "immobiliers": [("Hay Riad, secteur 9, Rabat", 100, 1_300_000)], "vehicules": []},
+    {"cin": "ZZ90006", "prenom": "Hicham", "nom": "Lahlou", "ecarts": 3,
+     "situation": "villa de Témara (ANCFCC), Mercedes-Benz Classe G (NARSA) et revenus (DGI) non déclarés",
+     "revenus": 400_000, "immobiliers": [("Hay Riad, secteur 12, Rabat", 110, 1_600_000)], "vehicules": []},
+]
 
 
 def sans_accents(texte: str) -> str:
@@ -317,6 +346,8 @@ class Agent:
     declaration_id: int | None = None
     numero_depot: str | None = None
     dossier: str | None = None      # statut du dossier de suivi
+    dossier_id: int | None = None
+    temoin: dict | None = None      # S31 : témoin du rapprochement (TEMOINS)
 
 
 def generer_agents(rng: random.Random, nombre: int, graine: int, aujourdhui: date) -> list[Agent]:
@@ -338,6 +369,15 @@ def generer_agents(rng: random.Random, nombre: int, graine: int, aujourdhui: dat
             ressort=rng.choices(RESSORTS, weights=POIDS_RESSORTS)[0],
             scenario=tirer(rng, SCENARIOS)))
     return agents
+
+
+def generer_temoins(aujourdhui: date) -> list[Agent]:
+    """S31 : témoins du rapprochement (TEMOINS), sans tirage au sort : déclaration déposée, ressort CRC_RABAT."""
+    return [Agent(cin=t["cin"], nom=t["nom"], prenom=t["prenom"],
+                  email=f"{sans_accents(t['prenom'])}.{sans_accents(t['nom'])}.temoin@{DOMAINE}",
+                  fonction="Directeur régional", organisme="Ministère de démonstration 1",
+                  entree=aujourdhui - timedelta(days=200), categorie="FONCTIONNAIRE_ETAT", ressort="CRC_RABAT",
+                  scenario="depot", temoin=t) for t in TEMOINS]
 
 
 def csv_liste(agents: list[Agent]) -> bytes:
@@ -379,6 +419,19 @@ def remplir(api: Api, rng: random.Random, agent: Agent, jeton: str, aujourdhui: 
                 "dateNaissance": (aujourdhui - timedelta(days=rng.randint(200, 17 * 365))).isoformat()}, jeton=jeton)
 
 
+def remplir_temoin(api: Api, agent: Agent, jeton: str) -> None:
+    """S31 : déclaration d'un témoin, fixée par TEMOINS (un revenu, ses biens immobiliers et ses véhicules)."""
+    t, d = agent.temoin, agent.declaration_id
+    api.appel("POST", f"/declarations/{d}/revenus", {"categorie": "TRAITEMENT_SALAIRE", "source": agent.organisme,
+              "montantAnnuel": t["revenus"]}, jeton=jeton)
+    for adresse, superficie, valeur in t["immobiliers"]:
+        api.appel("POST", f"/declarations/{d}/biens-immobiliers", {"adresse": adresse, "superficie": superficie,
+                  "valeur": valeur, "modeAcquisition": "ACHAT"}, jeton=jeton)
+    for designation, valeur in t["vehicules"]:
+        api.appel("POST", f"/declarations/{d}/biens-mobiliers", {"categorie": "VEHICULE",
+                  "designation": designation, "valeurEstimee": valeur}, jeton=jeton)
+
+
 def declarer(api: Api, comptes: Comptes, rng: random.Random, agent: Agent, mdp: str, admin: Compte,
              aujourdhui: date) -> None:
     """Compte du déclarant, puis sa déclaration initiale selon son scénario. Reprend une exécution interrompue."""
@@ -403,7 +456,9 @@ def declarer(api: Api, comptes: Comptes, rng: random.Random, agent: Agent, mdp: 
                              {"anneeReference": agent.entree.year, "version": d["version"],
                               "observations": "Déclaration de démonstration (données synthétiques)."}, jeton=jeton)
         _, section = api.appel("GET", f"/declarations/{d['id']}/revenus", jeton=jeton)   # {annee, revenus, total}
-        if not section["revenus"]:
+        if not section["revenus"] and agent.temoin:
+            remplir_temoin(api, agent, jeton)
+        elif not section["revenus"]:
             remplir(api, rng, agent, jeton, aujourdhui)
         if agent.scenario == "depot":
             _, d = api.appel("GET", f"/declarations/{d['id']}", jeton=jeton)    # version après les sections
@@ -438,7 +493,10 @@ def traiter_dossiers(api: Api, comptes: Comptes, rng: random.Random, magistrats:
 
     for declaration_id, (resume, juge) in sorted(dossiers.items()):
         agent, statut, dossier_id = deposes[declaration_id], resume["statut"], resume["id"]
-        if statut == "OUVERT":      # dossier neuf ; ceux d'une exécution précédente gardent leur suite
+        agent.dossier_id = dossier_id
+        # Dossier neuf ; ceux d'une exécution précédente gardent leur suite. Ceux des témoins du rapprochement restent
+        # ouverts : le magistrat ouvre l'examen puis qualifie chaque écart en démonstration (S33).
+        if statut == "OUVERT" and agent.temoin is None:
             suite = tirer(rng, SUITES)
             if suite != "ouvert":
                 api.appel("POST", f"/workflow/dossiers/{dossier_id}/examen", jeton=comptes.jeton(juge))
@@ -459,6 +517,29 @@ def traiter_dossiers(api: Api, comptes: Comptes, rng: random.Random, magistrats:
                           jeton=comptes.jeton(juge))
                 statut = "CLOTURE"
         agent.dossier = statut
+
+
+def verifier_rapprochements(api: Api, comptes: Comptes, magistrats: dict[str, Compte], temoins: list[Agent],
+                            attente_max: int) -> int:
+    """S31 : attend le rapprochement de chaque témoin (RabbitMQ puis reconciliation-service) et compte ses écarts."""
+    obtenus: dict[str, int] = {}
+    limite = time.monotonic() + attente_max
+    while True:
+        for agent in temoins:
+            if agent.cin not in obtenus:
+                _, r = api.appel("GET", f"/workflow/dossiers/{agent.dossier_id}/rapprochement",
+                                 jeton=comptes.jeton(magistrats[agent.ressort]))
+                if r["effectue"]:
+                    obtenus[agent.cin] = r["nombreEcarts"]
+        if len(obtenus) == len(temoins) or time.monotonic() > limite:
+            break
+        time.sleep(2)
+    erreurs = [f"{a.cin} ({a.numero_depot}) : " + (f"{obtenus[a.cin]} écart(s) au lieu de {a.temoin['ecarts']}"
+                                                   if a.cin in obtenus else f"aucun rapprochement après {attente_max} s")
+               for a in temoins if obtenus.get(a.cin) != a.temoin["ecarts"]]
+    if erreurs:
+        raise SystemExit("rapprochement des témoins (S31) : " + " ; ".join(erreurs))
+    return sum(obtenus.values())
 
 
 # ---------------------------------------------------------------- entrée
@@ -504,6 +585,12 @@ def ecrire_comptes(fichier: Path, api: str, graine: int, comptes: list[Compte], 
                f"Mot de passe commun : `{mdp_declarants}` (sans double authentification).", "",
                "| E-mail | Ressort | Déclaration initiale |", "|---|---|---|"]
     lignes += [f"| {a.email} | {a.ressort} | {situation(a)} |" for a in declarants]
+    temoins = [a for a in agents if a.temoin]
+    if temoins:
+        lignes += ["", f"## Témoins du rapprochement ({len(temoins)}, ressort CRC_RABAT)", "",
+                   "Dossiers laissés ouverts : le magistrat ouvre l'examen, puis qualifie chaque écart (S33).", "",
+                   "| E-mail | CIN | Écarts attendus | Situation |", "|---|---|---|---|"]
+        lignes += [f"| {a.email} | {a.cin} | {a.temoin['ecarts']} | {a.temoin['situation']} |" for a in temoins]
     fichier.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     fichier.touch(mode=0o600)
     fichier.chmod(0o600)
@@ -521,6 +608,8 @@ def arguments(argv: list[str] | None = None) -> argparse.Namespace:
                    help="fichier des comptes créés, hors du dépôt (défaut : %(default)s)")
     p.add_argument("--debit", type=float, default=8.0, help="requêtes par seconde, 10 au plus (rate limiting)")
     p.add_argument("--attente-dossiers", type=int, default=90, help="secondes d'attente des dossiers de suivi")
+    p.add_argument("--temoins", action="store_true",
+                   help="ajouter les 6 témoins du rapprochement (S31) et vérifier leurs écarts")
     p.add_argument("--cacert", help="autorité de test de la plateforme locale (défaut : $DOP_CA, sinon "
                                     "infra/tls/ca.crt copié par scripts/tls-ca.sh)")
     p.add_argument("--autoriser-hote-distant", action="store_true",
@@ -564,6 +653,8 @@ def main(argv: list[str] | None = None) -> int:
 
     # 2. Comptes de démonstration : autorité de tutelle, un magistrat par ressort (MFA activé, S64).
     agents = generer_agents(rng, args.assujettis, args.graine, aujourdhui)
+    if args.temoins:
+        agents += generer_temoins(aujourdhui)
     tutelle = comptes.compte_demo(admin, f"tutelle@{DOMAINE}", "AUTORITE_TUTELLE")
     magistrats = {r: comptes.compte_demo(admin, f"magistrat.{sans_accents(r)}@{DOMAINE}", "MAGISTRAT", r)
                   for r in sorted({a.ressort for a in agents})}
@@ -591,6 +682,13 @@ def main(argv: list[str] | None = None) -> int:
     traiter_dossiers(api, comptes, rng, magistrats, agents, args.attente_dossiers)
     statuts = Counter(a.dossier for a in agents if a.dossier)
     print("OK   - dossiers de suivi : " + (", ".join(f"{n} {s}" for s, n in sorted(statuts.items())) or "aucun"))
+
+    # 6. Témoins : rapprochement avec les administrations (S31), écarts conformes aux connecteurs simulés.
+    temoins = [a for a in agents if a.temoin]
+    if temoins:
+        ecarts = verifier_rapprochements(api, comptes, magistrats, temoins, args.attente_dossiers)
+        print(f"OK   - rapprochement des {len(temoins)} témoins : {ecarts} écart(s), "
+              "conformes aux connecteurs simulés (S31)")
 
     ecrire_comptes(args.sortie, args.api, args.graine, [tutelle, *magistrats.values()], mdp_declarants, agents)
     print(f"OK   - comptes de démonstration écrits dans {args.sortie} (lisible par vous seul)")

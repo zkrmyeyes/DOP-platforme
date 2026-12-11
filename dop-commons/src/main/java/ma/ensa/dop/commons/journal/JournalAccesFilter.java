@@ -101,6 +101,9 @@ public class JournalAccesFilter extends OncePerRequestFilter {
                 if (chemin.endsWith("/observations")) yield "OBSERVATION";  // S27 : observation d'un magistrat
                 if (chemin.endsWith("/reponse")) yield "REPONSE";           // S28 : réponse du déclarant
                 if (chemin.endsWith("/transmission-parquet")) yield "TRANSMISSION_PARQUET"; // S72
+                if (chemin.endsWith("/decision")) yield "DECISION_ECART";   // S33 : écart faux positif ou confirmé
+                if (chemin.endsWith("/identite")) yield "CONSULTATION";     // S31 : identité d'un agent (appel interne)
+                if (chemin.endsWith("/rapprochements")) yield "RAPPROCHEMENT"; // S31 : résultat d'un rapprochement
                 if (chemin.endsWith("/mot-de-passe/oubli")) yield "MOT_DE_PASSE_OUBLIE";              // S68
                 if (chemin.endsWith("/mot-de-passe/reinitialisation")) yield "REINITIALISATION_MOT_DE_PASSE"; // S68
                 if (chemin.endsWith("/mot-de-passe/initial")) yield "CHANGEMENT_MOT_DE_PASSE";        // S48

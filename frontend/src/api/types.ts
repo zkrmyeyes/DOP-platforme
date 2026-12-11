@@ -308,6 +308,8 @@ export interface DossierResume {
   libelleStatut: string
   soumiseLe: string | null
   ouvertLe: string
+  /** S32 : écarts du rapprochement encore à examiner (liste des dossiers) ; null tant qu'il n'est pas arrivé. */
+  ecartsAExaminer?: number | null
 }
 
 export interface PageDossiers {
@@ -355,6 +357,50 @@ export interface EtapeDossier {
   libelle: string
 }
 
+// ----- S31 à S33 : rapprochement avec les administrations (workflow-service, résultat de reconciliation-service) -----
+export type SourceAdministration = 'DGI' | 'ANCFCC' | 'NARSA'
+export type TypeEcart = 'BIEN_IMMOBILIER_NON_DECLARE' | 'VEHICULE_NON_DECLARE' | 'REVENUS_SOUS_DECLARES'
+/** Rattachement de la fiche de l'administration à l'agent : par son CIN, ou par son seul nom (homonymie possible). */
+export type Correspondance = 'CIN' | 'NOM'
+export type StatutEcart = 'A_EXAMINER' | 'FAUX_POSITIF' | 'CONFIRME'
+export type DecisionSurEcart = Exclude<StatutEcart, 'A_EXAMINER'>
+
+export interface DecisionEcart {
+  decision: DecisionSurEcart
+  libelleDecision: string
+  motif: string
+  magistrat: string
+  decideLe: string
+}
+
+export interface EcartRapprochement {
+  id: number
+  source: SourceAdministration
+  libelleSource: string
+  type: TypeEcart
+  libelleType: string
+  correspondance: Correspondance
+  libelleCorrespondance: string
+  reference: string
+  detail: string
+  statut: StatutEcart
+  libelleStatut: string
+  decideLe: string | null
+  decidePar: string | null
+  /** Historique des décisions sur l'écart, de la plus ancienne à la plus récente. */
+  decisions: DecisionEcart[]
+}
+
+export interface RapprochementResponse {
+  /** Faux tant que reconciliation-service n'a pas répondu (sources et écarts vides). */
+  effectue: boolean
+  effectueLe: string | null
+  sources: { code: SourceAdministration; libelle: string }[]
+  nombreEcarts: number
+  aExaminer: number
+  ecarts: EcartRapprochement[]
+}
+
 export interface DeclarationExamen {
   declaration: DeclarationResponse
   declarantEmail: string
@@ -365,7 +411,7 @@ export interface DeclarationExamen {
 }
 
 // S38/S71/S49 : centre de notifications (notification-service) ; S37 : rappels avant échéance
-export type TypeNotification = 'DEPOT_CONFIRME' | 'OBSERVATION' | 'MISE_EN_DEMEURE' | 'RAPPEL_ECHEANCE'
+export type TypeNotification = 'DEPOT_CONFIRME' | 'OBSERVATION' | 'MISE_EN_DEMEURE' | 'RAPPEL_ECHEANCE' | 'ECARTS_DETECTES'
 
 export interface NotificationResponse {
   id: number

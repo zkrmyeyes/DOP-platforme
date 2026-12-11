@@ -49,6 +49,9 @@ dop:
       cron: "0 0 2 * * *"        # S29 : contrôle quotidien des délais à 2 h (heure du Maroc) ; "-" le désactive
     rappels:
       cron: "0 0 8 * * *"        # S37 : rappels avant échéance chaque jour à 8 h (heure du Maroc) ; "-" les désactive
+    rapprochements:
+      # S32 : rattrapage des rapprochements reçus au même instant que l'ouverture de leur dossier ; "-" le désactive
+      cron: "0 */5 * * * *"
   legal:
     # Valeurs par défaut des délais ; l'administrateur les modifie sans redéployer (S73 : /workflow/parametres-legaux)
     delai-reponse-jours: 60      # S27 : délai de réponse à une observation (loi 54-06)
@@ -57,8 +60,9 @@ dop:
   parametres-legaux:
     chemin: /parametres-legaux   # S73 : GET (tout utilisateur connecté), PUT /{code} (ADMIN)
   journal:
-    # S67/S39 : chaque accès aux dossiers (magistrats et déclarants) est journalisé : qui, quoi, quand, IP
-    chemins: /dossiers/**,/mes-dossiers/**,/parametres-legaux/**
+    # S67/S39 : chaque accès aux dossiers (magistrats et déclarants) est journalisé : qui, quoi, quand, IP ;
+    # S31 : dépôts des rapprochements par reconciliation-service aussi
+    chemins: /dossiers/**,/mes-dossiers/**,/parametres-legaux/**,/interne/**
 
 # S61 : inscription dans l'annuaire (discovery-service), activée par la configuration centralisée
 # (config-repo/application.yml) ; désactivée ici pour les tests et le lancement local, sans annuaire.

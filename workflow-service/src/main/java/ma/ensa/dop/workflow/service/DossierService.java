@@ -37,6 +37,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -62,17 +63,20 @@ public class DossierService {
     private final ObservationRepository observations;
     private final PublicateurEvenements publicateur;
     private final ParametresLegaux parametres;
+    private final RapprochementsDossiers rapprochements;
     private final Clock clock;
     private final int taillePageMax;
 
     public DossierService(DossierRepository dossiers, EtapeDossierRepository etapes, ObservationRepository observations,
-                          PublicateurEvenements publicateur, ParametresLegaux parametres, Clock clock,
+                          PublicateurEvenements publicateur, ParametresLegaux parametres,
+                          RapprochementsDossiers rapprochements, Clock clock,
                           @Value("${dop.workflow.taille-page-max:100}") int taillePageMax) {
         this.dossiers = dossiers;
         this.etapes = etapes;
         this.observations = observations;
         this.publicateur = publicateur;
         this.parametres = parametres;
+        this.rapprochements = rapprochements;
         this.clock = clock;
         this.taillePageMax = taillePageMax;
     }
@@ -90,11 +94,15 @@ public class DossierService {
             depot.type(), depot.anneeReference(), depot.soumiseLe(), depot.categorieAssujetti(), depot.ressort(), maintenant));
         historiser(d, null, SYSTEME, maintenant,
             "Dossier ouvert à la réception du dépôt " + depot.numeroDepot() + ", affecté à : " + depot.ressort().libelle());
+        rapprochements.apresOuverture(d);   // S32 : rapprochement reçu avant le dépôt
         log.info("Dossier {} ouvert pour le dépôt {} ({})", d.getId(), depot.numeroDepot(), depot.ressort());
         return d;
     }
 
-    /** Dossiers du ressort du magistrat, du plus récent au plus ancien, filtrables par statut. */
+    /**
+     * Dossiers du ressort du magistrat, du plus récent au plus ancien, filtrables par statut ; avec, pour chacun, le
+     * nombre d'écarts du rapprochement encore à examiner (S32 ; null tant que le rapprochement n'est pas reçu).
+     */
     @Transactional(readOnly = true)
     public PageDossiers lister(Magistrat m, StatutDossier statut, int page, int taille) {
         Ressort ressort = ressortDe(m);
@@ -105,7 +113,11 @@ public class DossierService {
         Page<Dossier> resultat = statut == null
             ? dossiers.findByRessort(ressort, demande)
             : dossiers.findByRessortAndStatut(ressort, statut, demande);
-        return new PageDossiers(resultat.map(DossierResume::from).getContent(), page, taille, resultat.getTotalElements());
+        Map<Long, Integer> aExaminer = rapprochements.aExaminer(
+            resultat.getContent().stream().map(Dossier::getDeclarationId).toList());
+        return new PageDossiers(resultat.getContent().stream()
+            .map(d -> DossierResume.from(d, aExaminer.get(d.getDeclarationId()))).toList(),
+            page, taille, resultat.getTotalElements());
     }
 
     @Transactional(readOnly = true)
@@ -208,12 +220,12 @@ public class DossierService {
             .map(ObservationResponse::from).toList());
     }
 
-    private Dossier dossierDuRessort(Magistrat m, Long id) {
+    Dossier dossierDuRessort(Magistrat m, Long id) {
         return dossiers.findByIdAndRessort(id, ressortDe(m)).orElseThrow(DossierIntrouvableException::new);
     }
 
     /** Dossier du ressort, encore modifiable : un dossier clôturé ou transmis au parquet refuse toute action (409). */
-    private Dossier dossierModifiable(Magistrat m, Long id) {
+    Dossier dossierModifiable(Magistrat m, Long id) {
         Dossier d = dossierDuRessort(m, id);
         if (d.getStatut().definitif()) throw TransitionInterditeException.dossierDefinitif(d.getStatut());
         return d;
