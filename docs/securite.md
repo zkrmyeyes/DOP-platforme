@@ -162,9 +162,11 @@ Règle (RG-08, art. 12-13 de la loi 54-06) : seul le déclarant accède à ses d
 - **Au repos** : score et niveau en clair dans workflow-service (tri des dossiers), facteurs chiffrés (AES-256-GCM) ;
   facteur inconnu, en double ou score hors de 0 à 100 refusés (400). Le score n'apparaît ni dans les notifications ni
   dans les journaux ; il est visible des seuls magistrats du ressort (ABAC, comme le dossier).
-- **Chaîne d'approvisionnement** : dépendances Python figées, suivies par Dependabot et Trivy ; pas de modèle sérialisé
-  (pickle) à désérialiser : le modèle est réentraîné au démarrage, identique à graine fixe. Outils de test hors de
-  l'image (`requirements-dev.txt`).
+- **Chaîne d'approvisionnement** : dépendances Python verrouillées avec leurs empreintes SHA-256 (`requirements.txt`,
+  généré par pip-compile depuis `requirements.in`) et installées en roues binaires seulement
+  (`--require-hashes --only-binary=:all:`, aucun script d'installation exécuté), suivies par Dependabot et Trivy ;
+  pas de modèle sérialisé (pickle) à désérialiser : le modèle est réentraîné au démarrage, identique à graine fixe.
+  Outils de test hors de l'image (`requirements-dev.txt`).
 - **Usage** : aide à ordonner les contrôles, jamais une décision ; l'interface le rappelle à côté de chaque score.
   Voir `docs/score-risque.md` et l'ADR 0009.
 

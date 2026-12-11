@@ -1,0 +1,5 @@
+# Tests du service (CI : job « Test scoring-service »), jamais dans l'image Docker. Verrou : requirements-dev.txt
+#   pip-compile --generate-hashes --allow-unsafe --strip-extras --output-file=requirements-dev.txt requirements-dev.in
+-r requirements.in
+pytest==9.2.0
+httpx==0.29.0

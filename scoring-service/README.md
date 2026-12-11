@@ -6,7 +6,7 @@ démarrage sur des profils synthétiques, exposée par FastAPI (port 8090). Fich
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
-pip install -r requirements-dev.txt      # requirements.txt (service, versions figées) et outils de test
+pip install --require-hashes --only-binary=:all: -r requirements-dev.txt   # service et outils de test (verrou)
 python -m pytest
 RECONCILIATION_SERVICE_PASSWORD=<16 caractères au moins> uvicorn app.main:app --port 8090
 ```
@@ -19,6 +19,30 @@ RECONCILIATION_SERVICE_PASSWORD=<16 caractères au moins> uvicorn app.main:app -
 
 Sans `RECONCILIATION_SERVICE_PASSWORD` (16 caractères au moins), `/interne/**` répond 503. La gateway ne route
 jamais un chemin `interne` (404).
+
+## Dépendances
+
+| Fichier | Contenu |
+|---|---|
+| `requirements.in` | dépendances directes du service, versions figées |
+| `requirements.txt` | verrou de l'image Docker : toutes les dépendances, transitives comprises, avec leurs empreintes SHA-256 |
+| `requirements-dev.in`, `requirements-dev.txt` | idem, avec les outils de test (CI), jamais dans l'image |
+
+L'image et la CI installent le verrou avec `pip install --require-hashes --only-binary=:all:` : un paquet modifié
+sur l'index (empreinte différente) ou une version non listée fait échouer l'installation, et seules des roues
+binaires sont acceptées, sans script d'installation (`setup.py`) exécuté. Le verrou est résolu pour Linux et
+Python 3.12 (CI et image) ; sous Windows ou macOS, lancer les tests dans un conteneur ou WSL, ou installer
+`requirements-dev.in` sans verrou.
+
+Pour changer une version : modifier le fichier `.in`, puis régénérer les deux verrous avec pip-tools (Python 3.12) :
+
+```bash
+pip install pip-tools
+pip-compile --generate-hashes --allow-unsafe --strip-extras --output-file=requirements.txt requirements.in
+pip-compile --generate-hashes --allow-unsafe --strip-extras --output-file=requirements-dev.txt requirements-dev.in
+```
+
+Dependabot (`.github/dependabot.yml`, écosystème pip) fait de même dans ses pull requests.
 
 ## Inscription dans l'annuaire (S61)
 

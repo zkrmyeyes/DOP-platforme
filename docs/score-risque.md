@@ -99,8 +99,11 @@ le réentraîner et mesurer sa qualité sur des cas réels.
 - Minimisation : seuls des nombres sont envoyés au modèle ; `workflow-service` refuse un facteur inconnu, cité deux
   fois, ou un score hors de 0 à 100 (400), et chiffre les facteurs au repos.
 - Le score n'apparaît ni dans les notifications (S32) ni dans les journaux.
-- Dépendances Python figées (`requirements.txt`), mises à jour par Dependabot ; outils de test à part
-  (`requirements-dev.txt`), absents de l'image.
+- Dépendances Python verrouillées : versions directes dans `requirements.in`, verrou complet dans `requirements.txt`
+  (dépendances transitives comprises, empreintes SHA-256, généré par pip-compile), installé en roues binaires
+  seulement (`pip install --require-hashes --only-binary=:all:`) : aucune version non vérifiée, aucun script
+  d'installation exécuté, dans l'image comme en CI. Dependabot propose les mises à jour et régénère les verrous ;
+  outils de test à part (`requirements-dev.in`, verrou `requirements-dev.txt`), absents de l'image.
 
 ## Pannes
 

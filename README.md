@@ -98,7 +98,7 @@ Score de risque des déclarations (S34 à S36), voir `docs/score-risque.md`.
 ```bash
 cd scoring-service
 python -m venv .venv && source .venv/bin/activate
-pip install -r requirements-dev.txt      # service (requirements.txt) et outils de test
+pip install --require-hashes --only-binary=:all: -r requirements-dev.txt   # verrou (Linux, Python 3.12) : service et tests
 pytest
 RECONCILIATION_SERVICE_PASSWORD=<16 caractères au moins> uvicorn app.main:app --port 8090
 ```
