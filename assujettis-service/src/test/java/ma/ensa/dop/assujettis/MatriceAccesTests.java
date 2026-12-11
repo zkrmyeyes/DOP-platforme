@@ -53,6 +53,8 @@ class MatriceAccesTests {
         // paramètres légaux (S73) : lus par tous, modifiés par l'administrateur
         m.authentifie("GET /assujettis/parametres-legaux");
         m.reserve("PUT /assujettis/parametres-legaux/{code}", ADMIN).corps("{\"valeur\":30}");
+        // S31 : identité d'un agent pour le rapprochement, réservée au compte de service de reconciliation-service
+        m.interne("POST /interne/assujettis/identite", "reconciliation-service").corps("{\"email\":\"agent@test.ma\"}");
         return m.verifications();
     }
 }

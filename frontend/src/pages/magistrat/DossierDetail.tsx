@@ -23,6 +23,7 @@ import { TYPE_LABELS } from '../declaration/libelles'
 import { SECTION_FAMILLE, SECTION_IMMOBILIERS, SECTION_MOBILIERS, SECTION_REVENUS } from '../declaration/sections'
 import type { ConfigSection } from '../declaration/SectionElements'
 import { STATUT_DOSSIER_LABELS, STATUT_DOSSIER_TONES } from './libelles'
+import { Rapprochement } from './Rapprochement'
 import { TexteAction } from './TexteAction'
 import { riche, useT } from '../../i18n'
 
@@ -31,6 +32,7 @@ const MOTIF_MAX = 1000
 
 // S46 : vue détaillée d'un dossier du ressort (déclaration, pièces, observations, historique) et actions du
 // magistrat selon le statut. Le serveur reste juge de chaque transition (S26 à S30, S72).
+// S31 à S33 : rapprochement avec les administrations, écarts et leur qualification (voir Rapprochement.tsx).
 function DossierDetail() {
   const t = useT()
   const id = Number(useParams().id)
@@ -88,6 +90,9 @@ function Dossier({ initial }: { initial: DossierResponse }) {
         </Card>
 
         <Actions dossier={dossier} onFait={mettreAJour} />
+
+        <h2>{t('rapprochement.titre')}</h2>
+        <Rapprochement dossierId={dossier.id} statut={dossier.statut} onQualifie={() => setVersionHistorique((v) => v + 1)} />
 
         <h2>{t('dossierDetail.observations')}</h2>
         <Observations observations={dossier.observations} />

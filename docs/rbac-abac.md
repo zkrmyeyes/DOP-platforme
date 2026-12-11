@@ -47,6 +47,8 @@ sécurité réelle du service :
 5. **Accès** pour chaque rôle autorisé : ni le 401 ni le 403 de la couche de sécurité.
 6. **Magistrat sans ressort : 403** sur chaque point d'entrée lié au ressort.
 7. **Jetons altérés : 401** (expiré, autre clé, autre émetteur, `"alg": "none"`).
+8. **Points d'entrée internes** (`/interne/**`, S31) : 401 sans identifiants, avec un mauvais mot de passe et avec
+   le jeton de chaque rôle ; accès avec le compte de service déclaré (HTTP Basic). Voir `rapprochement.md`.
 
 Ces tests tournent dans `mvn verify` (job « Build and test (Java 21) » de `ci.yml`, et analyse SonarCloud). Le job
 publie la matrice observée dans le **résumé de l'exécution** GitHub Actions (section « Matrice des accès
@@ -76,6 +78,8 @@ m.reserve("POST /dossiers/{id}/observations", MAGISTRAT).ressortExige()
     .corps("{\"texte\":\"Merci de préciser l'origine des fonds.\"}");
 m.authentifie("GET /mes-notifications");     // tout utilisateur connecté, sur ses propres données
 m.publique("POST /auth/login").corps("{}");  // étape de connexion
+m.interne("POST /interne/rapprochements", "reconciliation-service")   // S31 : compte de service seulement
+    .corps("{...}");
 ```
 
 Un corps d'exemple **valide** est nécessaire pour un point d'entrée à corps JSON : la validation (`@Valid`) a lieu
@@ -85,9 +89,11 @@ avant `@PreAuthorize`, et un corps invalide donnerait 400 au lieu de 403. L'outi
 
 Chemins internes des services. Via la gateway, document, workflow, notification et audit sont préfixés
 (`/document/...`, `/workflow/...`, `/notification/...`, `/audit/...`). « ✓ son ressort » : réservé au magistrat
-de la juridiction, 403 sans ressort, 404 pour une autre juridiction. La matrice à jour est celle du résumé de la CI.
+de la juridiction, 403 sans ressort, 404 pour une autre juridiction. « 401 » sur un chemin `/interne/...` : aucun
+jeton d'utilisateur ne l'ouvre, seul le compte de service `reconciliation-service` y entre (S31), et la gateway ne le
+route jamais (404). La matrice à jour est celle du résumé de la CI.
 
-### assujettis-service (13 points d'entrée)
+### assujettis-service (14 points d'entrée)
 
 | Point d'entrée | DECLARANT | AUTORITE_TUTELLE | MAGISTRAT | ADMIN |
 |---|---|---|---|---|
@@ -104,6 +110,7 @@ de la juridiction, 403 sans ressort, 404 pour une autre juridiction. La matrice 
 | `GET /assujettis/me/verification` | ✓ | 403 | 403 | 403 |
 | `GET /assujettis/parametres-legaux` | ✓ | ✓ | ✓ | ✓ |
 | `PUT /assujettis/parametres-legaux/{code}` | 403 | 403 | 403 | ✓ |
+| `POST /interne/assujettis/identite` | 401 | 401 | 401 | 401 |
 
 ### audit-service (3 points d'entrée)
 
@@ -130,7 +137,7 @@ Publics, sans jeton (étapes de connexion, la preuve est dans le corps : mot de 
 | `PUT /auth/users/{id}/mot-de-passe` | 403 | 403 | 403 | ✓ |
 | `DELETE /auth/users/{id}/mfa` | 403 | 403 | 403 | ✓ |
 
-### declaration-service (25 points d'entrée)
+### declaration-service (26 points d'entrée)
 
 | Point d'entrée | DECLARANT | AUTORITE_TUTELLE | MAGISTRAT | ADMIN |
 |---|---|---|---|---|
@@ -159,6 +166,7 @@ Publics, sans jeton (étapes de connexion, la preuve est dans le corps : mot de 
 | `GET /declarations/examen/{id}` | 403 | 403 | ✓ son ressort | 403 |
 | `GET /declarations/parametres-legaux` | ✓ | ✓ | ✓ | ✓ |
 | `PUT /declarations/parametres-legaux/{code}` | 403 | 403 | 403 | ✓ |
+| `GET /interne/declarations/{id}/rapprochement` | 401 | 401 | 401 | 401 |
 
 ### document-service (7 points d'entrée)
 
@@ -181,7 +189,7 @@ Publics, sans jeton (étapes de connexion, la preuve est dans le corps : mot de 
 | `POST /mes-notifications/{id}/lue` | ✓ | ✓ | ✓ | ✓ |
 | `POST /mes-notifications/lues` | ✓ | ✓ | ✓ | ✓ |
 
-### workflow-service (12 points d'entrée)
+### workflow-service (15 points d'entrée)
 
 | Point d'entrée | DECLARANT | AUTORITE_TUTELLE | MAGISTRAT | ADMIN |
 |---|---|---|---|---|
@@ -192,6 +200,9 @@ Publics, sans jeton (étapes de connexion, la preuve est dans le corps : mot de 
 | `POST /dossiers/{id}/observations` | 403 | 403 | ✓ son ressort | 403 |
 | `POST /dossiers/{id}/cloture` | 403 | 403 | ✓ son ressort | 403 |
 | `POST /dossiers/{id}/transmission-parquet` | 403 | 403 | ✓ son ressort | 403 |
+| `GET /dossiers/{id}/rapprochement` | 403 | 403 | ✓ son ressort | 403 |
+| `POST /dossiers/{id}/ecarts/{ecartId}/decision` | 403 | 403 | ✓ son ressort | 403 |
+| `POST /interne/rapprochements` | 401 | 401 | 401 | 401 |
 | `GET /mes-dossiers` | ✓ | 403 | 403 | 403 |
 | `GET /mes-dossiers/{id}` | ✓ | 403 | 403 | 403 |
 | `POST /mes-dossiers/{id}/observations/{observationId}/reponse` | ✓ | 403 | 403 | 403 |

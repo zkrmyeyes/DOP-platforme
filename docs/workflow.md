@@ -12,6 +12,8 @@ Chaque déclaration déposée ouvre **automatiquement** un dossier de suivi :
 
 Le dossier ne contient que les références du dépôt (numéro, type, année, déclarant, catégorie, ressort). Le contenu de la déclaration reste dans declaration-service.
 
+Le dépôt est aussi rapproché des données de la DGI, de l'ANCFCC et de la NARSA par reconciliation-service (S31) : le résultat est rattaché au dossier, les magistrats du ressort sont prévenus des écarts (S32) et les qualifient, faux positif ou confirmé (S33). Voir `docs/rapprochement.md`.
+
 ## Statuts
 
 | Statut | Libellé | Atteint par | Actions possibles ensuite |
@@ -60,11 +62,13 @@ Chaque changement de statut est **historisé** : ancien et nouveau statut, auteu
 |---|---|---|
 | GET | `/dossiers?statut=&page=&taille=` | dossiers du ressort, du plus récent au plus ancien (`taille` de 1 à 100) |
 | GET | `/dossiers/{id}` | détail du dossier |
-| GET | `/dossiers/{id}/historique` | changements de statut |
+| GET | `/dossiers/{id}/historique` | changements de statut, rapprochement reçu et qualification des écarts |
 | POST | `/dossiers/{id}/examen` | ouvre l'examen : statut « En examen » |
 | POST | `/dossiers/{id}/observations` | observation, corps `{"texte": "..."}` (3 à 4000 caractères) |
 | POST | `/dossiers/{id}/cloture` | clôture, corps `{"motif": "..."}` (3 à 1000 caractères) |
 | POST | `/dossiers/{id}/transmission-parquet` | transmission au parquet, corps `{"motif": "..."}` (3 à 1000 caractères) |
+| GET | `/dossiers/{id}/rapprochement` | rapprochement avec les administrations : sources, écarts et décisions (S31, S32) |
+| POST | `/dossiers/{id}/ecarts/{ecartId}/decision` | qualification d'un écart, corps `{"decision": "FAUX_POSITIF" ou "CONFIRME", "motif": "..."}` (3 à 1000 caractères), après l'ouverture de l'examen (S33) |
 
 Le détail d'un dossier contient ses observations, avec les réponses, la date de mise en demeure et la date limite de régularisation (`miseEnDemeureLe`, `echeanceRegularisation`).
 
@@ -86,8 +90,8 @@ La **vue détaillée de la déclaration** (S26) est servie par declaration-servi
 - **Ressort** : le claim `ressort` du JWT (affecté par l'administrateur, `PUT /auth/users/{id}/ressort`) doit être celui du dossier ou de la déclaration. Sinon **404** : l'existence n'est pas révélée. Un magistrat sans ressort reçoit 403 avec un message explicite.
 - Le jeton intermédiaire MFA (mot de passe seul) est refusé.
 - Déclarant : rôle `DECLARANT` et e-mail du JWT ; le dossier d'une autre personne répond 404.
-- Chaque accès est journalisé (S67) : qui, quoi (`CONSULTATION`, `EXAMEN`, `OBSERVATION`, `REPONSE`, `CLOTURE`, `TRANSMISSION_PARQUET`...), quand, IP, code de réponse. Les mises en demeure automatiques le sont aussi, avec l'acteur `systeme`.
+- Chaque accès est journalisé (S67) : qui, quoi (`CONSULTATION`, `EXAMEN`, `OBSERVATION`, `REPONSE`, `CLOTURE`, `TRANSMISSION_PARQUET`, `DECISION_ECART`...), quand, IP, code de réponse. Les mises en demeure automatiques le sont aussi, avec l'acteur `systeme`.
 
 ## Données sensibles
 
-Les motifs de clôture et de transmission au parquet, les observations et les réponses sont chiffrés au repos en AES-256-GCM, avec la clé `WORKFLOW_ENCRYPTION_KEY`. En local, ajouter dans `.env` la ligne `WORKFLOW_ENCRYPTION_KEY=` suivie de la valeur générée par `openssl rand -base64 32`. Sans cette clé, le service refuse de démarrer et `docker compose up` s'arrête avec un message explicite.
+Les motifs de clôture et de transmission au parquet, les observations et les réponses, ainsi que les références et détails des écarts du rapprochement et les motifs de leur qualification, sont chiffrés au repos en AES-256-GCM, avec la clé `WORKFLOW_ENCRYPTION_KEY`. En local, ajouter dans `.env` la ligne `WORKFLOW_ENCRYPTION_KEY=` suivie de la valeur générée par `openssl rand -base64 32`. Sans cette clé, le service refuse de démarrer et `docker compose up` s'arrête avec un message explicite.

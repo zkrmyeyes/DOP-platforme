@@ -8,3 +8,11 @@ spring:
 dop:
   services:
     assujettis-url: http://assujettis-service:8082   # S70 : liste validée vérifiée avant chaque dépôt
+  # S31 : points d'entrée internes (/interne/**) ouverts au seul compte de service de reconciliation-service (HTTP
+  # Basic, réseau interne, non routés par la gateway). Mot de passe : RECONCILIATION_SERVICE_PASSWORD, dans
+  # l'environnement du service (fichier .env), jamais ici.
+  interne:
+    actif: true
+    comptes:
+      reconciliation-service:
+        password: ${RECONCILIATION_SERVICE_PASSWORD}

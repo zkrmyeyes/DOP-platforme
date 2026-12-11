@@ -72,6 +72,12 @@ sa propre variable d'environnement (fichier `.env`, jamais versionné). Le serve
 aucun secret et ne peut pas en divulguer. Les mots de passe des bases (`DB_PASSWORD`), les clés de chiffrement et le
 secret JWT restent passés directement aux services par `docker-compose.yml` depuis `.env`.
 
+S31 : le compte de service des appels internes suit la même règle. `config-repo/assujettis-service.yml`,
+`declaration-service.yml` et `workflow-service.yml` activent `/interne/**` avec
+`dop.interne.comptes.reconciliation-service.password: ${RECONCILIATION_SERVICE_PASSWORD}`, et
+`config-repo/reconciliation-service.yml` donne les adresses des trois services appelés ; la valeur vient du `.env` de
+chacun des quatre services (ancre `x-compte-rapprochement` de `docker-compose.yml`). Voir `rapprochement.md`.
+
 Vérifications automatiques :
 
 | Où | Quoi |

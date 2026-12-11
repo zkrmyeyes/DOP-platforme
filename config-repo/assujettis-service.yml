@@ -4,3 +4,13 @@ spring:
   datasource:
     url: jdbc:postgresql://postgres:5432/assujettis   # S59 : base propre au service, compte propre au service
     username: assujettis
+
+# S31 : points d'entrée internes (/interne/**) ouverts au seul compte de service de reconciliation-service (HTTP Basic,
+# réseau interne, non routés par la gateway). Mot de passe : RECONCILIATION_SERVICE_PASSWORD, dans l'environnement du
+# service (fichier .env), jamais ici.
+dop:
+  interne:
+    actif: true
+    comptes:
+      reconciliation-service:
+        password: ${RECONCILIATION_SERVICE_PASSWORD}

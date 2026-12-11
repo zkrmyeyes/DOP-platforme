@@ -63,6 +63,22 @@ public final class TopologieAmqp {
     public static final String FILE_NOTIF_RAPPELS = "dop.notification.rappels";
     public static final String FILE_NOTIF_RAPPELS_DLQ = "dop.notification.rappels.dlq";
 
+    /**
+     * S31 - reconciliation-service recoupe chaque déclaration déposée avec les administrations (simulées) : DGI,
+     * ANCFCC, NARSA. Il déclare aussi cette file (TopologieRapprochement, mêmes arguments : les garder identiques).
+     */
+    public static final String FILE_RAPPROCHEMENTS = "dop.reconciliation.depots";
+    public static final String FILE_RAPPROCHEMENTS_DLQ = "dop.reconciliation.depots.dlq";
+
+    /**
+     * S32 - workflow-service : des écarts entre une déclaration et les administrations attendent l'examen du magistrat
+     * (références et nombre d'écarts seulement, jamais leur contenu). notification-service prévient les magistrats
+     * du ressort.
+     */
+    public static final String CLE_ECARTS_DETECTES = "rapprochement.ecarts-detectes";
+    public static final String FILE_NOTIF_ECARTS = "dop.notification.ecarts";
+    public static final String FILE_NOTIF_ECARTS_DLQ = "dop.notification.ecarts.dlq";
+
     private TopologieAmqp() { }
 
     /** Clé de routage d'une entrée de journal émise par un service. */

@@ -11,6 +11,24 @@ spring:
       import-check:
         enabled: false
 
+  # S31 : un dépôt dont un service appelé est indisponible est retenté 6 fois (2 s, 4 s, 8 s, 16 s, 30 s), puis part
+  # en file de lettres mortes (dop.reconciliation.depots.dlq) ; une annonce invalide y part tout de suite.
+  rabbitmq:
+    listener:
+      simple:
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-attempts: 6
+          initial-interval: 2s
+          multiplier: 2
+          max-interval: 30s
+  # S31 : un service appelé qui ne répond pas ne retient pas le traitement d'un dépôt
+  http:
+    client:
+      connect-timeout: 2s
+      read-timeout: 10s
+
 management:
   endpoints:
     web:
@@ -22,3 +40,14 @@ management:
 eureka:
   client:
     enabled: false
+
+dop:
+  # S31 : services appelés sur le réseau interne (points d'entrée /interne/**, non routés par la gateway) et compte de
+  # service ; docker compose : config-repo/reconciliation-service.yml. Mot de passe : RECONCILIATION_SERVICE_PASSWORD,
+  # dans l'environnement (fichier .env, jamais versionné) ; sans lui, le service refuse de démarrer.
+  rapprochement:
+    assujettis-url: ${ASSUJETTIS_URL:http://localhost:8082}
+    declaration-url: ${DECLARATION_URL:http://localhost:8083}
+    workflow-url: ${WORKFLOW_URL:http://localhost:8085}
+    compte: reconciliation-service
+    password: ${RECONCILIATION_SERVICE_PASSWORD:}

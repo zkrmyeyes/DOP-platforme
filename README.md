@@ -16,7 +16,7 @@ Projet  DevSecOps - cycle ingénieur, filière Cybersécurité. Architecture mic
 | `declaration-service` | 8083 | Cœur métier : création et soumission des déclarations (FR-09 à FR-16) |
 | `document-service` | 8084 | Récépissés PDF et stockage sécurisé de documents (FR-17 à FR-19) |
 | `workflow-service` | 8085 | Cycle de contrôle : dossier de suivi par dépôt, examen, observation et réponse sous 60 jours, mise en demeure automatique, transmission au parquet, clôture (FR-20 à FR-26), voir [docs/workflow.md](docs/workflow.md) |
-| `reconciliation-service` | 8086 | Recoupement avec administrations externes simulées (FR-27 à FR-30) |
+| `reconciliation-service` | 8086 | Rapprochement de chaque dépôt avec la DGI, l'ANCFCC et la NARSA (connecteurs simulés, S31 à S33, FR-27 à FR-30) |
 | `notification-service` | 8087 | Notifications et rappels (FR-34 à FR-36) |
 | `audit-service` | 8088 | Journalisation immuable et traçabilité (FR-37, FR-38) |
 | `reporting-service` | 8089 | Statistiques et tableaux de bord (FR-39, FR-40) |
@@ -64,10 +64,12 @@ avant le premier démarrage), voir `docs/tls.md`.
 Pour une démonstration, `scripts/donnees-synthetiques.py` remplit la plateforme par son API avec des données
 inventées (S63) : liste des assujettis validée, comptes (autorité de tutelle, magistrats, déclarants), déclarations
 en brouillon ou déposées, dossiers de suivi à différentes étapes. Les comptes créés sont écrits hors du dépôt, voir
-`docs/donnees-synthetiques.md`.
+`docs/donnees-synthetiques.md`. Avec `--temoins`, six agents témoins ont des écarts connus avec les données simulées
+des administrations (S31 à S33, `docs/rapprochement.md`) : le magistrat de CRC_RABAT les examine et les qualifie.
 
 ```bash
-python3 scripts/donnees-synthetiques.py --env-file .env    # 40 agents par défaut ; HTTPS avec infra/tls/ca.crt
+python3 scripts/donnees-synthetiques.py --env-file .env              # 40 agents par défaut ; HTTPS avec infra/tls/ca.crt
+python3 scripts/donnees-synthetiques.py --env-file .env --temoins    # + 6 témoins du rapprochement
 ```
 
 Chaque service a sa propre base PostgreSQL, créée au premier démarrage, et son schéma est versionné par Flyway
@@ -161,4 +163,4 @@ Toute exception passe par une PR relue, comme le reste : suppression de CVE dat�
 
 ## Documents
 
-Voir `docs/` et le cahier des charges du projet, notamment `docs/workflow.md` (cycle de contrôle), `docs/parametres-legaux.md` (délais légaux modifiables), `docs/evenements.md` (RabbitMQ, journal d'audit), `docs/bases-de-donnees.md` (PostgreSQL et migrations Flyway, S59), `docs/resilience.md` (redémarrage indépendant des services et test de pannes, S58), `docs/configuration-centralisee.md` (annuaire Eureka et configuration centralisée sans secret, S61), `docs/tls.md` (HTTPS TLS 1.3, certificats de test, réseau isolé, S57), `docs/donnees-synthetiques.md` (jeu de données de démonstration, S63), `docs/securite.md` et `docs/rbac-abac.md` (matrice des accès et ses tests, S54).
+Voir `docs/` et le cahier des charges du projet, notamment `docs/workflow.md` (cycle de contrôle), `docs/parametres-legaux.md` (délais légaux modifiables), `docs/evenements.md` (RabbitMQ, journal d'audit), `docs/bases-de-donnees.md` (PostgreSQL et migrations Flyway, S59), `docs/resilience.md` (redémarrage indépendant des services et test de pannes, S58), `docs/configuration-centralisee.md` (annuaire Eureka et configuration centralisée sans secret, S61), `docs/rapprochement.md` (rapprochement avec la DGI, l'ANCFCC et la NARSA, écarts et leur qualification, S31 à S33), `docs/tls.md` (HTTPS TLS 1.3, certificats de test, réseau isolé, S57), `docs/donnees-synthetiques.md` (jeu de données de démonstration, S63), `docs/securite.md` et `docs/rbac-abac.md` (matrice des accès et ses tests, S54).

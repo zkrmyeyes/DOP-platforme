@@ -6,8 +6,9 @@ Les fonctions pures sont testées directement. Le chargement complet tourne cont
 (serveur HTTP local, ou HTTPS TLS 1.3 avec les certificats de tls-init, S57) qui applique les règles des vrais
 services utiles ici : mot de passe provisoire (S48), MFA
 obligatoire des magistrats et administrateurs avec refus du rejeu (S64), liste validée avant tout dépôt (S70),
-complétude et version de la déclaration (S17, S19), transitions des dossiers (S26 à S30). Une horloge factice
-remplace le temps du script : les attentes (pas TOTP, débit, dossiers) ne ralentissent pas les tests.
+complétude et version de la déclaration (S17, S19), transitions des dossiers (S26 à S30), rapprochement avec les
+données simulées des administrations (S31, règles de Comparateur simplifiées). Une horloge factice remplace le temps
+du script : les attentes (pas TOTP, débit, dossiers, rapprochements) ne ralentissent pas les tests.
 """
 from __future__ import annotations
 
@@ -29,6 +30,7 @@ import sys
 import tempfile
 import threading
 import time
+import unicodedata
 import unittest
 from datetime import date, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -45,6 +47,45 @@ _spec.loader.exec_module(ds)
 ADMIN_EMAIL, ADMIN_MDP = "admin@dop.local", "Admin-Test-2026!"
 COLONNES = "cin;nom;prenom;email;fonction;organisme;date_entree_fonction;categorie;ressort"
 CIN = re.compile(r"^[A-Za-z]{1,2}\d{5,6}$")        # AssujettiRequest (assujettis-service)
+# S31 : données des connecteurs simulés de reconciliation-service (DGI, ANCFCC, NARSA)
+SIMULATIONS = Path(__file__).resolve().parents[2] / "reconciliation-service" / "src" / "main" / "resources" / "simulations"
+
+
+def mots(texte: str) -> set[str]:
+    return set(re.findall(r"[a-z0-9]+", unicodedata.normalize("NFKD", texte).encode("ascii", "ignore").decode().lower()))
+
+
+def ecarts_simules(cin: str, nom: str, prenom: str, sections: dict, annee_revenus: int) -> int:
+    """Nombre d'écarts selon les règles de Comparateur (reconciliation-service), simplifiées : fiches de l'agent par
+    CIN, ou par nom pour une fiche sans CIN ; titre foncier couvert par un bien dont l'adresse contient la commune et
+    dont la superficie est à 10 % près ; véhicule couvert par un véhicule déclaré qui cite son immatriculation, ou sa
+    marque et son modèle ; revenus DGI de l'année supérieurs aux revenus déclarés de plus de 10 % et de 10 000 DH."""
+    def fiches(fichier):
+        return [f for f in json.loads((SIMULATIONS / fichier).read_text(encoding="utf-8"))
+                if f["cin"] == cin or (f.get("cin", 0) is None and mots(f["nom"]) == mots(nom)
+                                       and mots(f["prenom"]) == mots(prenom))]
+
+    def non_couvertes(titres_ou_vehicules, biens, couvre):
+        restants, n = list(biens), 0
+        for fiche in titres_ou_vehicules:
+            bien = next((b for b in restants if couvre(b, fiche)), None)
+            if bien is None:
+                n += 1
+            else:
+                restants.remove(bien)
+        return n
+
+    n = non_couvertes(fiches("ancfcc.json"), sections["biens-immobiliers"],
+                      lambda b, t: mots(t["commune"]) <= mots(b["adresse"])
+                      and abs(b["superficie"] - t["superficie"]) <= t["superficie"] / 10)
+    n += non_couvertes(fiches("narsa.json"), [b for b in sections["biens-mobiliers"] if b["categorie"] == "VEHICULE"],
+                       lambda b, v: v["immatriculation"].lower() in b["designation"].lower()
+                       or mots(v["marque"]) | mots(v["modele"]) <= mots(b["designation"]))
+    fisc = next((r for r in fiches("dgi.json") if r["annee"] == annee_revenus), None)
+    if fisc:
+        declares = sum(r["montantAnnuel"] for r in sections["revenus"])
+        n += fisc["revenusImposables"] - declares > max(fisc["revenusImposables"] / 10, 10_000)
+    return n
 
 
 class Horloge:
@@ -167,6 +208,7 @@ class Plateforme:
             (r"POST /declarations/(\d+)/soumission", self.soumission),
             (r"GET /workflow/dossiers", self.liste_dossiers),
             (r"POST /workflow/dossiers/(\d+)/(examen|observations|cloture)", self.action_dossier),
+            (r"GET /workflow/dossiers/(\d+)/rapprochement", self.rapprochement),
             (r"POST /workflow/mes-dossiers/(\d+)/observations/(\d+)/reponse", self.reponse),
         ]
 
@@ -264,7 +306,7 @@ class Plateforme:
             assert CIN.match(cin) and "@" in email and re.fullmatch(r"\d\d/\d\d/\d{4}", entree), ligne
             liste["misAJour" if cin in self.assujettis else "crees"] += 1
             self.assujettis[cin] = {"email": email, "ressort": ressort, "categorie": categorie,
-                                    "liste": liste["importId"]}
+                                    "liste": liste["importId"], "cin": cin, "nom": nom, "prenom": prenom}
         self.listes[liste["importId"]] = liste
         return 201, liste
 
@@ -350,7 +392,11 @@ class Plateforme:
         d.update(statut="SOUMISE", numeroDepot=f"DOP-2026-{d['id']:06d}")
         dossier = {"id": next(self.ids), "declarationId": d["id"], "numeroDepot": d["numeroDepot"],
                    "ressort": agent["ressort"], "statut": "OUVERT", "declarantEmail": d["declarant"],
-                   "observations": [], "visible": self.horloge.time() + 3}    # ouvert via RabbitMQ, 3 s après
+                   "observations": [], "visible": self.horloge.time() + 3,     # ouvert via RabbitMQ, 3 s après
+                   # S31 : rapproché par reconciliation-service (RabbitMQ, appels internes), 8 s après le dépôt
+                   "rapproche": self.horloge.time() + 8,
+                   "ecarts": ecarts_simules(agent["cin"], agent["nom"], agent["prenom"], d["sections"],
+                                            date.today().year - 1)}
         self.dossiers[dossier["id"]] = dossier
         return 200, self.publique(d)
 
@@ -385,6 +431,16 @@ class Plateforme:
             assert len(corps["motif"]) >= 3
         d["statut"] = {"examen": "EN_EXAMEN", "observations": "OBSERVATION_EMISE", "cloture": "CLOTURE"}[action]
         return 200, {**self.resume(d), "observations": d["observations"]}
+
+    def rapprochement(self, id_, entetes, **_):
+        juge = self.porteur(entetes, "MAGISTRAT")
+        d = self.dossiers.get(int(id_))
+        if d is None or d["ressort"] != juge["ressort"] or d["visible"] > self.horloge.time():
+            raise Refus(404)
+        if d["rapproche"] > self.horloge.time():
+            return 200, {"effectue": False, "sources": [], "nombreEcarts": 0, "aExaminer": 0, "ecarts": []}
+        return 200, {"effectue": True, "sources": [{"code": c} for c in ("DGI", "ANCFCC", "NARSA")],
+                     "nombreEcarts": d["ecarts"], "aExaminer": d["ecarts"], "ecarts": []}
 
     def reponse(self, id_, observation_id, corps, entetes, **_):
         c = self.porteur(entetes, "DECLARANT")
@@ -461,6 +517,18 @@ class FonctionsPures(unittest.TestCase):
             self.assertIn(a.ressort, ds.RESSORTS)
         self.assertEqual({a.scenario for a in agents}, {s for s, _ in ds.SCENARIOS})
         self.assertEqual({a.ressort for a in agents}, set(ds.RESSORTS))
+
+    def test_temoins_du_rapprochement_hors_des_cin_tires(self):
+        temoins = ds.generer_temoins(date(2026, 12, 10))
+        tires = {a.cin for g in (0, 7, 63, 99, 2026) for a in ds.generer_agents(random.Random(g), 2000, g,
+                                                                                 date(2026, 12, 10))}
+        self.assertEqual([a.cin for a in temoins], [f"ZZ9000{i}" for i in range(1, 7)])
+        self.assertFalse({a.cin for a in temoins} & tires)       # 5 chiffres après « ZZ », jamais 6
+        for a in temoins:
+            self.assertRegex(a.cin, CIN)
+            self.assertRegex(a.email, r"^[a-z-]+\.[a-z-]+\.temoin@dop-demo\.test$")
+            self.assertEqual((a.ressort, a.scenario), ("CRC_RABAT", "depot"))
+        self.assertEqual(sum(t["ecarts"] for t in ds.TEMOINS), 7)
 
     def test_csv_au_format_de_l_import(self):
         agents = ds.generer_agents(random.Random(1), 50, 1, date(2026, 12, 10))
@@ -678,6 +746,35 @@ class Chargement(unittest.TestCase):
         mdp = re.search(r"Mot de passe commun : `([^`]+)`", self.sortie.read_text(encoding="utf-8")).group(1)
         self.assertTrue(all(c["mdp"] == mdp for c in p.comptes.values() if c["role"] == "DECLARANT"))
         self.assertEqual(p.appels.count(("GET", "/auth/users")), 1)     # liste des comptes lue une seule fois
+
+    def test_temoins_du_rapprochement_deposes_puis_verifies(self):
+        journal = self.charger("--assujettis", "5", "--temoins")
+        p = self.plateforme
+
+        self.assertEqual(len(p.assujettis), 11)
+        temoins = {cin: a for cin, a in p.assujettis.items() if cin in {t["cin"] for t in ds.TEMOINS}}
+        dossiers = [d for d in p.dossiers.values() if d["declarantEmail"] in {a["email"] for a in temoins.values()}]
+        self.assertEqual(len(dossiers), 6)
+        self.assertEqual({d["statut"] for d in dossiers}, {"OUVERT"})     # laissés au magistrat (S33)
+        self.assertEqual(sorted(d["ecarts"] for d in dossiers), [0, 1, 1, 1, 1, 3])
+        self.assertIn("rapprochement des 6 témoins : 7 écart(s), conformes aux connecteurs simulés (S31)", journal)
+        fichier = self.sortie.read_text(encoding="utf-8")
+        self.assertIn("## Témoins du rapprochement (6, ressort CRC_RABAT)", fichier)
+        self.assertIn("| hicham.lahlou.temoin@dop-demo.test | ZZ90006 | 3 |", fichier)
+
+        journal = self.charger("--assujettis", "5", "--temoins")      # relance : rien en double, mêmes écarts
+        self.assertIn("0 agent(s) créé(s), 11 mis à jour", journal)
+        self.assertEqual(len(p.dossiers), len([d for d in p.declarations.values() if d["statut"] == "SOUMISE"]))
+        self.assertIn("rapprochement des 6 témoins : 7 écart(s)", journal)
+
+    def test_un_ecart_inattendu_arrete_le_chargement(self):
+        temoins = [dict(t) for t in ds.TEMOINS]
+        temoins[0]["ecarts"] = 1                                   # Nadia Alaoui est conforme : 0 écart
+        with mock.patch.object(ds, "TEMOINS", temoins), self.assertRaises(SystemExit) as fin:
+            self.charger("--assujettis", "2", "--temoins")
+
+        self.assertRegex(str(fin.exception.code),
+                         r"^rapprochement des témoins \(S31\) : ZZ90001 \(DOP-2026-\d{6}\) : 0 écart\(s\) au lieu de 1$")
 
     def test_reconnexion_quand_le_jeton_va_expirer(self):
         # Jetons renouvelés toutes les 0,5 s (au lieu de 10 min) : les comptes à MFA se reconnectent avec un code

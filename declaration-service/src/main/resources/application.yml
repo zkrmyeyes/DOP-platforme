@@ -46,7 +46,7 @@ dop:
     chemin: /declarations/parametres-legaux   # S73 : GET (tout utilisateur connecté), PUT /{code} (ADMIN)
   # ===== AJOUTÉ (DODP-81) ===== S67/S39 : chaque accès aux déclarations est journalisé (qui, quoi, quand, IP)
   journal:
-    chemins: /declarations/**
+    chemins: /declarations/**,/interne/**   # S31 : lectures de reconciliation-service journalisées aussi
   # ===== AJOUTÉ (DODP-84) ===== S70 : la liste validée est vérifiée auprès de assujettis-service avant chaque dépôt
   services:
     assujettis-url: ${ASSUJETTIS_URL:http://localhost:8082}
