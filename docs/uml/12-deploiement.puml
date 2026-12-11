@@ -1,0 +1,73 @@
+@startuml
+' S75 (DODP-89) - Déploiement de la démonstration avec docker compose : conteneurs, réseaux, ports publiés et
+' volumes, tels que docker-compose.yml les déclare (S57 TLS 1.3, S58 redémarrage indépendant, S59 une base par
+' service, S61 annuaire et configuration centralisée). Seuls 3000 et 8443 sont publiés sur l'hôte.
+!pragma layout smetana
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam node {
+  BackgroundColor #F4F7FB
+  BorderColor #2F4F6F
+}
+skinparam rectangle {
+  BorderColor #8796A8
+}
+skinparam ArrowColor #2F4F6F
+title Déploiement de la plateforme DOP (docker compose)
+
+node "Poste de l'utilisateur" as POSTE {
+  artifact "Navigateur\n(autorité de test importée)" as NAVIGATEUR
+}
+
+node "Hôte Docker" as HOTE {
+  rectangle "réseau dop-edge (bordure)" as EDGE {
+    node "frontend\nnginx + React\n:3000 → 8443 (HTTPS)" as FRONTEND
+  }
+
+  node "api-gateway\nSpring Cloud Gateway\n:8443 (HTTPS, TLS 1.3)" as GATEWAY
+
+  rectangle "réseau dop-net (interne : aucun port publié, pas d'accès à Internet)" as NET {
+    node "discovery-service\nEureka :8761" as DISCOVERY
+    node "config-service\nSpring Cloud Config :8888\n(config-repo/ en lecture seule)" as CONFIG
+    rectangle "services Java (Spring Boot 3.5, Java 21)" as JAVA {
+      node "auth-service :8081" as AUTH
+      node "assujettis-service :8082" as ASSUJETTIS
+      node "declaration-service :8083" as DECLARATION
+      node "document-service :8084" as DOCUMENT
+      node "workflow-service :8085" as WORKFLOW
+      node "reconciliation-service :8086" as RECONCILIATION
+      node "notification-service :8087" as NOTIFICATION
+      node "audit-service :8088" as AUDIT
+      node "reporting-service :8089" as REPORTING
+    }
+    node "scoring-service\nPython, FastAPI :8090" as SCORING
+    database "postgres 17\nune base et un compte\npar service" as POSTGRES
+    queue "rabbitmq 4.4\ndop.evenements + DLQ" as RABBITMQ
+    node "redis 7\nlimite de débit" as REDIS
+  }
+
+  node "tls-init\n(au démarrage)" as TLSINIT
+  storage "volume dop-tls\nautorité et certificats de test" as VOLTLS
+  storage "volume postgres-data" as VOLPG
+  storage "volume rabbitmq-data" as VOLMQ
+}
+
+NAVIGATEUR --> FRONTEND : HTTPS :3000
+NAVIGATEUR ..> GATEWAY : HTTPS :8443\n(scripts, curl)
+FRONTEND --> GATEWAY : /api (HTTPS)
+GATEWAY --> JAVA : routes lb://nom-du-service
+GATEWAY --> SCORING : /scoring/health seulement
+GATEWAY --> REDIS
+GATEWAY --> DISCOVERY : lit l'annuaire
+JAVA --> DISCOVERY : inscription
+SCORING --> DISCOVERY : inscription (API REST)
+JAVA --> CONFIG : configuration au démarrage
+JAVA --> POSTGRES : JDBC (Flyway)
+JAVA --> RABBITMQ : AMQP (table d'envoi, consommateurs)
+RECONCILIATION --> SCORING : /interne/score\n(compte de service)
+TLSINIT --> VOLTLS : génère
+FRONTEND ..> VOLTLS : certificat
+GATEWAY ..> VOLTLS : certificat
+POSTGRES ..> VOLPG
+RABBITMQ ..> VOLMQ
+@enduml

@@ -1,0 +1,94 @@
+@startuml
+' S75 (DODP-89) - Séquence : dépôt d'une déclaration (S19, S70), puis traitements asynchrones déclenchés par
+' l'annonce « declaration.soumise » : récépissé (S24), dossier de suivi (S25), conformité (S47), confirmation (S38),
+' rapprochement et score de risque (S31 à S36), journal d'audit (S67). Chemins : docs/rbac-abac.md, evenements.md.
+skinparam shadowing false
+skinparam sequenceMessageAlign left
+skinparam responseMessageBelowArrow true
+skinparam sequence {
+  ParticipantBackgroundColor #F4F7FB
+  ParticipantBorderColor #2F4F6F
+  LifeLineBorderColor #8796A8
+  ArrowColor #2F4F6F
+  BoxBorderColor #8796A8
+}
+title Dépôt d'une déclaration et traitements déclenchés
+autonumber
+
+actor "Déclarant" as DECLARANT
+participant "Interface web\n(React, nginx)" as UI
+box "Réseau interne dop-net" #FAFBFD
+  participant "api-gateway" as GW
+  participant "declaration-service" as DECL
+  participant "assujettis-service" as ASSU
+  queue "RabbitMQ\ndop.evenements" as MQ
+  participant "document-service" as DOC
+  participant "workflow-service" as WF
+  participant "notification-service" as NOTIF
+  participant "reconciliation-service" as REC
+  participant "scoring-service" as SCO
+  participant "audit-service" as AUDIT
+end box
+
+DECLARANT -> UI : « Déposer ma déclaration »
+UI -> GW : POST /declarations/{id}/soumission\n{version} + JWT (HTTPS, TLS 1.3)
+GW -> DECL : routage lb://declaration-service\n(limite de débit, X-Real-IP)
+activate DECL
+DECL -> DECL : JWT valide, rôle DECLARANT,\ndéclaration à lui, encore en brouillon,\nversion à jour, complétude
+alt déclaration incomplète
+  DECL --> UI : 422 + éléments manquants (via la gateway)
+end
+DECL -> ASSU : GET /assujettis/me/verification\n(jeton de l'agent relayé)
+ASSU --> DECL : assujetti, dépôt autorisé,\ncatégorie, ressort
+alt hors liste (403) ou liste non validée par l'autorité de tutelle (409)
+  DECL --> UI : refus expliqué (via la gateway)
+end
+DECL -> DECL : une transaction : statut SOUMISE, numéro de dépôt,\ncatégorie et ressort figés, annonce « declaration.soumise »\nécrite dans la table d'envoi (outbox)
+DECL --> GW : 200 {numeroDepot, statut SOUMISE}
+deactivate DECL
+GW --> UI : 200
+UI --> DECLARANT : dépôt confirmé, numéro affiché
+
+== Après la réponse : traitements asynchrones ==
+
+DECL -> MQ : relais de la table d'envoi (chaque seconde,\naccusé de réception du broker)
+DECL -> MQ : « audit.declaration-service » (journal des accès)
+MQ -> AUDIT : entrée scellée dans la chaîne de hachages
+
+par une file par consommateur (lettres mortes en DLQ)
+  MQ -> DOC : « declaration.soumise »
+  DOC -> DOC : récépissé PDF signé, chiffré au repos
+else
+  MQ -> WF : « declaration.soumise »
+  WF -> WF : dossier de suivi OUVERT,\naffecté au ressort de l'agent
+else
+  MQ -> ASSU : « declaration.soumise »
+  ASSU -> ASSU : dépôt constaté\n(tableau de bord de conformité)
+else
+  MQ -> NOTIF : « declaration.soumise »
+  NOTIF -> NOTIF : confirmation au déclarant\n(notification, courriel)
+else
+  MQ -> REC : « declaration.soumise »
+  activate REC
+  REC -> ASSU : POST /interne/assujettis/identite\n(compte de service, HTTP Basic)
+  ASSU --> REC : CIN, nom, prénom
+  REC -> DECL : GET /interne/declarations/{id}/rapprochement
+  DECL --> REC : contenu déchiffré, dépôt hors délai,\ntotaux de la déclaration précédente
+  REC -> REC : connecteurs simulés DGI, ANCFCC, NARSA,\ncomparaison : écarts, puis 7 indicateurs
+  REC -> SCO : POST /interne/score (7 nombres, aucune donnée nominative)
+  SCO --> REC : score 0-100, niveau, facteurs principaux, modèle
+  REC -> WF : POST /interne/rapprochements (écarts et risque)
+  deactivate REC
+  WF -> WF : rattachement au dossier, facteurs chiffrés,\nétape d'historique « ... score de risque 47/100 (moyen) »
+  opt au moins un écart
+    WF -> MQ : « rapprochement.ecarts-detectes »
+    MQ -> NOTIF : références et nombre d'écarts
+    NOTIF -> NOTIF : notification des magistrats du ressort
+  end
+end
+
+note over REC, SCO
+  Service appelé indisponible : 6 essais, puis lettre morte.
+  Aucun rapprochement n'est envoyé sans score.
+end note
+@enduml

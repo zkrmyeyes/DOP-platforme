@@ -1,0 +1,45 @@
+@startuml
+' S75 (DODP-89) - États du dossier de suivi (StatutDossier, workflow-service) et transitions autorisées, telles que
+' les contrôlent DossierService, EspaceDeclarantService et MiseEnDemeureService (sinon 409). Voir docs/workflow.md.
+!pragma layout smetana
+skinparam shadowing false
+skinparam state {
+  BackgroundColor #F4F7FB
+  BorderColor #2F4F6F
+  ArrowColor #2F4F6F
+}
+title États du dossier de suivi d'une déclaration
+
+state "Ouvert" as OUVERT
+state "En examen" as EN_EXAMEN
+state "Observation émise" as OBSERVATION_EMISE
+state "Réponse reçue" as REPONSE_RECUE
+state "Mise en demeure" as MISE_EN_DEMEURE
+state "Transmis au parquet" as TRANSMIS_PARQUET
+state "Clôturé" as CLOTURE
+
+OUVERT : dossier affecté au ressort de l'agent
+OBSERVATION_EMISE : échéance de réponse\n(60 jours par défaut)
+MISE_EN_DEMEURE : délai de régularisation\n(60 jours par défaut)
+TRANSMIS_PARQUET : définitif
+CLOTURE : définitif
+
+[*] --> OUVERT : dépôt annoncé\n(« declaration.soumise »)
+OUVERT --> EN_EXAMEN : le magistrat ouvre l'examen
+EN_EXAMEN --> OBSERVATION_EMISE : observation du magistrat
+REPONSE_RECUE --> OBSERVATION_EMISE : nouvelle observation
+OBSERVATION_EMISE --> REPONSE_RECUE : réponse du déclarant
+OBSERVATION_EMISE --> MISE_EN_DEMEURE : échéance dépassée sans réponse\n(contrôle quotidien, acteur systeme)
+MISE_EN_DEMEURE --> REPONSE_RECUE : régularisation par le déclarant
+MISE_EN_DEMEURE --> TRANSMIS_PARQUET : transmission par le magistrat,\naprès la date limite de régularisation
+EN_EXAMEN --> CLOTURE : clôture motivée
+REPONSE_RECUE --> CLOTURE : clôture motivée
+TRANSMIS_PARQUET --> [*]
+CLOTURE --> [*]
+
+note right of EN_EXAMEN
+  Qualification des écarts du rapprochement
+  (faux positif ou confirmé) possible à partir
+  d'ici, tant que le dossier n'est pas définitif.
+end note
+@enduml

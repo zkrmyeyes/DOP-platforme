@@ -1,0 +1,207 @@
+@startuml
+' S75 (DODP-89) - Classes de workflow-service : dossier de suivi d'un dépôt, son historique, les observations,
+' le rapprochement avec les administrations, ses écarts et le score de risque (base « workflow »).
+' Le dossier et le rapprochement sont rattachés par le numéro de la déclaration (declarationId) : le rapprochement
+' peut arriver avant l'ouverture du dossier. Vérifié par scripts/tests/test_uml.py.
+!pragma layout smetana
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam class {
+  BackgroundColor #F8FAFC
+  BorderColor #2F4F6F
+  ArrowColor #2F4F6F
+}
+hide empty members
+title Classes de workflow-service (contrôle des déclarations)
+
+package "workflow-service" {
+  class Dossier <<Entity>> {
+    - id : Long
+    - declarationId : Long
+    - numeroDepot : String
+    - declarantEmail : String
+    - typeDeclaration : String
+    - anneeReference : Integer
+    - soumiseLe : Instant
+    - categorieAssujetti : String
+    - ressort : Ressort
+    - statut : StatutDossier
+    - ouvertLe : Instant
+    - examinateur : String
+    - motifCloture : String «chiffré»
+    - motifTransmission : String «chiffré»
+    - version : Long
+    + commencerExamen(magistrat, maintenant)
+    + attendreReponse(maintenant)
+    + reponseRecue(maintenant)
+    + mettreEnDemeure(maintenant)
+    + transmettreAuParquet(magistrat, motif, maintenant)
+    + cloturer(magistrat, motif, maintenant)
+  }
+
+  class EtapeDossier <<Entity>> {
+    - id : Long
+    - ancienStatut : StatutDossier
+    - nouveauStatut : StatutDossier
+    - acteur : String
+    - survenueLe : Instant
+    - libelle : String
+  }
+
+  class Observation <<Entity>> {
+    - id : Long
+    - texte : String «chiffré»
+    - auteur : String
+    - emiseLe : Instant
+    - delaiJours : int
+    - echeance : LocalDate
+    - reponse : String «chiffré»
+    - repondueLe : Instant
+    - horsDelai : Boolean
+    - miseEnDemeureLe : Instant
+    - echeanceRegularisation : LocalDate
+    + repondre(texteReponse, quand, apresEcheance)
+    + mettreEnDemeure(quand, dateLimite)
+    + enAttente() : boolean
+  }
+
+  class Rapprochement <<Entity>> {
+    - id : Long
+    - declarationId : Long
+    - numeroDepot : String
+    - ressort : Ressort
+    - sources : String
+    - recuLe : Instant
+    - scoreRisque : Integer
+    - niveauRisque : NiveauRisque
+    - facteursRisque : String «chiffré»
+    - modeleRisque : String
+    + noterRisque(score, niveau, facteurs, modele)
+    + getFacteursRisque() : List<FacteurDuScore>
+  }
+
+  class Ecart <<Entity>> {
+    - id : Long
+    - source : SourceAdministration
+    - type : TypeEcart
+    - correspondance : Correspondance
+    - reference : String «chiffré»
+    - detail : String «chiffré»
+    - statut : StatutEcart
+    - decideLe : Instant
+    - decidePar : String
+    + qualifier(decision, magistrat, quand)
+  }
+
+  class DecisionEcart <<Entity>> {
+    - id : Long
+    - decision : StatutEcart
+    - motif : String «chiffré»
+    - magistrat : String
+    - decideLe : Instant
+  }
+
+  record FacteurDuScore {
+    code : FacteurRisque
+    valeur : BigDecimal
+    part : int
+  }
+
+  enum StatutDossier {
+    OUVERT
+    EN_EXAMEN
+    OBSERVATION_EMISE
+    REPONSE_RECUE
+    MISE_EN_DEMEURE
+    TRANSMIS_PARQUET
+    CLOTURE
+  }
+
+  enum StatutEcart {
+    A_EXAMINER
+    FAUX_POSITIF
+    CONFIRME
+  }
+
+  enum TypeEcart {
+    BIEN_IMMOBILIER_NON_DECLARE
+    VEHICULE_NON_DECLARE
+    REVENUS_SOUS_DECLARES
+  }
+
+  enum SourceAdministration {
+    DGI
+    ANCFCC
+    NARSA
+  }
+
+  enum Correspondance {
+    CIN
+    NOM
+  }
+
+  enum NiveauRisque {
+    FAIBLE
+    MOYEN
+    ELEVE
+  }
+
+  enum Ressort {
+    COUR_DES_COMPTES
+    CRC_RABAT
+    CRC_CASABLANCA
+    CRC_FES
+    CRC_MARRAKECH
+  }
+
+  record Magistrat {
+    email : String
+    ressort : Ressort
+  }
+
+  class DossierService <<Service>> {
+    + ouvrir(depot) : Dossier
+    + lister(magistrat, statut, tri, page, taille)
+    + commencerExamen(magistrat, id)
+    + observer(magistrat, id, texte)
+    + cloturer(magistrat, id, motif)
+    + transmettreAuParquet(magistrat, id, motif)
+  }
+
+  class RapprochementService <<Service>> {
+    + enregistrer(recu)
+    + consulter(magistrat, dossierId)
+    + qualifier(magistrat, dossierId, ecartId, decision, motif)
+  }
+
+  class EspaceDeclarantService <<Service>> {
+    + mesDossiers(email)
+    + repondre(email, dossierId, observationId, texte)
+  }
+
+  class MiseEnDemeureService <<Service>> {
+    + verifierDelais() : int
+  }
+}
+
+Dossier "1" *-- "0..*" EtapeDossier : historique
+Dossier "1" *-- "0..*" Observation
+Dossier --> StatutDossier
+Dossier --> Ressort
+Dossier "1" .. "0..1" Rapprochement : même declarationId
+Rapprochement "1" *-- "0..*" Ecart
+Rapprochement --> NiveauRisque
+Rapprochement ..> FacteurDuScore : au plus 3 (S36)
+Ecart "1" *-- "0..*" DecisionEcart : décisions successives
+Ecart --> StatutEcart
+Ecart --> TypeEcart
+Ecart --> SourceAdministration
+Ecart --> Correspondance
+
+DossierService ..> Dossier
+DossierService ..> Magistrat : ressort lu dans le JWT
+RapprochementService ..> Rapprochement : reçu de\nreconciliation-service
+RapprochementService ..> Ecart : qualification (S33)
+EspaceDeclarantService ..> Observation : réponse du déclarant
+MiseEnDemeureService ..> Observation : échéance dépassée\n(chaque jour à 2 h)
+@enduml
