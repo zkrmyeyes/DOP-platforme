@@ -1,6 +1,8 @@
 # infra
 
-Docker Compose / manifests Kubernetes, config CI/CD (Jenkins ou GitLab CI), scripts SonarQube / ZAP / Trivy. Rempli dans les sprints suivants.
+Éléments d'infrastructure utilisés par `docker-compose.yml` (à la racine du dépôt) et par la CI. Les pipelines sont
+des workflows GitHub Actions (`.github/workflows/`, voir `docs/ci-cd.md`) ; il n'y a ni manifeste Kubernetes ni
+autre outil de CI. Architecture : `docs/architecture.md` ; installation : `docs/guide-deploiement.md`.
 
 | Dossier | Contenu |
 |---|---|

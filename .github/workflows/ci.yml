@@ -132,6 +132,7 @@ jobs:
           python-version: '3.12'
 
       # Bibliotheque standard seulement, aucune dependance a installer : donnees synthetiques (S63), certificats de
-      # test (S57), regles de branche et seuils bloquants (S55, dont la liste des verifications exigees)
+      # test (S57), regles de branche et seuils bloquants (S55, dont la liste des verifications exigees), diagrammes
+      # UML verifies contre le code (S75), generateur de .env et liens de la documentation (S76)
       - name: Tests des scripts (scripts/tests)
         run: python -m unittest discover -s scripts/tests -v

@@ -4,6 +4,10 @@
 
 Projet  DevSecOps - cycle ingénieur, filière Cybersécurité. Architecture microservices Java / Spring Boot (+ un service Python pour le scoring).
 
+- **Installer la plateforme** : [guide de déploiement pas à pas](docs/guide-deploiement.md) (S76).
+- **Comprendre comment elle est construite** : [architecture technique](docs/architecture.md) (services, flux, sécurité)
+  et [dossier de conception UML](docs/uml/README.md) (S75).
+
 ## Structure du dépôt
 
 | Dossier | Port | Rôle |
@@ -19,20 +23,18 @@ Projet  DevSecOps - cycle ingénieur, filière Cybersécurité. Architecture mic
 | `reconciliation-service` | 8086 | Rapprochement de chaque dépôt avec la DGI, l'ANCFCC et la NARSA (connecteurs simulés, S31 à S33, FR-27 à FR-30) |
 | `notification-service` | 8087 | Notifications et rappels (FR-34 à FR-36) |
 | `audit-service` | 8088 | Journalisation immuable et traçabilité (FR-37, FR-38) |
-| `reporting-service` | 8089 | Statistiques et tableaux de bord (FR-39, FR-40) |
+| `reporting-service` | 8089 | Squelette sans fonction métier (FR-39, FR-40 à venir) ; le tableau de bord de conformité (S74) est servi par `assujettis-service` |
 | `scoring-service` | 8090 | Score de risque de chaque déclaration, de 0 à 100, et ses facteurs : régression logistique entraînée sur des données synthétiques (Python / FastAPI / scikit-learn, S34 à S36, FR-31 à FR-33), voir [docs/score-risque.md](docs/score-risque.md) |
 | `frontend/` | 3000 | Interface web React + Vite (nginx en HTTPS, TLS 1.3, relaie `/api` vers la gateway) |
 | `config-repo/` | - | Configuration des services dans docker compose (adresses, routes, réglages), **sans aucun secret** (S61) |
-| `infra/` | - | Docker Compose / Kubernetes, CI/CD, outils de sécurité |
-| `docs/` | - | Conception, documentation, ADR |
+| `infra/` | - | Politiques Conftest, création des bases PostgreSQL, image des certificats de test (`tls-init`) ; le fichier docker compose est à la racine |
+| `docs/` | - | Architecture, guide de déploiement, dossier UML, documentation par sujet, ADR ([index](docs/README.md)) |
 
 ## Prérequis
 
-- JDK 21
-- Maven 3.9+
-- Python 3.12+ (uniquement pour `scoring-service`)
-- Docker (pour les images)
-- Git
+- **Pour lancer la plateforme** : Docker avec Compose v2 (8 Go de mémoire pour Docker), Git, Python 3.10 ou plus pour
+  les scripts. Tout est compilé dans les images : voir le [guide de déploiement](docs/guide-deploiement.md#0-prérequis).
+- **Pour développer** : JDK 21, Maven 3.9+, Node.js 22 (`frontend/`), Python 3.12 (`scoring-service`, scripts).
 
 ## Build
 
@@ -49,12 +51,18 @@ mvn clean package -DskipTests
 
 ## Lancer la plateforme
 
+Pas à pas, avec le résultat attendu de chaque étape, l'exploitation et le dépannage :
+[docs/guide-deploiement.md](docs/guide-deploiement.md). En bref :
+
 ```bash
-cp .env.example .env      # puis remplacer chaque valeur de DEV (voir les commentaires du fichier)
-docker compose up -d --build
-scripts/tls-ca.sh         # autorité de test -> infra/tls/ca.crt, à importer dans le navigateur (docs/tls.md)
+python3 scripts/generer-env.py      # .env avec des secrets aléatoires (droits 600, aucune valeur affichée)
+docker compose up -d --build --wait --wait-timeout 900
+scripts/tls-ca.sh                   # autorité de test -> infra/tls/ca.crt, à importer dans le navigateur (docs/tls.md)
 curl --cacert infra/tls/ca.crt https://localhost:8443/actuator/health   # gateway ; interface : https://localhost:3000
 ```
+
+Un `.env` existant n'est jamais écrasé : `python3 scripts/generer-env.py --verifier` le contrôle (variables manquantes,
+valeurs de DEV, formats) et `--completer` ajoute les variables apparues depuis.
 
 HTTPS uniquement, en TLS 1.3 (S57) : les certificats de test sont générés au premier démarrage, jamais versionnés, et
 les services internes sont sur un réseau isolé, sans port publié ni accès à Internet. Pour faire confiance à
@@ -148,7 +156,7 @@ Vérifications exigées : nom exact du job GitHub Actions (seule l'application G
 |---|---|---|
 | `Build and test (Java 21)` | `ci.yml` | compilation ou test JUnit en échec, dont la matrice RBAC/ABAC (S54) |
 | `Test scoring-service (Python 3.12)` | `ci.yml` | test pytest en échec |
-| `Test des scripts (Python 3.12)` | `ci.yml` | test des scripts en échec : données synthétiques, certificats TLS, règles de branche, diagrammes UML périmés ou contraires au code (S75) |
+| `Test des scripts (Python 3.12)` | `ci.yml` | test des scripts en échec : données synthétiques, certificats TLS, règles de branche, diagrammes UML périmés ou contraires au code (S75), générateur de `.env`, liens et chemins cassés dans la documentation (S76) |
 | `Lint, tests, build, audit (Node 22)` | `frontend.yml` | erreur ou avertissement ESLint, test Vitest, erreur de types, `npm audit` HIGH ou CRITICAL |
 | `SonarCloud analysis (Java 21)` | `sonar.yml` | Quality Gate SonarCloud rouge (par défaut « Sonar way », sur le nouveau code : notes A en fiabilité, sécurité et maintenabilité, 100 % des hotspots de sécurité revus, couverture ≥ 80 %, duplication ≤ 3 %) |
 | `OWASP Dependency-Check` | `security-sca.yml` | dépendance touchée par une CVE de score CVSS ≥ 9 |
@@ -166,4 +174,4 @@ Toute exception passe par une PR relue, comme le reste : suppression de CVE dat�
 
 ## Documents
 
-Voir `docs/` et le cahier des charges du projet, notamment `docs/uml/README.md` (dossier de conception UML : cas d'utilisation, classes, séquences, états, déploiement, S75), `docs/workflow.md` (cycle de contrôle), `docs/parametres-legaux.md` (délais légaux modifiables), `docs/evenements.md` (RabbitMQ, journal d'audit), `docs/bases-de-donnees.md` (PostgreSQL et migrations Flyway, S59), `docs/resilience.md` (redémarrage indépendant des services et test de pannes, S58), `docs/configuration-centralisee.md` (annuaire Eureka et configuration centralisée sans secret, S61), `docs/rapprochement.md` (rapprochement avec la DGI, l'ANCFCC et la NARSA, écarts et leur qualification, S31 à S33), `docs/score-risque.md` (score de risque des déclarations, fiche du modèle, tri par risque et facteurs, S34 à S36), `docs/tls.md` (HTTPS TLS 1.3, certificats de test, réseau isolé, S57), `docs/donnees-synthetiques.md` (jeu de données de démonstration, S63), `docs/securite.md` et `docs/rbac-abac.md` (matrice des accès et ses tests, S54).
+Voir l'[index de `docs/`](docs/README.md) et le cahier des charges du projet, notamment `docs/architecture.md` (architecture technique : services, flux, sécurité, limites, S76), `docs/guide-deploiement.md` (installation pas à pas, exploitation, dépannage, grille de validation, S76), `docs/uml/README.md` (dossier de conception UML : cas d'utilisation, classes, séquences, états, déploiement, S75), `docs/workflow.md` (cycle de contrôle), `docs/parametres-legaux.md` (délais légaux modifiables), `docs/evenements.md` (RabbitMQ, journal d'audit), `docs/bases-de-donnees.md` (PostgreSQL et migrations Flyway, S59), `docs/resilience.md` (redémarrage indépendant des services et test de pannes, S58), `docs/configuration-centralisee.md` (annuaire Eureka et configuration centralisée sans secret, S61), `docs/rapprochement.md` (rapprochement avec la DGI, l'ANCFCC et la NARSA, écarts et leur qualification, S31 à S33), `docs/score-risque.md` (score de risque des déclarations, fiche du modèle, tri par risque et facteurs, S34 à S36), `docs/tls.md` (HTTPS TLS 1.3, certificats de test, réseau isolé, S57), `docs/donnees-synthetiques.md` (jeu de données de démonstration, S63), `docs/securite.md` et `docs/rbac-abac.md` (matrice des accès et ses tests, S54).
