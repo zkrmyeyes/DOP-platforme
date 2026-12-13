@@ -8,7 +8,7 @@ Les secrets vivent hors du dépôt et sont injectés à l'exécution.
 | Contexte | Stockage | Injection |
 |---|---|---|
 | CI (GitHub Actions) | *Settings → Secrets and variables → Actions* | `${{ secrets.NOM }}` dans `env:` d'un step |
-| Développement local | Fichier `.env` (ignoré par git), copié depuis `.env.example` | `docker compose` (`env_file`) ou variables d'environnement du shell/IDE |
+| Développement local, démonstration | Fichier `.env` (ignoré par git, droits 600), créé par `python3 scripts/generer-env.py` avec des valeurs aléatoires propres à l'installation | `docker compose` (variables lues dans `.env`) ou variables d'environnement du shell/IDE |
 | Production / staging | Variables d'environnement de la plateforme, ou Vault (voir §6) | Variables d'environnement lues par l'application |
 
 Le dépôt ne contient que des **noms** de variables (`.env.example`, `application.yml`), jamais leurs **valeurs**.
@@ -34,6 +34,8 @@ C'est aussi le cas de la configuration centralisée (`config-repo/`, S61) : un s
 | `EUREKA_PASSWORD` | Compte `eureka` de l'annuaire des services (S61) : inscription des services et lecture par la gateway. Hexadécimal (placé dans l'adresse de l'annuaire) | `.env` local / env prod ; aléatoire en CI | |
 | `CONFIG_SERVER_PASSWORD` | Compte `config` du serveur de configuration centralisée (S61), lu par chaque service Java au démarrage | `.env` local / env prod ; aléatoire en CI | |
 | `RABBITMQ_USER` / `RABBITMQ_PASSWORD` | Compte du broker RabbitMQ, utilisé par les services pour le journal d'audit et les événements (S62) | `.env` local / env prod ; aléatoire en CI | |
+| `DOP_ADMIN_EMAIL` / `DOP_ADMIN_PASSWORD` | Compte administrateur créé au premier démarrage d'auth-service ; double authentification à activer à la première connexion (S64) | `.env` local / env prod ; aléatoire en CI | |
+| `RECONCILIATION_SERVICE_PASSWORD` | Compte de service de reconciliation-service : appels internes `/interne/**` vers assujettis-, declaration-, workflow- et scoring-service (S31, S34), 16 à 72 caractères | `.env` local / env prod ; aléatoire en CI | |
 | `RECEPISSE_KEYSTORE_BASE64` / `RECEPISSE_KEYSTORE_PASSWORD` | Optionnel : certificat et clé privée qui signent les récépissés PDF (S24), keystore PKCS#12 en Base64. Vides : certificat éphémère | `.env` local (`scripts/generer-certificat-recepisse.sh`) / env prod | |
 
 ## 3. Comment les utiliser dans le code
@@ -79,17 +81,24 @@ Ne jamais faire `echo "$SECRET"`. GitHub masque les secrets enregistrés dans le
 
 ### Ajouter un nouveau secret
 1. Ajouter la variable (nom uniquement, valeur factice) dans `.env.example`.
-2. La lire via variable d'environnement dans le code ou la config (§3).
-3. Créer la valeur réelle : secret GitHub (CI) et/ou configuration de l'environnement cible.
-4. Ajouter la ligne à l'inventaire (§2).
-5. Ouvrir la PR : le scan gitleaks doit passer.
+2. La déclarer dans `scripts/generer-env.py` : un nom en `*_PASSWORD` ou `*_ENCRYPTION_KEY` est généré tout seul ;
+   sinon, l'ajouter à la génération ou aux valeurs reprises. Une variable inconnue arrête le script, ses tests et la
+   DAST : un secret ne peut pas partir avec sa valeur de DEV.
+3. La lire via variable d'environnement dans le code ou la config (§3).
+4. Créer la valeur réelle : secret GitHub (CI) et/ou configuration de l'environnement cible.
+5. Ajouter la ligne à l'inventaire (§2).
+6. Ouvrir la PR : le scan gitleaks doit passer.
 
 ### Démarrer en local
 ```bash
-cp .env.example .env     # puis renseigner les vraies valeurs (demander à l'équipe)
-docker compose up
+python3 scripts/generer-env.py              # .env avec des secrets aléatoires, aucune valeur affichée
+python3 scripts/generer-env.py --verifier   # contrôle : variables manquantes ou vides, valeurs de DEV, formats
+docker compose up -d --build --wait
 ```
-Le fichier `.env` est dans `.gitignore` et ne doit jamais être commité ni partagé par mail/chat. Utiliser le gestionnaire de mots de passe de l'équipe.
+Un `.env` existant n'est jamais écrasé ; `--completer` lui ajoute les variables apparues depuis. Le fichier `.env` est
+dans `.gitignore` et ne doit jamais être commité ni partagé par mail/chat. Pour garder les données d'une installation,
+conserver une copie de `.env` dans le gestionnaire de mots de passe de l'équipe (les clés `*_ENCRYPTION_KEY` perdues
+rendent les données chiffrées illisibles). Étapes complètes : `docs/guide-deploiement.md`.
 
 ### Rotation
 - Rotation tous les **90 jours** pour les tokens et clés, et **immédiatement** en cas de départ d'un membre ayant eu accès.
