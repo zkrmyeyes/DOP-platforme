@@ -30,6 +30,7 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
@@ -53,6 +54,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class RapprochementFlowTests {
     private static final MediaType JSON = MediaType.APPLICATION_JSON;
     private static final String CLE_ECARTS = "rapprochement.ecarts-detectes";
+    /** Les seuls champs d'une annonce aux magistrats (S32) : aucun bien, revenu, agent, score ni facteur. */
+    private static final String[] CHAMPS_ANNONCE =
+        {"dossierId", "declarationId", "numeroDepot", "ressort", "nombreEcarts", "detectesLe"};
 
     @Autowired MockMvc mvc;
     @Autowired ConsommateurDepots consommateur;
@@ -131,6 +135,14 @@ class RapprochementFlowTests {
         return sortants.findAll().stream().filter(e -> e.getCleRoutage().equals(CLE_ECARTS)).toList();
     }
 
+    /**
+     * Contenu d'une annonce sans son horodatage : ses chiffres (nanosecondes comprises) changent à chaque exécution et
+     * pourraient contenir par hasard une valeur cherchée, comme le score 82.
+     */
+    private static String sansHorodatage(String contenu) {
+        return contenu.replaceAll("\"detectesLe\":\"[^\"]*\"", "");
+    }
+
     private List<String> libellesHistorique(long dossierId) {
         return etapes.findByDossierIdOrderBySurvenueLeAscIdAsc(dossierId).stream().map(e -> e.getLibelle()).toList();
     }
@@ -175,7 +187,8 @@ class RapprochementFlowTests {
         assertThat(JsonPath.<String>read(contenu, "$.numeroDepot")).isEqualTo("DOP-2026-000043");
         assertThat(JsonPath.<String>read(contenu, "$.ressort")).isEqualTo("CRC_RABAT");
         assertThat(JsonPath.<Integer>read(contenu, "$.nombreEcarts")).isEqualTo(2);
-        assertThat(contenu).doesNotContain("48213", "Témara", "Dacia", "agent@test.ma");
+        assertThat(JsonPath.<Map<String, Object>>read(contenu, "$")).containsOnlyKeys(CHAMPS_ANNONCE);
+        assertThat(sansHorodatage(contenu)).doesNotContain("48213", "Témara", "Dacia", "agent@test.ma");
 
         // références et détails chiffrés au repos (S53)
         List<String> enBase = jdbc.queryForList("select reference || ' ' || detail from ecarts", String.class);
@@ -275,7 +288,10 @@ class RapprochementFlowTests {
         assertThat(jdbc.queryForObject("select facteurs_risque from rapprochements", String.class))
             .startsWith("v1:").doesNotContain("PROGRESSION", "3.40");
         // l'annonce aux magistrats (S32) reste sans contenu : ni score ni facteur
-        assertThat(annonces()).hasSize(1).allSatisfy(a -> assertThat(a.getContenu()).doesNotContain("82", "risque"));
+        assertThat(annonces()).hasSize(1).allSatisfy(a -> {
+            assertThat(JsonPath.<Map<String, Object>>read(a.getContenu(), "$")).containsOnlyKeys(CHAMPS_ANNONCE);
+            assertThat(sansHorodatage(a.getContenu())).doesNotContain("risque", "facteur", "ECARTS_IMMOBILIERS");
+        });
     }
 
     @Test void a_result_received_before_scoring_existed_has_no_risk_and_its_case_is_listed_last() throws Exception {
