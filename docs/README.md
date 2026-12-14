@@ -15,7 +15,7 @@ documentation par sujet et décisions d'architecture.
 - [`scenario-demo.md`](scenario-demo.md) : scénario de démonstration de la soutenance (S78, livrable 6) : préparation
   la veille, six scènes minutées sur les données synthétiques, plan B, grille de répétition, remise à zéro. Vérifié
   contre l'interface et le script de données par la CI.
-- [`decisions/`](decisions/) : décisions d'architecture (ADR 0001 à 0009), résumées dans
+- [`decisions/`](decisions/) : décisions d'architecture (ADR 0001 à 0012), résumées dans
   [`architecture.md`](architecture.md#7-décisions-darchitecture).
 
 ## Par sujet
@@ -39,5 +39,5 @@ documentation par sujet et décisions d'architecture.
 | [`donnees-synthetiques.md`](donnees-synthetiques.md) | jeu de données de démonstration |
 | [`exemples/`](exemples/) | fichier d'exemple pour l'import des assujettis |
 
-[`ETAT-AVANCEMENT.md`](ETAT-AVANCEMENT.md) est une note historique de la consolidation des branches, qui n'est plus
-tenue à jour : l'avancement se suit dans Jira et dans les pull requests.
+[`ETAT-AVANCEMENT.md`](ETAT-AVANCEMENT.md) résume l'état du projet : ce qui est terminé, ce qui reste et les
+perspectives d'industrialisation. Le détail se suit dans Jira et dans les pull requests.

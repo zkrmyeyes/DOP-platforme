@@ -61,6 +61,9 @@ scripts/tls-ca.sh                   # autorité de test -> infra/tls/ca.crt, à 
 curl --cacert infra/tls/ca.crt https://localhost:8443/actuator/health   # gateway ; interface : https://localhost:3000
 ```
 
+Si `FRONTEND_PORT` est défini dans `.env`, l'interface écoute sur ce port. Sous Windows (Git Bash), le curl livré avec
+le système demande une configuration particulière : voir « Dépannage » dans le guide de déploiement.
+
 Un `.env` existant n'est jamais écrasé : `python3 scripts/generer-env.py --verifier` le contrôle (variables manquantes,
 valeurs de DEV, formats) et `--completer` ajoute les variables apparues depuis.
 
@@ -171,6 +174,12 @@ Vérifications exigées : nom exact du job GitHub Actions (seule l'application G
 Les seuils s'enchaînent : SonarCloud sur le code, puis SCA sur les dépendances et les images, puis ZAP sur l'application en marche.
 
 Toute exception passe par une PR relue, comme le reste : suppression de CVE datée et justifiée (`.github/dependency-check-suppressions.xml`), règle ZAP passée en `WARN` ou `IGNORE` avec sa raison dans `.zap/rules.tsv`, politique Conftest modifiée. `.github/` et `infra/` ont un propriétaire désigné (`CODEOWNERS`). Un test (`scripts/tests/test_regles_github.py`) vérifie que les vérifications exigées sont exactement les jobs lancés sur les pull requests : un job ajouté ou renommé sans mise à jour des rulesets fait échouer la CI au lieu de bloquer toutes les PR. Les PR de Dependabot visent `develop` ; elles ont besoin de `SONAR_TOKEN` et `NVD_API_KEY` dans les secrets Dependabot.
+
+## État du projet
+
+Les fonctions du cahier des charges sont développées et testées. Restent le déploiement continu (S56), le rapport et
+les diapositives, puis les pistes d'industrialisation (Kubernetes, Ansible, supervision, SIEM). Voir
+[docs/ETAT-AVANCEMENT.md](docs/ETAT-AVANCEMENT.md) et les [décisions d'architecture](docs/decisions/) (ADR 0001 à 0012).
 
 ## Documents
 
