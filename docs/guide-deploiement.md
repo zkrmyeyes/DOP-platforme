@@ -224,6 +224,10 @@ Les migrations Flyway ne s'annulent pas : si la version plus récente en a appli
 | connexion de l'administrateur refusée après le code TOTP | application d'authentification sur l'ancien secret (base recréée) | supprimer l'entrée, se reconnecter : la double authentification est proposée de nouveau |
 | le script de données échoue sur la double authentification de l'administrateur | administrateur enrôlé sur un téléphone | donner la clé dans `DOP_ADMIN_TOTP_SECRET` (étape 6) |
 | HTTP 503 sur une partie de l'API | un service redémarre ou est arrêté | `docker compose ps -a`, puis `docker compose logs <service>` ; les autres services restent utilisables ([resilience.md](resilience.md)) |
+| Windows (Git Bash) : `curl: (60) schannel: the revocation status is unknown` ou `SEC_E_UNTRUSTED_ROOT`, `FAIL ... (000)` au smoke test | le curl de Windows (Schannel) ignore notre autorité de test et vérifie la révocation | `printf 'ssl-no-revoke\ncacert = "%s/infra/tls/ca.crt"\n' "$(pwd -W)" > ~/.curlrc` après l'étape 4 |
+| le frontend n'est pas sur le port 3000 | `FRONTEND_PORT` est défini dans `.env` | `export FRONTEND_URL=https://localhost:<port>` avant le smoke test |
+| `document-service` redémarre en boucle (`PKCS12KeyStore.engineLoad`) | keystore des récépissés illisible ou mot de passe incohérent | vider `RECEPISSE_KEYSTORE_BASE64` et `RECEPISSE_KEYSTORE_PASSWORD` (certificat éphémère), puis `docker compose up -d document-service` |
+| gateway `unhealthy`, `Failed to resolve 'redis'` | conteneur Redis resté d'une ancienne installation, hors du réseau | `docker compose up -d --force-recreate redis`, puis `docker compose restart api-gateway` |
 | la page se vide après un rechargement | le jeton est gardé en mémoire, pas dans le navigateur | se reconnecter ; c'est voulu |
 
 Pour signaler un problème : la sortie de `docker compose ps -a` et les dernières lignes de
