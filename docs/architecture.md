@@ -163,13 +163,15 @@ Seuils, workflows et règles de branche : [ci-cd.md](ci-cd.md) et le [README](..
 | [0001](decisions/0001-monorepo-multimodule.md) | Dépôt unique, un module Maven par service |
 | [0002](decisions/0002-frontend-react-vite.md) | Interface en React 18, TypeScript et Vite |
 | [0003](decisions/0003-design-system-brief.md) | Design system de l'interface |
-| [0003](decisions/0003-journal-audit-immuable.md) | Journal d'audit immuable, chaîné par SHA-256 |
 | [0004](decisions/0004-conformite-donnees-front.md) | Données personnelles côté interface |
 | [0005](decisions/0005-routage-frontend.md) | Routage de l'interface |
 | [0006](decisions/0006-tls-bordure-reseau-isole.md) | TLS 1.3 en bordure, réseau isolé entre les services |
 | [0007](decisions/0007-annuaire-et-configuration-centralisee.md) | Annuaire Eureka et configuration centralisée sans secret |
 | [0008](decisions/0008-rapprochement-asynchrone-et-appels-internes.md) | Rapprochement asynchrone et appels internes authentifiés |
 | [0009](decisions/0009-score-de-risque-explicable.md) | Score de risque explicable (modèle linéaire) calculé avec le rapprochement |
+| [0010](decisions/0010-journal-audit-immuable.md) | Journal d'audit immuable, chaîné par SHA-256 |
+| [0011](decisions/0011-controles-bloquants-et-regles-de-branche.md) | Contrôles bloquants et règles de branche |
+| [0012](decisions/0012-exploitation-docker-compose-et-perspectives.md) | Exploitation par Docker Compose, perspectives d'industrialisation |
 
 ## 8. Limites connues et pistes
 
@@ -183,7 +185,7 @@ Seuils, workflows et règles de branche : [ci-cd.md](ci-cd.md) et le [README](..
   désactivation du compte.
 - **Interface** : pas d'en-tête `Content-Security-Policy` ni HSTS (servie sur `localhost`, voir [tls.md](tls.md)) ;
   OWASP ZAP analyse la gateway, pas l'interface.
-- **Journal d'audit** : chaîne non signée et une seule instance supposée (ADR 0003).
+- **Journal d'audit** : chaîne non signée et une seule instance supposée (ADR 0010).
 - **Spring Boot 3.5** : correctifs open source arrêtés ; risques acceptés et datés dans [securite.md](securite.md),
   migration vers Spring Boot 4 à planifier.
 - **Données simulées** : administrations et modèle de score sur des données synthétiques ; le score aide à ordonner
