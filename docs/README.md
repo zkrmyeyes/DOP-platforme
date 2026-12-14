@@ -12,6 +12,9 @@ documentation par sujet et décisions d'architecture.
 - [`uml/`](uml/README.md) : dossier de conception UML (S75, livrable 1) : cas d'utilisation des 4 acteurs, classes des
   services principaux, séquences du dépôt et du contrôle par le magistrat, états du dossier, déploiement. Vérifié
   contre le code par la CI.
+- [`scenario-demo.md`](scenario-demo.md) : scénario de démonstration de la soutenance (S78, livrable 6) : préparation
+  la veille, six scènes minutées sur les données synthétiques, plan B, grille de répétition, remise à zéro. Vérifié
+  contre l'interface et le script de données par la CI.
 - [`decisions/`](decisions/) : décisions d'architecture (ADR 0001 à 0009), résumées dans
   [`architecture.md`](architecture.md#7-décisions-darchitecture).
 
