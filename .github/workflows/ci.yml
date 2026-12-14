@@ -133,6 +133,7 @@ jobs:
 
       # Bibliotheque standard seulement, aucune dependance a installer : donnees synthetiques (S63), certificats de
       # test (S57), regles de branche et seuils bloquants (S55, dont la liste des verifications exigees), diagrammes
-      # UML verifies contre le code (S75), generateur de .env et liens de la documentation (S76)
+      # UML verifies contre le code (S75), generateur de .env et liens de la documentation (S76), scenario de
+      # demonstration de la soutenance (S78)
       - name: Tests des scripts (scripts/tests)
         run: python -m unittest discover -s scripts/tests -v
