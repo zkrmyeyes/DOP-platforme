@@ -13,6 +13,9 @@ fi
 export CURL_CA_BUNDLE="$DOP_CA"
 ok()  { echo "OK   - $1"; }
 ko()  { echo "FAIL - $1"; fail=1; }
+# Git Bash (Windows) : le curl de Windows ne comprend pas un chemin /tmp/... place dans un argument (-F "f=@...") ;
+# cygpath le convertit, et ne change rien ailleurs.
+chemin_curl() { cygpath -w "$1" 2>/dev/null || printf '%s' "$1"; }
 code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 
 # Code TOTP courant (RFC 6238 : HMAC-SHA1, 30 s, 6 chiffres) pour un secret Base32.
@@ -118,7 +121,7 @@ DECL_ID=$(curl -s -X POST "$BASE/declarations" -H "Authorization: Bearer $TOKEN"
   -d '{"type":"INITIALE"}' | python3 -c 'import sys,json; print(json.load(sys.stdin).get("id",""))' 2>/dev/null)
 PIECE=$(mktemp); printf '%%PDF-1.4\n%%%%EOF\n' > "$PIECE"
 PIECE_ID=$(curl -s -X POST "$BASE/document/declarations/$DECL_ID/pieces" -H "Authorization: Bearer $TOKEN" \
-  -F "fichiers=@$PIECE;filename=smoke.pdf;type=application/pdf" \
+  -F "fichiers=@$(chemin_curl "$PIECE");filename=smoke.pdf;type=application/pdf" \
   | python3 -c 'import sys,json; print(json.load(sys.stdin)[0].get("id",""))' 2>/dev/null)
 [ -n "$PIECE_ID" ] && ok "piece justificative deposee via document-service" || ko "depot de piece justificative (declaration $DECL_ID)"
 if [ -n "$PIECE_ID" ] && curl -s "$BASE/document/declarations/$DECL_ID/pieces/$PIECE_ID" -H "Authorization: Bearer $TOKEN" | cmp -s - "$PIECE"; then
